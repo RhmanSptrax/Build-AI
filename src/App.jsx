@@ -504,11 +504,11 @@ export default function App() {
     }
     setMessages((m) => [...m, user])
     let last = 0
-    const preview = (partial) => {
+    const preview = (partial, complete) => {
       setDraft(partial)
-      if (Date.now() - last < 1200 && partial.length !== 1) return
+      if (!complete && Date.now() - last < 1200 && partial.length !== 1) return
       last = Date.now()
-      const checkpoint = {
+      const checkpoint = complete || {
         title: 'Draf belum lengkap',
         brief,
         source: 'draft',
@@ -522,10 +522,16 @@ export default function App() {
           JSON.stringify({
             id: chatId,
             updated: last,
-            messages: [...messages, user, { text: 'Draf otomatis', result: checkpoint }],
+            messages: [
+              ...messages,
+              user,
+              { text: complete ? 'Model sebelum tinjauan AI' : 'Draf otomatis', result: checkpoint },
+            ],
           }),
         )
-      } catch {}
+      } catch {
+        setWarning('Draf belum tersimpan. Periksa ruang penyimpanan browser.')
+      }
     }
     try {
       const { result, note } = await build({

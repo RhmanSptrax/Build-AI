@@ -19,6 +19,7 @@ export default function BuildStatus({ status, cancel }) {
   const idle = Math.floor((clock - activity) / 1000)
   const percent = total ? Math.min(99, Math.floor((count * 100) / total)) : null
   const title = {
+    retry: 'Mengulangi dengan mode Cepat',
     review: 'AI memeriksa render',
     resume: 'Melanjutkan bagian tersimpan',
     edit: 'Merevisi bagian terpilih',

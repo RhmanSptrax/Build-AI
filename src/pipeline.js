@@ -25,18 +25,17 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
   let result = !image && !resume && formula(brief, quality)
   let note = ''
   let partial = resume?.parts || []
+  const show = preview
   if (resume) show(partial)
-  const show = (parts) => preview(parts)
   if (result) {
     note = 'Rancangan F1 lokal.'
-    show(result.parts)
   } else {
     for (let attempt = 0; attempt < 2; attempt++) {
       const prefix = partial.slice()
       const progress = (e) => {
         if (e.type === 'part' && e.part) {
+          if (partial.length >= 300) throw Error('Batas 300 bagian tercapai.')
           partial = [...partial, { ...e.part, id: partial.length + 1 }]
-          if (partial.length > 300) throw Error('Batas 300 bagian tercapai.')
           show(partial)
         }
         report({
@@ -62,6 +61,13 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
         break
       } catch (e) {
         signal.throwIfAborted()
+        if (!partial.length && attempt === 0 && e.code === 'provider_timeout' && quality !== 'Cepat') {
+          // A single smaller retry only after a timed-out provider request.
+          report({ type: 'retry' })
+          note = 'Permintaan awal habis waktu. Hasil memakai mode Cepat.'
+          quality = 'Cepat'
+          continue
+        }
         if (partial.length) {
           if (attempt === 0 && partial.length < 300 && e.code !== 'rate_limited') {
             report({ type: 'resume' })
@@ -94,7 +100,7 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
   }
   result = { ...result, brief, quality }
   signal.throwIfAborted()
-  show(result.parts)
+  show(result.parts, result)
   if (quality !== 'Cepat' && result.source !== 'lokal') {
     report({ type: 'review', count: result.parts.length, total: result.parts.length, label: null })
     try {

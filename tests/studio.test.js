@@ -76,3 +76,43 @@ test('Dropped stream resumes once with existing geometry', async (t) => {
   assert.deepEqual(result.parts, parts)
   assert.equal(n, 2)
 })
+test('Manual resume from stored draft previews saved parts before fetch', async (t) => {
+  const seen = []
+  t.mock.method(globalThis, 'fetch', async (_, req) => {
+    assert.deepEqual(seen, [1])
+    assert.equal(JSON.parse(req.body).base.length, 1)
+    return Response.json({ title: 'Test', parts: parts.slice(1) })
+  })
+  const { result } = await build({
+    brief: 'test',
+    quality: 'Cepat',
+    cfg: { apiKey: '' },
+    signal: new AbortController().signal,
+    report() {},
+    preview(p) {
+      seen.push(p.length)
+    },
+    resume: { parts: parts.slice(0, 1) },
+  })
+  assert.deepEqual(result.parts, parts)
+  assert.deepEqual(seen, [1, 3])
+})
+test('Initial timeout before geometry retries once with fast generation', async (t) => {
+  const modes = []
+  t.mock.method(globalThis, 'fetch', async (_, req) => {
+    modes.push(JSON.parse(req.body).quality)
+    if (modes.length === 1)
+      return Response.json({ code: 'provider_timeout', error: 'timeout' }, { status: 502 })
+    return Response.json({ parts })
+  })
+  const { result } = await build({
+    brief: 'test',
+    quality: 'Ultra',
+    cfg: { apiKey: '' },
+    signal: new AbortController().signal,
+    report() {},
+    preview() {},
+  })
+  assert.equal(result.quality, 'Cepat')
+  assert.deepEqual(modes, ['Ultra', 'Cepat'])
+})

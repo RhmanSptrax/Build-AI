@@ -55,4 +55,4 @@ Revisi menggunakan deskripsi sebelumnya, bukan salinan geometri. Batas gabungan 
 - Cek bagian memakai perkiraan kontak kotak berorientasi, bukan simulasi fisika. Pilih bagian dalam Panduan untuk mengeditnya. Versi lama tetap di Chat.
 - Permintaan F1 sederhana memakai susunan lokal instan, 32/71/105 bagian sesuai mode. Deskripsi khusus atau gambar menggunakan generator.
 - Aliran NDJSON membawa tiap komponen yang lolos validasi. Draf disimpan berkala di browser. Jika koneksi gagal sesudah bagian diterima, klien mencoba melanjutkan sekali dan menyimpan draf bila masih gagal. Lanjutan memerlukan panggilan AI baru. Mengunggah kembali gambar diperlukan setelah reload.
-- Server menargetkan Vercel Fluid compute dengan batas fungsi 300 detik per panggilan. Klien tidak memasang timer pemutusan. Permintaan pertama, tinjauan dan lanjutan masing-masing memakai kuota API.
+- Server menargetkan Vercel Fluid compute dengan batas fungsi 300 detik per panggilan. Klien tidak memasang timer pemutusan. Jika waktu penyedia habis sebelum ada bagian, mode Detail atau Ultra mencoba Cepat sekali. Permintaan pertama, tinjauan dan lanjutan masing-masing memakai kuota API.
