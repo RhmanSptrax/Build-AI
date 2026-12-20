@@ -271,7 +271,7 @@ function Catalog({ usedCounts, onPick }) {
               key={name}
               className={'diy-cell' + (count ? ' used' : '')}
               onClick={() => onPick(name)}
-              title={MESH_ASLI.has(name) ? 'Mesh asli terekstrak' : 'Gambar ulang dari screenshot panel Uni'}
+              title={MESH_ASLI.has(name) ? 'Mesh asli terekstrak' : 'Digambar ulang dari tangkapan layar'}
             >
               {thumbs[name] ? <img src={thumbs[name]} alt={name} /> : <span className="diy-wait" />}
               <span className="diy-name">{name}</span>
@@ -281,9 +281,8 @@ function Catalog({ usedCounts, onPick }) {
         })}
       </div>
       <p className="catalog-note">
-        Bentuk karakter, ikon, lampu, dan Invisible Wall disembunyikan dari katalog. Mesh asli
-        terekstrak: Cube, Cylinder, Sphere, Pyramid. Sisanya gambar ulang dari screenshot panel Uni,
-        bukan mesh asli.
+        Bentuk karakter, ikon, lampu, dan Invisible Wall disembunyikan dari katalog. Cube, Cylinder,
+        Sphere, dan Pyramid menggunakan mesh asli. Bentuk lainnya digambar ulang dari tangkapan layar.
       </p>
     </div>
   )
