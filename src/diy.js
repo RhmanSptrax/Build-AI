@@ -227,14 +227,14 @@ function buildGeometry(name) {
     case 'Cone': return new THREE.ConeGeometry(0.55, 1.1, 36)
     case 'Cone frustum': return new THREE.CylinderGeometry(0.34, 0.55, 0.9, 36)
     case 'Hollow Frustum': return hollowFrustum(0.24, 0.17)
-    case 'Square board': return new THREE.BoxGeometry(1.05, 0.09, 1.05)
+    case 'Square board': return new THREE.BoxGeometry(1.05, 0.1, 1.05)
     case 'Right angle triangle': return prism([[-0.55,-0.38],[0.55,-0.38],[-0.55,0.42]], 0.1)
     case 'Equilateral triangle': return prism([[-0.52,-0.34],[0.52,-0.34],[0,0.56]], 0.1)
     case 'Round rectangle': { const s=new THREE.Shape(); const r=0.24,w=0.56,h=0.42
       s.moveTo(-w+r,-h); s.lineTo(w-r,-h); s.quadraticCurveTo(w,-h,w,-h+r); s.lineTo(w,h-r)
       s.quadraticCurveTo(w,h,w-r,h); s.lineTo(-w+r,h); s.quadraticCurveTo(-w,h,-w,h-r)
       s.lineTo(-w,-h+r); s.quadraticCurveTo(-w,-h,-w+r,-h); return extrude(s,0.12,0.02) }
-    case 'Circle': return new THREE.CylinderGeometry(0.56, 0.56, 0.09, 40)
+    case 'Circle': return new THREE.CylinderGeometry(0.56, 0.56, 0.1, 40)
     case 'Quarter disc': { const g = new THREE.CylinderGeometry(0.66,0.66,0.09,28,1,false,0,Math.PI/2); g.translate(-0.33,0,-0.33); return g }
     case 'Square frame': return frameGeo(0.13, 0.12)
     case 'Ring': { const g=new THREE.TorusGeometry(0.44,0.065,14,48); g.rotateX(Math.PI/2); return g }
