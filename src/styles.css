@@ -307,9 +307,15 @@ textarea {
 .row small {
   flex: none;
 }
-.guide,
-.catalog {
+.guide {
   padding: 0 16px 14px;
+}
+.catalog {
+  margin: 0 12px 12px;
+  padding: 2px 12px 12px;
+  border-radius: 18px;
+  background: #59636f;
+  color: white;
 }
 .guide button {
   font-size: 12px;
@@ -358,10 +364,16 @@ i {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 4px;
+  padding: 2px 4px 6px;
   font-size: 11px;
-  background: #eef1f8;
+  background: transparent;
+  border-color: transparent;
+  color: white;
+  border-radius: 12px;
 }
+.catalog-head { color: white; font-size: 17px; }
+.catalog-note { color: #d7dde6; }
+.diy-name { line-height: 1.2; }
 .diy-cell:disabled {
   opacity: 1;
 }
@@ -369,13 +381,15 @@ i {
   width: 100%;
 }
 .used {
-  background: #e7e1ff;
-  border-color: #8265fa;
+  background: #ffffff2b;
+  border-color: #a8e063;
+  box-shadow: inset 0 0 0 1px #a8e063;
 }
 .diy-count {
   font-size: 10px;
-  color: #566282;
+  color: #c9d2de;
 }
+.used .diy-count { color: #c9f29b; font-weight: 700; }
 dialog {
   width: min(440px, 92vw);
   padding: 25px;

@@ -36,3 +36,46 @@ test('Stable stage order after validation', () => {
     ['Cube', 'Cylinder', 'Wedge'],
   )
 })
+
+import { DIY_CATALOG, DIY_DISPLAY_CATALOG, DIY_HIDDEN } from '../lib/diy-catalog.js'
+import { diyGeometry } from '../src/diy.js'
+
+test('Katalog tampil menyembunyikan bagian tidak penting, validasi tetap 54', () => {
+  assert.equal(DIY_CATALOG.length, 54)
+  assert.equal(DIY_DISPLAY_CATALOG.length, 43)
+  for (const name of DIY_HIDDEN) {
+    assert.ok(DIY_SET.has(name), name + ' tetap valid untuk model')
+    assert.ok(!DIY_DISPLAY_CATALOG.includes(name), name + ' tidak tampil')
+  }
+  for (const name of ['Right hand','Left hand','Head','Invisible Wall','Cube Light','Light','Cone light']) {
+    assert.ok(DIY_HIDDEN.includes(name))
+  }
+})
+
+test('Arched, Thin Arch, Thick Arch geometrinya berbeda nyata', () => {
+  const sig = (name) => {
+    const g = diyGeometry(name)
+    g.computeBoundingBox()
+    const b = g.boundingBox
+    const pos = g.attributes.position
+    let checksum = 0
+    for (let i = 0; i < pos.count; i++) checksum += pos.getX(i) * 3 + pos.getY(i) * 5 + pos.getZ(i) * 7
+    return [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z, checksum]
+  }
+  const arched = sig('Arched'), thin = sig('Thin Arch'), thick = sig('Thick Arch')
+  assert.notDeepEqual(arched, thin)
+  assert.notDeepEqual(thin, thick)
+  assert.notDeepEqual(arched, thick)
+  assert.ok(arched[2] < thin[2], 'Arched lebih pendek kedalamannya dari Thin Arch')
+})
+
+test('Eighth ball oktant padat dan Wedge beda dari Corner wedge', () => {
+  const eighth = diyGeometry('Eighth ball')
+  eighth.computeBoundingBox()
+  const b = eighth.boundingBox
+  assert.ok(Math.abs((b.max.x - b.min.x) - (b.max.y - b.min.y)) < 0.01)
+  assert.ok(Math.abs((b.max.y - b.min.y) - (b.max.z - b.min.z)) < 0.01)
+  const wedge = diyGeometry('Wedge'), corner = diyGeometry('Corner wedge')
+  wedge.computeBoundingBox(); corner.computeBoundingBox()
+  assert.ok(wedge.boundingBox.max.y - wedge.boundingBox.min.y < corner.boundingBox.max.y - corner.boundingBox.min.y)
+})

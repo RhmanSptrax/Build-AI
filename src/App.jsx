@@ -3,7 +3,7 @@ import { DEFAULT_MODEL, effortFor } from '../lib/model.js'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
-import { DIY_CATALOG, MESH_ASLI, makeDiyMesh } from './diy.js'
+import { DIY_DISPLAY_CATALOG, MESH_ASLI, makeDiyMesh } from './diy.js'
 import { build } from './pipeline.js'
 import { audit } from './geometry.js'
 import { FlatView, Options, PartEditor } from './Tools.jsx'
@@ -211,22 +211,45 @@ function Catalog({ usedCounts, onPick }) {
   useEffect(() => {
     let renderer
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+      // preserveDrawingBuffer wajib: tanpa itu toDataURL mengambil
+      // kanvas kosong dan semua thumbnail katalog tampil blank.
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
     } catch {
       return
     }
-    renderer.setSize(160, 140)
+    renderer.setSize(220, 180)
     const scene = new THREE.Scene()
-    scene.add(new THREE.HemisphereLight('#ffffff', '#666666', 1.3))
-    const sun = new THREE.DirectionalLight('#ffffff', 2.4)
+    scene.add(new THREE.HemisphereLight('#ffffff', '#555f6e', 1.55))
+    const sun = new THREE.DirectionalLight('#ffffff', 2.6)
     sun.position.set(3, 5, 4)
     scene.add(sun)
-    const camera = new THREE.PerspectiveCamera(38, 160 / 140, 0.1, 50)
-    camera.position.set(1.9, 1.5, 2.4)
+    const fill = new THREE.DirectionalLight('#dbe7ff', 0.9)
+    fill.position.set(-4, 2, -3)
+    scene.add(fill)
+    const camera = new THREE.PerspectiveCamera(36, 220 / 180, 0.1, 50)
+    camera.position.set(2.15, 1.65, 2.75)
     camera.lookAt(0, 0, 0)
+    // Sudut ikon mengikuti panel Uni: lempeng dan rangka rebah,
+    // prisma segitiga tegak, arch terlihat dari ujung lengkungnya.
+    const view = {
+      'Right angle triangle': [-1.25, 0, 0.25],
+      'Equilateral triangle': [-1.25, 0, 0.25], 'Round rectangle': [-0.9, 0.65, 0],
+      'Square frame': [-1.25, 0.6, 0], 'Thin Square Frame': [-1.25, 0.6, 0],
+      'Thick Square Frame': [-1.25, 0.6, 0], 'Regular prism': [1.45, 0, 0],
+      'Wedge': [0, 0.55, 0], 'Corner wedge': [0, 0.45, 0],
+      'Arched': [0, -0.65, 0], 'Thin Arch': [0, -0.65, 0], 'Thick Arch': [0, -0.65, 0],
+      'Eighth ball': [0, -0.7, 0], 'Arrowhead': [0, 0.45, 0],
+      'Pentagram': [0, 0.55, 0.12], 'Heart': [0, 0.55, -0.2],
+      'Moon': [0, 0.55, 0.15], 'Four-leaf clover': [0, 0.55, 0.1],
+    }
     const out = {}
-    DIY_CATALOG.forEach((name) => {
-      const mesh = makeDiyMesh(name, name === 'Invisible Wall' ? '#e05252' : '#ffffff')
+    DIY_DISPLAY_CATALOG.forEach((name) => {
+      const mesh = makeDiyMesh(name, '#ffffff')
+      mesh.geometry.computeBoundingBox()
+      const size = mesh.geometry.boundingBox.getSize(new THREE.Vector3())
+      const fit = 1.22 / Math.max(size.x, size.y, size.z)
+      mesh.scale.setScalar(fit)
+      mesh.rotation.set(...(view[name] || [0, 0, 0]))
       scene.add(mesh)
       renderer.render(scene, camera)
       out[name] = renderer.domElement.toDataURL()
@@ -238,9 +261,9 @@ function Catalog({ usedCounts, onPick }) {
   }, [])
   return (
     <div className="catalog">
-      <div className="catalog-head">54 bentuk DIY</div>
+      <div className="catalog-head">DIY · {DIY_DISPLAY_CATALOG.length} bentuk</div>
       <div className="catalog-grid">
-        {DIY_CATALOG.map((name) => {
+        {DIY_DISPLAY_CATALOG.map((name) => {
           const count = usedCounts[name] || 0
           return (
             <button
@@ -248,7 +271,7 @@ function Catalog({ usedCounts, onPick }) {
               key={name}
               className={'diy-cell' + (count ? ' used' : '')}
               onClick={() => onPick(name)}
-              title={MESH_ASLI.has(name) ? 'Mesh asli terekstrak' : 'Gambar ulang dari screenshot'}
+              title={MESH_ASLI.has(name) ? 'Mesh asli terekstrak' : 'Gambar ulang dari screenshot panel Uni'}
             >
               {thumbs[name] ? <img src={thumbs[name]} alt={name} /> : <span className="diy-wait" />}
               <span className="diy-name">{name}</span>
@@ -258,8 +281,9 @@ function Catalog({ usedCounts, onPick }) {
         })}
       </div>
       <p className="catalog-note">
-        54 bentuk persis panel DIY Uni. Mesh asli terekstrak: Cube, Cylinder, Sphere, Pyramid. Sisanya gambar
-        ulang.
+        Bentuk karakter, ikon, lampu, dan Invisible Wall disembunyikan dari katalog. Mesh asli
+        terekstrak: Cube, Cylinder, Sphere, Pyramid. Sisanya gambar ulang dari screenshot panel Uni,
+        bukan mesh asli.
       </p>
     </div>
   )
