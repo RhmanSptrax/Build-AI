@@ -196,7 +196,7 @@ test('One direct generation call, no separate planning loop', async () => {
     await handler(req({ body: { prompt: 'Rumah', quality: 'Ultra', effort } }), res)
     assert.equal(res.statusCode, 200)
     assert.equal(sent.length, 1)
-    assert.equal(sent[0].max_tokens, 384000)
+    assert.equal(sent[0].max_tokens, 32768)
     assert.equal(sent[0].reasoning_effort, effort)
     if (effort === 'none') assert.equal(sent[0].thinking.type, 'disabled')
     assert.equal(res.json().planning, undefined)
@@ -225,7 +225,7 @@ test('High reasoning stays selected during assembly', async () => {
   assert.deepEqual(calls, ['high'])
   assert(!events.some(e => e.type === 'direct'))
   assert.equal(events.at(-1).result.parts.length, 2)
-  assert.equal(events.at(-1).result.requestedTokens, 384000)
+  assert.equal(events.at(-1).result.requestedTokens, 32768)
 })
 
 test('Once the model starts, a slow stream never restarts or duplicates parts', async () => {
@@ -316,7 +316,7 @@ test('A provider length cutoff reports actual tokens separately from the request
   await handler(req(), res)
   const data = res.json()
   assert.equal(data.code, 'output_limit')
-  assert.equal(data.requestedTokens, 384000)
+  assert.equal(data.requestedTokens, 32768)
   assert.equal(data.usage.output, 32768)
   assert.equal(data.usage.reasoning, 32768)
 })

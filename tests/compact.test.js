@@ -97,7 +97,7 @@ test('All reasoning settings keep the same commands and fidelity across jobs', (
         job.review ? 'none' : job.describe || job.target ? 'low' : effort)
     }
     const system = taskMessages('mobil', { quality: 'Ultra', effort })[0].content
-    assert.match(system, /75-125/)
+    assert.match(system, /120-180/)
     assert.match(system, /FOKUS MODEL UTAMA/)
   }
 })

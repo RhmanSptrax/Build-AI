@@ -119,6 +119,7 @@ export async function build({
   }
   let result, previousUsage
   let note = ''
+  let attemptEffort = effort
   let partial = resume?.parts || []
   const show = (parts, complete) => preview(parts, complete, reference, enhancement)
   if (resume) show(partial)
@@ -140,7 +141,7 @@ export async function build({
     }
     try {
       result = await invoke(
-        { quality, effort, image, retry: attempt > 0, reference, base: prefix.length ? prefix : undefined,
+        { quality, effort: attemptEffort, image, retry: attempt > 0, reference, base: prefix.length ? prefix : undefined,
           enhance: enhance && !resume && attempt === 0, design: enhancement?.detail },
         progress,
       )
@@ -163,16 +164,24 @@ export async function build({
       if (
         !partial.length &&
         attempt === 0 &&
-        ['provider_timeout', 'invalid_model', 'empty_output'].includes(e.code) &&
+        ['provider_timeout', 'invalid_model', 'empty_output', 'output_limit'].includes(e.code) &&
         quality !== 'Cepat'
       ) {
-        // Retry only after the provider has stopped, preserving the selected effort.
+        // Kelontong clamps DeepSeek at 32768 tokens including reasoning, so a
+        // length cutoff before any part means reasoning ate the whole budget.
+        // Retry once without reasoning at the same quality target instead of
+        // failing the build outright.
+        if (e.code === 'output_limit' && aiModel !== 'gpt-6-luna') attemptEffort = 'none'
         report({ type: 'retry' })
-        note = 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
+        note = e.code === 'output_limit'
+          ? 'Batas token tercapai sebelum bagian keluar. Menyusun ulang tanpa reasoning, kualitas dipertahankan.'
+          : 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
         continue
       }
       if (partial.length) {
         if (attempt === 0 && partial.length < 300 && e.code !== 'rate_limited') {
+          // Resume without reasoning so the remaining budget goes to parts.
+          if (e.code === 'output_limit' && aiModel !== 'gpt-6-luna') attemptEffort = 'none'
           report({ type: 'resume' })
           continue
         }

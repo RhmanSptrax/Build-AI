@@ -7,7 +7,7 @@ import { build } from '../src/pipeline.js'
 
 test('Ultra prioritizes seams over part quotas', () => {
   const system = taskMessages('mobil merah kecil sederhana dengan empat roda hitam', { quality: 'Ultra', effort: 'max' })[0].content
-  assert.match(system, /75-125/)
+  assert.match(system, /120-180/)
   assert.match(system, /sambungan di atas jumlah/)
   assert.doesNotMatch(system, /Minimal .*jenis DIY/)
   assert.match(system, /kaca depan belakang dan samping kiri kanan/)

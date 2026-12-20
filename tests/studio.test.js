@@ -38,7 +38,7 @@ test('References are inline JPEG only, no remote URLs', () => {
 test('Quality controls the server generation budget', () => {
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'low')
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'none')
-  assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /75-125/)
+  assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /120-180/)
 })
 test('Compact output streams validated geometry', () => {
   const events = []
@@ -105,6 +105,27 @@ test('Initial timeout before geometry retries once without downgrading quality',
   assert.equal(result.quality, 'Ultra')
   assert.deepEqual(modes, ['Ultra', 'Ultra'])
 })
+test('Length cutoff before geometry retries once without reasoning at same quality', async (t) => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (_, req) => {
+    const body = JSON.parse(req.body)
+    calls.push([body.quality, body.effort])
+    if (calls.length === 1)
+      return Response.json({ code: 'output_limit', error: 'cutoff' }, { status: 502 })
+    return Response.json({ parts })
+  })
+  const { result } = await build({
+    brief: 'rumah tudor',
+    quality: 'Ultra',
+    effort: 'low',
+    reviewEnabled: false,
+    signal: new AbortController().signal,
+    report() {},
+    preview() {},
+  })
+  assert.equal(result.quality, 'Ultra')
+  assert.deepEqual(calls, [['Ultra', 'low'], ['Ultra', 'none']])
+})
 test('Image builds receive the original alongside the visual description', async (t) => {
   const calls = []
   t.mock.method(globalThis, 'fetch', async (_, req) => {
@@ -141,7 +162,7 @@ test('DeepSeek quality and reasoning are independent', () => {
   for (const effort of ['low', 'high', 'max', 'none']) {
     const job = cleanJob({ quality: 'Ultra', effort })
     assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, effort)
-    assert.match(taskMessages('roda', job)[0].content, /75-125/)
+    assert.match(taskMessages('roda', job)[0].content, /120-180/)
   }
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'low')
   assert.throws(() => cleanJob({ effort: 'unsupported' }))
@@ -193,8 +214,8 @@ test('Design rules apply to every generation path without expanding small edits'
     assert.doesNotMatch(s, /240-298|Isi detail sampai/)
   }
   assert.match(instruction({ describe: true }), /Analisis gambar/)
-  assert.match(instruction({ quality: 'Detail' }), /45-85/)
-  assert.match(instruction({ quality: 'Ultra' }), /75-125/)
+  assert.match(instruction({ quality: 'Detail' }), /70-120/)
+  assert.match(instruction({ quality: 'Ultra' }), /120-180/)
   assert.match(instruction({ base: parts }), /sisa kapasitas 297/)
 })
 
