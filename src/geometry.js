@@ -1,5 +1,5 @@
-import { closeGroups } from './contact-fit.js'
-import { panelChanges, separateSlats, ornamentChanges } from './panel-fit.js'
+import { closeGroups, supportChanges } from './contact-fit.js'
+import { panelChanges, separateSlats, ornamentChanges, preservesJoints } from './panel-fit.js'
 import * as T from 'three'
 import { OBB } from 'three/examples/jsm/math/OBB.js'
 import { makeDiyMesh } from './diy.js'
@@ -348,12 +348,12 @@ export function inspection(parts) {
   return warnings
 }
 
-function tighten(parts, quality) {
+function tighten(parts, quality, structural) {
   const graph = contacts(parts, .00025)
   const rooted = supported(graph)
   if (rooted.size === parts.length) return parts
   const limit = quality === 'Ultra' ? .075 : quality === 'Detail' ? .055 : .035
-  const changes = closeGroups(parts, graph, rooted, limit)
+  const changes = structural ? supportChanges(parts, graph, rooted) : closeGroups(parts, graph, rooted, limit)
   if (!changes.length) return parts
   const candidate = corrected(parts, changes)
   if (candidate === parts) return parts
@@ -393,7 +393,8 @@ export function fitPanels(parts, quality, description = '') {
       })) continue
       fitted = candidate
     }
-    fitted = tighten(fitted, quality)
+    fitted = tighten(fitted, quality, true)
+    fitted = tighten(fitted, quality, false)
     if (previous === fitted) break
   }
   return fitted
@@ -417,7 +418,7 @@ export function corrected(parts, changes) {
     return mismatch(left, right) < .001 && (angleError(a,b) > .001 || angleError(left,right) < .001) && left.scale.every((v, i) => v === right.scale[i])
   })
   const oldIssues = new Set(before.map((v) => [v.id, v.other, v.reason].join(':')))
-  return safe && preservesPairs &&
+  return safe && preservesPairs && preservesJoints(parts, proposed) &&
     after.every((v) => oldIssues.has([v.id, v.other, v.reason].join(':'))) &&
     score(after) <= score(before) &&
     after.filter((x) => !x.other).length <= before.filter((x) => !x.other).length

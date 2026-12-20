@@ -1,3 +1,4 @@
+import { fitDeck } from '../src/panel-fit.js'
 import { orientProfiles } from '../src/glazing.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -154,4 +155,95 @@ test('Mirrored triangular ornaments seat against the sloped faces, not the empty
   assert.deepEqual(fitPanels(out,'Cepat'),out)
   parts[3].locked = true
   assert.deepEqual(fitPanels(parts,'Cepat'),parts)
+})
+
+test('A shallow miter strip retains every angle through all fit passes and review', () => {
+  const parts = parse({d:'Square board',l:'Kulit',size:[1,.05,1.5],
+    curve:[[-2,1,0],[0,1.2,0],[2,1,0]],segments:12})
+  for (const mode of ['Cepat','Detail','Ultra']) {
+    const out = fitPanels(parts,mode)
+    assert.deepEqual(out,parts)
+    for (let i=0;i<6;i++) near(out[i].rot[2],-out[11-i].rot[2])
+    assert.equal(corrected(out,[{id:3,rot:out[1].rot}]),out)
+  }
+})
+
+test('A thin box preserves physical dimensions and world orientation on every axis', () => {
+  for (let i=0;i<3;i++) {
+    const size = [1,.8,.7], r = [25,13,-32]
+    size[i] = .012
+    const [p] = parse({d:'Cube',p:[0,0,0],size,r})
+    assert.equal(p.diy,'Square board')
+    const expected = new Vector3().setComponent(i,.006).applyEuler(new Euler(...r.map(MathUtils.degToRad)))
+    near(point(p,0,physicalSize(p)[1]/2,0).distanceTo(expected),0)
+    assert.deepEqual(physicalSize(p).sort(),size.sort())
+  }
+  assert.equal(parse({d:'Cube',s:[1,.05,1]})[0].diy,'Cube')
+})
+
+test('Measured sections join at design widths and stream as identical catalog pieces', () => {
+  const row = {d:'Cube',p:[0,.15,0],outline:[[-2,1],[-1,1.5],[.25,1.5],[1.25,1],[2,0]],size:[1,.3,1]}
+  const parts = parse(row)
+  assert.equal(parts.length,9)
+  assert.deepEqual(inspection(parts),[])
+  const live = []
+  const push = tracker(e => {if(e.part) live.push(e.part)})
+  for (const ch of JSON.stringify({parts:[row]})) push(ch)
+  assert.deepEqual(live,parts)
+  const end = parts.at(-1)
+  near(point(end,.375,-.25,0).distanceTo(new Vector3(0,.15,2)),0)
+  near(point(end,-.375,.25,0).distanceTo(new Vector3(.5,.15,1.25)),0)
+  assert.throws(()=>parse({...row,outline:[[0,1],[0,0]]}))
+  assert.throws(()=>parse({...row,outline:[[0,1],[1,-3]]}))
+})
+
+test('An inclined support keeps its upper joint fixed and meets the floor without lowering the assembly', () => {
+  const parts = parse(
+    {d:'Cube',p:[0,.1,0],size:[1,.2,1]},
+    {d:'Cylinder',l:'Pylon',ends:[[0,.55,0],[0,.86,-.27]],size:[.06,1,.06]},
+    {d:'Square board',l:'Sayap',p:[0,.88,-.27],size:[1.1,.04,.4]}
+  )
+  const out = fitPanels(parts,'Ultra')
+  const h = physicalSize(out[1])[1]/2
+  near(point(out[1],0,h,0).distanceTo(new Vector3(0,.86,-.27)),0)
+  near(point(out[1],0,-h,0).y,.199)
+  assert.deepEqual(out[2],parts[2])
+  assert.deepEqual(inspection(out),[])
+  parts[1].locked = true
+  assert.deepEqual(fitPanels(parts,'Ultra'),parts)
+})
+
+test('A centered span meets both rails and keeps its centerline', () => {
+  const parts = parse(
+    {d:'Cube',p:[-.57,.5,0],size:[.05,1,.6],mirror:'x'},
+    {d:'Square board',p:[0,.9,0],size:[1.05,.03,.2],r:[15,0,0]}
+  )
+  const out = fitPanels(parts,'Ultra')
+  near(physicalSize(out[2])[0],1.09)
+  near(out[2].pos[0],0)
+  assert.deepEqual(inspection(out),[])
+})
+
+test('A pointed deck follows both measured hull sides without inventing a hull for an incomplete model', () => {
+  const p = parse(
+    {d:'Square board',l:'Lambung kanan',curve:[[1,.5,-1],[.8,.5,.2],[.1,.5,1]],segments:5,
+      size:[1,.08,1],mirror:'x'},
+    {d:'Arrowhead',l:'Geladak depan',p:[0,.9,0],r:[90,0,0],size:[2,1.8,.1]}
+  )
+  const deck = fitDeck(p,'kapal')
+  assert.ok(deck.length > p.length)
+  assert.deepEqual(inspection(deck),[])
+  assert.ok(deck.every(part=>part.diy !== 'Arrowhead'))
+  assert.equal(fitDeck(p,'kapal 11 bagian'),p)
+  const half = p.filter(a=>a.pos[0]>=0)
+  assert.equal(fitDeck(half,'kapal'),half)
+})
+
+test('Formula and boat prompts avoid passenger-car instructions', async () => {
+  const {taskMessages} = await import('../lib/tasks.js')
+  for (const [brief,word] of [['mobil Formula 1','pylon'],['kapal cepat','haluan']]) {
+    const system = taskMessages(brief,{quality:'Ultra'})[0].content
+    assert.ok(system.includes(word))
+    assert.doesNotMatch(system,/kaca depan belakang dan samping/)
+  }
 })

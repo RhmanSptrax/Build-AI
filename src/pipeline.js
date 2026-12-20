@@ -1,3 +1,4 @@
+import { fitDeck } from './panel-fit.js'
 import { joinGlazing, orientProfiles } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
@@ -241,6 +242,15 @@ export async function build({
       result.original ??= result.parts
       result.parts = validateParts(glazing)
       note += ' Kaca samping disambungkan ke pilar dengan panel sudut DIY.'
+    }
+  }
+  const deck = fitDeck(result.parts, description)
+  if (deck !== result.parts) {
+    const before = new Set(inspection(result.parts).map(w => JSON.stringify(w)))
+    if (inspection(deck).every(w => before.has(JSON.stringify(w)))) {
+      result.original ??= result.parts
+      result.parts = validateParts(deck)
+      note += ' Geladak disesuaikan dengan lebar lambung.'
     }
   }
   const fittedPanels = fitPanels(result.parts, quality, description)

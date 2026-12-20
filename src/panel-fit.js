@@ -1,3 +1,4 @@
+import { outlinePanels } from '../lib/curve.js'
 import * as T from 'three'
 import { diyGeometry } from './diy.js'
 import { physicalSize, diyScale, maxScale } from '../lib/recipe.js'
@@ -25,6 +26,49 @@ function frame(part) {
     box: mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld),
     normal: new T.Matrix3().getNormalMatrix(mesh.matrixWorld),
   }
+}
+
+// Recognize the actual shared outer edge of two mitered panels. The
+// centerlines overlap slightly by design. Straightening one destroys the
+// tangent of the strip, especially on shallow curves.
+function sharedEdge(a, b) {
+  if (!a.panel || !b.panel || a.part.diy === 'Round rectangle' || b.part.diy === 'Round rectangle') return false
+  const dot = Math.abs(a.basis[a.thin].dot(b.basis[b.thin]))
+  if (dot > 1-1e-10 || dot < .49999 || Math.abs(a.size[a.thin]-b.size[b.thin]) > .00005) return false
+  const delta = b.mesh.position.clone().sub(a.mesh.position)
+  for (const k of axes) {
+    if (k === a.thin) continue
+    const l = b.basis.findIndex(v => Math.abs(a.basis[k].dot(v)) > 1-1e-9)
+    if (l < 0 || l === b.thin || Math.abs(a.size[k]-b.size[l]) > .00005) continue
+    const i = 3-k-a.thin, j = 3-l-b.thin
+    const end = (f, axis, sign) => f.mesh.position.clone().addScaledVector(f.basis[axis],
+      sign * Math.sign(delta.dot(f.basis[axis])) * f.size[axis]/2)
+    const gap = end(a,i,1).sub(end(b,j,-1))
+    for (const x of [-.5,.5]) for (const y of [-.5,.5]) {
+      if (gap.clone().addScaledVector(a.basis[a.thin],x*a.size[a.thin])
+          .addScaledVector(b.basis[b.thin],y*b.size[b.thin]).length() < .00005) return true
+    }
+  }
+  return false
+}
+
+function joints(frames) {
+  const links = []
+  for (const [i,a] of frames.entries()) {
+    if (!a.panel) continue
+    const box = a.box.clone().expandByScalar(.00005)
+    for (let j=0;j<i;j++)
+      if (box.intersectsBox(frames[j].box) && sharedEdge(a,frames[j])) links.push([i,j])
+  }
+  return links
+}
+
+export function preservesJoints(parts, proposed) {
+  const links = joints(parts.map(frame)).filter(([a,b]) =>
+    parts[a] !== proposed[a] || parts[b] !== proposed[b])
+  if (!links.length) return true
+  const next = proposed.map(frame)
+  return links.every(([a,b]) => sharedEdge(next[a],next[b]))
 }
 
 // Stitch neighboring straight panels in their local frames. Resize just
@@ -132,11 +176,12 @@ function backing(a, b, tolerance) {
 
 export function panelChanges(parts, quality, phase) {
   const frames = parts.map(frame)
+  const joined = new Set(joints(frames).flat())
   const tolerance = { Cepat: .035, Detail: .055, Ultra: .075 }[quality] ?? .035
   const angle = T.MathUtils.degToRad({ Cepat: 3, Detail: 6, Ultra: 9 }[quality] ?? 3)
   const changes = []
   for (const a of frames) {
-    if (!a.panel || a.part.locked || a.part.module) continue
+    if (!a.panel || a.part.locked || a.part.module || joined.has(a.part.id-1)) continue
     const near = a.box.clone().expandByScalar(tolerance)
     let best
     for (const b of frames) {
@@ -233,4 +278,43 @@ export function ornamentChanges(parts, pairs) {
     if (edits.length === 2) changes.push(...edits)
   }
   return changes
+}
+
+// Trace the inside faces of a paired hull. A single pointed deck can
+// overhang a curved bow even when the contact graph is fully connected.
+export function fitDeck(parts, description) {
+  if (!/\b(kapal|perahu|speedboat|yacht|boat|ship)\b/i.test(description) ||
+      /asimetris|asymmetr|terpisah|exploded|overhang|\d+\s*(bagian|parts?|komponen)/i.test(description) ||
+      parts.some(p => p.module || p.locked)) return parts
+  const decks = parts.filter(p => /^(geladak|dek) depan|foredeck|bow deck/i.test(p.label) &&
+    ['Arrowhead','Cube','Square board'].includes(p.diy) && Math.abs(p.pos[0]) < .001)
+  if (decks.length !== 1) return parts
+  const deck = decks[0], bounds = frame(deck).box
+  const hull = parts.filter(p => /^(lambung|hull)\b/i.test(p.label) && flat.has(p.diy)).map(frame)
+    .filter(f => f.box.min.y < deck.pos[1] && f.box.max.y >= deck.pos[1] && f.size[f.thin] <= .25)
+  if (hull.length < 4) return parts
+  const length = bounds.max.z-bounds.min.z
+  const height = bounds.max.y-bounds.min.y
+  if (length < .5 || height < .053 || height > length*.25) return parts
+  const outline = []
+  const n = Math.min(6,Math.floor(length/.1))
+  const meshes = hull.map(f => f.mesh)
+  for (let i=0;i<=n;i++) {
+    const z = bounds.min.z+length*i/n
+    const origin = new T.Vector3(0,deck.pos[1],z)
+    const [left,right] = [-1,1].map(s => new T.Raycaster(origin,new T.Vector3(s,0,0))
+      .intersectObjects(meshes,false)[0]?.distance)
+    if (!Number.isFinite(left+right) || Math.abs(left-right) > .025) return parts
+    const width = left+right+.006
+    if (i && width > outline.at(-1)[1]+.005) return parts
+    if (i && i<n && outline.at(-1)[1]-width < .08) continue
+    outline.push([z-deck.pos[2],i === n && width < .08 ? 0 : width])
+  }
+  if (outline.length < 3 || outline[0][1] < 1.5*outline.at(-1)[1]) return parts
+  const rows = outlinePanels({d:'Cube',p:deck.pos,size:[1,height,1],outline})
+  if (!rows.length || parts.length+rows.length-1 > 300) return parts
+  const pieces = rows.map((row,i) => ({...deck,diy:row.d,pos:row.p,rot:row.r,
+    scale:diyScale(row.d,row.size),label:deck.label.slice(0,50)+' '+(i+1),
+    id:i ? parts.length+i : deck.id}))
+  return [...parts.map(p=>p === deck ? pieces[0] : p),...pieces.slice(1)]
 }

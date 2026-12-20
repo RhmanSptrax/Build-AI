@@ -33,6 +33,12 @@ tidak tersedia untuk menghasilkan model.
 ## Kualitas dan penalaran
 Cepat memprioritaskan siluet dan titik sambung. Detail menyelaraskan tepi serta kedalaman. Ultra memeriksa transisi permukaan dari beberapa arah. Pilihan reasoning berlaku terpisah. LOW menekankan ukuran dan titik sambung utama, HIGH memeriksa tiap kelompok dari beberapa tampak, MAX membandingkan susunan dan memeriksa kembali proporsi, warna serta orientasi. Penyedia menentukan pemakaian token aktual.
 
+## Profil dan sambungan
+- Untuk volume simetris dengan lebar berubah, AI dapat mengirim outline berupa 2 sampai 13 pasangan [z lokal, lebar penuh] berurutan pada Cube. Titik p menjadi asal lokal dan size[1] menentukan tinggi. Setiap interval dibagi menjadi inti persegi dan dua prisma Wedge saat lebarnya berubah. Ujung dapat meruncing sampai nol. Tidak ada dimensi kendaraan bawaan.
+- Sambungan panel bersudut diperiksa lewat tepi luar yang berimpit. Koreksi bidang datar dan saran tinjauan tidak boleh memutus tepi tersebut. Satu dimensi tipis pada kotak dapat dialihkan ke sumbu tipis Square board bila skala katalog memungkinkan.
+- Bila penyangga miring terlepas, sistem dapat memperpanjangnya sampai mengenai permukaan sambil mempertahankan ujung atas. Sistem hanya memproses penyangga yang dikenali dan masih dalam batas perubahan ukuran. Dua sisi yang mengapit panel tengah dapat menentukan lebar panel tanpa menggeser pusat.
+- Pemeriksaan kotak batas memperkirakan keterhubungan. Jumlah peringatan nol belum mengukur kemiripan dengan referensi atau kehalusan semua kontur.
+
 ## Geometri terukur
 - Rencana dapat memuat ukuran XYZ serta pusat dan bentang kelompok. Server menghitung batas min/max untuk membantu menentukan bidang kontak.
 - AI mengirim size sebagai ukuran lokal dalam meter. Aplikasi menghitung pengali dari mesh DIY. Data lama dengan s atau scale tetap memakai pengali. ends menghubungkan dua titik, sedangkan curve dan segments membagi lengkungan Bezier menjadi panel katalog yang tetap bisa diedit.
