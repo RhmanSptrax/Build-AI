@@ -146,10 +146,10 @@ export async function build({
         ['provider_timeout', 'invalid_model', 'empty_output'].includes(e.code) &&
         quality !== 'Cepat'
       ) {
-        // A single smaller retry only after a timed-out provider request.
+        // Retry only after the provider has stopped, without extending reasoning.
         report({ type: 'retry' })
         note = 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
-        effort = 'low'
+        effort = 'none'
         continue
       }
       if (partial.length) {

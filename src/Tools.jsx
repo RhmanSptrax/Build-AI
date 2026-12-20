@@ -62,7 +62,9 @@ export function Options({
           disabled={busy}
           onChange={(e) => setEffort(e.target.value)}
         >
-          <option value="auto">Auto · {effortFor(quality)}</option>
+          <option value="auto">
+            Auto · {effortFor(quality) === 'none' ? 'langsung' : effortFor(quality)}
+          </option>
           {effortNames.map((n) => (
             <option key={n} value={n}>
               {n === 'none' ? 'Tanpa reasoning' : n.toUpperCase()}
