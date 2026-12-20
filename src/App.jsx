@@ -244,6 +244,9 @@ function Catalog({ usedCounts, onPick }) {
       'Wedge': [0, 0.55, 0], 'Corner wedge': [0, 0.45, 0],
       'Arched': [-0.18, 0.38, 0], 'Thin Arch': [-0.18, 0.38, 0], 'Thick Arch': [-0.18, 0.38, 0],
       'Eighth ball': [0, -0.7, 0], 'Arrowhead': [0, 0.45, 0],
+      // Ramp setengah-U diputar supaya permukaan cekung dan ujung
+      // depan runcingnya menghadap kamera, bukan belakang tegaknya.
+      'Half U-shaped table': [-0.12, 1.85, 0],
       'Pentagram': [0, 0.55, 0.12], 'Heart': [0, 0.55, -0.2],
       'Moon': [0, 0.55, 0.15], 'Four-leaf clover': [0, 0.55, 0.1],
     }

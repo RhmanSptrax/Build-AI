@@ -163,11 +163,17 @@ function semiTubeGeo() {
   return g
 }
 function halfUTableGeo() {
-  // Balok dengan alur cekung setengah lingkaran di atasnya.
+  // Screenshot asli Uni user 21 Des 2026: bukan balok beralur tengah,
+  // melainkan ramp padat setengah-U. Belakangnya tegak persegi,
+  // permukaannya cekung seperempat lingkaran melengkung turun dari
+  // tepi atas belakang sampai ujung depan bawah yang runcing, dan
+  // wajah ujungnya segitiga berhipotenusa cekung. Busur berpusat di
+  // sudut atas depan (-0.5, 0.5) berjari-jari 1: datar di ujung
+  // depan bawah, tegak di tepi atas belakang.
   const s = new THREE.Shape()
-  s.moveTo(-0.5, -0.5); s.lineTo(0.5, -0.5); s.lineTo(0.5, 0.5); s.lineTo(0.36, 0.5)
-  s.absarc(0, 0.5, 0.36, 0, Math.PI, true)
-  s.lineTo(-0.5, 0.5); s.closePath()
+  s.moveTo(-0.5, -0.5); s.lineTo(0.5, -0.5); s.lineTo(0.5, 0.5)
+  s.absarc(-0.5, 0.5, 1, 0, -Math.PI / 2, true)
+  s.closePath()
   return extrude(s, 0.92)
 }
 function iconPlane(label) {

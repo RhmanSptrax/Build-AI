@@ -69,6 +69,24 @@ test('Arched, Thin Arch, Thick Arch geometrinya berbeda nyata', () => {
   assert.ok(arched[2] < thin[2], 'Arched lebih pendek kedalamannya dari Thin Arch')
 })
 
+test('Half U-shaped table ramp cekung setengah-U, bukan balok beralur', () => {
+  const g = diyGeometry('Half U-shaped table')
+  g.computeBoundingBox()
+  const b = g.boundingBox, pos = g.attributes.position
+  assert.ok(Math.abs((b.max.x - b.min.x) - 1) < 0.01)
+  assert.ok(Math.abs((b.max.y - b.min.y) - 1) < 0.01)
+  let topFront = false, topBack = false, midTop = -Infinity
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i)
+    if (x < -0.4 && y > 0.4) topFront = true
+    if (x > 0.4 && y > 0.4) topBack = true
+    if (Math.abs(x) < 0.05) midTop = Math.max(midTop, y)
+  }
+  assert.equal(topFront, false, 'tidak ada sudut atas depan, ujung depan runcing di bawah')
+  assert.equal(topBack, true, 'belakang tegak sampai atas')
+  assert.ok(midTop < -0.25, 'permukaan tengah cekung jauh di bawah tepi atas: ' + midTop)
+})
+
 test('Eighth ball oktant padat dan Wedge beda dari Corner wedge', () => {
   const eighth = diyGeometry('Eighth ball')
   eighth.computeBoundingBox()
