@@ -127,3 +127,16 @@ test('Cabin corners follow the provided roof and pane edges, never a stored mode
     assert.equal(joinGlazing(p, 'mobil'),p)
   }
 })
+
+test('Lower trim meets the bumper lip without sticking beyond its outer face', () => {
+  const parts = parse(
+    {d:'Cube',l:'Bodi',p:[0,.2,0],size:[2,.4,2]},
+    {d:'Cube',l:'Bibir bumper',p:[0,.27,-1.1],size:[1.76,.07,.22]},
+    {d:'Cube',l:'Diffuser',p:[0,.3,-1.15],size:[1.3,.1,.14]},
+  )
+  const [, lip, trim] = fitPanels(parts,'Ultra')
+  near(trim.pos[2]-physicalSize(trim)[2]/2,lip.pos[2]-physicalSize(lip)[2]/2)
+  near(trim.pos[1]+physicalSize(trim)[1]/2,lip.pos[1]-physicalSize(lip)[1]/2+.003)
+  parts[2].locked = true
+  assert.equal(fitPanels(parts,'Ultra')[2],parts[2])
+})

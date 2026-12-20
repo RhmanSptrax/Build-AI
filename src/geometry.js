@@ -266,15 +266,40 @@ export function fitVehicle(parts, description) {
   const old = new Set(audit(parts).map(v => JSON.stringify(v)))
   return audit(trial).every(v => old.has(JSON.stringify(v))) ? trial : parts
 }
-// Run before and after AI review. Keep the old geometry if the proposed
-// transforms introduce an overlap, break symmetry or detach a neighbor.
+// A lower aero panel belongs under its lip. Only resolve a measured
+// penetration where the two flat profiles share the same end of the body.
+function fitLowerTrim(parts) {
+  const changes = []
+  for (const issue of audit(parts)) {
+    if (!issue.other) continue
+    const pair = [parts[issue.id - 1], parts[issue.other - 1]]
+    const trim = pair.find(p => /diffuser|splitter/i.test(p.label))
+    const lip = pair.find(p => /bibir bumper|bumper lip/i.test(p.label))
+    if (!trim || !lip || trim === lip || trim.locked ||
+        pair.some(p => p.rot.some(Boolean) || !['Cube','Square board'].includes(p.diy))) continue
+    const [w,h,d] = physicalSize(trim)
+    const [width,height,depth] = physicalSize(lip)
+    const [x,y,z] = trim.pos
+    const low = lip.pos[1] - height/2 - h/2 + Math.min(.003,h*.1)
+    if (low < h/2 || y <= low || y-low > h+height/2 ||
+        Math.abs(x-lip.pos[0])+w/2 > width/2 || z*lip.pos[2] <= 0 || d > depth) continue
+    const offset = Math.sign(z) * (z-lip.pos[2]) + (d-depth)/2
+    if (Math.abs(offset) > .025) continue
+    changes.push({ id: trim.id, pos: [x,+low.toFixed(6),+(z-Math.sign(z)*offset).toFixed(6)] })
+  }
+  return corrected(parts, changes)
+}
+
+// Run before and after AI review. Keep the previous geometry if a
+// surface fit breaks a connection or creates a new overlap.
 export function fitPanels(parts, quality, description = '') {
   if (!parts.length || parts.length > 300 ||
       /terpisah|exploded|melayang|bercelah|celah sengaja|\b(map|peta|kota|city)\b/i.test(description)) return parts
-  let fitted = parts
-  const spaced = separateSlats(parts)
-  if (spaced !== parts) {
-    const old = new Set(audit(parts).map(issue => JSON.stringify(issue)))
+  let fitted = parts.some(p => /diffuser|splitter/i.test(p.label))
+    ? fitLowerTrim(parts) : parts
+  const spaced = separateSlats(fitted)
+  if (spaced !== fitted) {
+    const old = new Set(audit(fitted).map(issue => JSON.stringify(issue)))
     if (audit(spaced).every(issue => old.has(JSON.stringify(issue)))) fitted = spaced
   }
   const passes = quality === 'Ultra' ? 3 : quality === 'Detail' ? 2 : 1
