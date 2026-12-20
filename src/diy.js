@@ -1,6 +1,6 @@
 import {snapColor} from '../lib/palette.js'
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { DIY_CATALOG, DIY_DISPLAY_CATALOG, DIY_SET } from '../lib/diy-catalog.js'
 import { textureByName } from '../lib/textures.js'
 import { normalizeTiling } from '../lib/tiling.js'
@@ -16,10 +16,13 @@ export const MESH_ASLI = new Set(['Cube','Cylinder','Sphere','Pyramid'])
 function extrude(shape, depth = 0.35, bevel = 0) {
   const g = new THREE.ExtrudeGeometry(shape, {
     depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel,
-    bevelSegments: 3, curveSegments: 36,
+    bevelSegments: 5, curveSegments: 48,
   })
   g.translate(0, 0, -depth / 2)
-  return g
+  // Average normals only across gentle turns. Preserve the sharp rims of
+  // panels and the flat shading of straight-sided wedge profiles.
+  return bevel || shape.curves.some(c => !c.isLineCurve)
+    ? toCreasedNormals(g, THREE.MathUtils.degToRad(32)) : g
 }
 function prism(points, depth = 1) {
   const s = new THREE.Shape()
@@ -259,10 +262,10 @@ export function makeDiyMesh(name, color = '#ffffff', textureName = 'No texture',
 function buildGeometry(name) {
   switch (name) {
     case 'Cube': return new THREE.BoxGeometry(1, 1, 1)
-    case 'Cylinder': return new THREE.CylinderGeometry(0.5, 0.5, 1, 36)
+    case 'Cylinder': return new THREE.CylinderGeometry(0.5, 0.5, 1, 64)
     // Wedge landai lebar, Corner wedge segitiga tinggi memanjang.
     case 'Wedge': return prism([[-0.55,-0.4],[0.55,-0.4],[-0.55,0.4]], 1.05)
-    case 'Sphere': return new THREE.SphereGeometry(0.55, 36, 24)
+    case 'Sphere': return new THREE.SphereGeometry(0.55, 56, 36)
     case 'Hemisphere': return hemisphereGeo()
     case 'Eighth ball': return eighthBallGeo()
     case 'Tube': return hollowCyl(0.34)

@@ -24,7 +24,7 @@ export async function generateWithBackend(prompt, report, signal, job = {}) {
         throw Object.assign(Error(event.error), {
           code: event.code,
           usage: event.usage,
-          planning: event.planning,
+          requestedTokens: event.requestedTokens,
         })
       if (event.type === 'result') {
         data = event.result
@@ -55,7 +55,7 @@ export async function generateWithBackend(prompt, report, signal, job = {}) {
     title: String(data.title || 'Model AI').slice(0, 60),
     parts,
     source: 'server',
-    ...(data.directFallback ? { directFallback: true } : {}),
+    ...(data.requestedTokens ? { requestedTokens: data.requestedTokens } : {}),
     ...(data.planning ? { planning: data.planning } : {}),
     ...(data.grid ? { grid: data.grid } : {}),
     ...(data.usage ? { usage: data.usage } : {}),

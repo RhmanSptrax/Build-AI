@@ -196,7 +196,7 @@ test('One direct generation call, no separate planning loop', async () => {
     await handler(req({ body: { prompt: 'Rumah', quality: 'Ultra', effort } }), res)
     assert.equal(res.statusCode, 200)
     assert.equal(sent.length, 1)
-    assert.equal(sent[0].max_tokens, 65536)
+    assert.equal(sent[0].max_tokens, 384000)
     assert.equal(sent[0].reasoning_effort, effort)
     if (effort === 'none') assert.equal(sent[0].thinking.type, 'disabled')
     assert.equal(res.json().planning, undefined)
@@ -205,17 +205,14 @@ test('One direct generation call, no separate planning loop', async () => {
   }
 })
 
-test('Stalled thinking stops before direct assembly at low reasoning', async () => {
+test('High reasoning stays selected during assembly', async () => {
   const calls = [], events = []
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
-    thinkingMs: { high: 10 },
     fetchImpl: async (_, { body, signal }) => {
       const options = JSON.parse(body)
       calls.push(options.reasoning_effort)
       assert.equal(options.stream, true)
-      if (calls.length === 1)
-        return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
       const content = JSON.stringify({ parts: [
         { d: 'Cylinder', l: 'Ban kiri', p: [-1, .4, 0], s: [.8, .3, .8], r: [0, 0, 90], c: '#1b1b1b', t: 1, n: 'Roda' },
         { d: 'Cylinder', l: 'Ban kanan', p: [1, .4, 0], s: [.8, .3, .8], r: [0, 0, 90], c: '#1b1b1b', t: 1, n: 'Roda' },
@@ -225,10 +222,10 @@ test('Stalled thinking stops before direct assembly at low reasoning', async () 
   })
   const res = { setHeader() {}, write(s) { events.push(JSON.parse(s)) }, end() {} }
   await handler(req({ body: { prompt: 'mobil merah', quality: 'Detail', effort: 'high', stream: true } }), res)
-  assert.deepEqual(calls, ['high', 'low'])
-  assert(events.some(e => e.type === 'direct'))
+  assert.deepEqual(calls, ['high'])
+  assert(!events.some(e => e.type === 'direct'))
   assert.equal(events.at(-1).result.parts.length, 2)
-  assert.equal(events.at(-1).result.directFallback, true)
+  assert.equal(events.at(-1).result.requestedTokens, 384000)
 })
 
 test('Once the model starts, a slow stream never restarts or duplicates parts', async () => {
@@ -236,7 +233,6 @@ test('Once the model starts, a slow stream never restarts or duplicates parts', 
   const events = []
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
-    thinkingMs: { max: 30 },
     fetchImpl: async (_, { signal, body }) => {
       calls++
       const stream = new ReadableStream({
@@ -296,4 +292,38 @@ test('Identical new builds call the provider twice without replaying the active 
   assert.equal(first.result.parts[0].label, 'FirstPanel')
   assert.equal(second.result.parts[0].label, 'SecondPanel')
   assert.equal(second.result.parts.length, 1)
+})
+
+test('A provider length cutoff reports actual tokens separately from the requested ceiling', async () => {
+  const handler = createGenerateHandler({
+    env: { KELONTONG_API_KEY: 'k' },
+    fetchImpl: async () => Response.json({
+      choices: [{ finish_reason: 'length', message: { content: '' } }],
+      usage: { completion_tokens: 32768, completion_tokens_details: { reasoning_tokens: 32768 } },
+    }),
+  })
+  const res = mockRes()
+  await handler(req(), res)
+  const data = res.json()
+  assert.equal(data.code, 'output_limit')
+  assert.equal(data.requestedTokens, 384000)
+  assert.equal(data.usage.output, 32768)
+  assert.equal(data.usage.reasoning, 32768)
+})
+
+test('Visual review leaves room for corrections and avoids spending its budget on reasoning', async () => {
+  let options
+  const handler = createGenerateHandler({
+    env: { KELONTONG_API_KEY: 'k' },
+    fetchImpl: async (_, req) => {
+      options = JSON.parse(req.body)
+      return Response.json({ choices: [{ message: { content: '{"changes":[]}' } }] })
+    },
+  })
+  const res = mockRes()
+  await handler(req({ body: { prompt: 'mobil', quality: 'Ultra', review: true,
+    base: [{ diy: 'Cube' }], image: 'data:image/jpeg;base64,/9j/test' } }), res)
+  assert.equal(res.statusCode, 200)
+  assert.equal(options.max_tokens, 16384)
+  assert.equal(options.reasoning_effort, 'none')
 })

@@ -1,6 +1,6 @@
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
-import { construction, audit, render, corrected, groundVehicle, alignPairs, fitVehicle, relabelDirections, completePairs } from './geometry.js'
+import { construction, audit, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
 
 export async function build({
@@ -107,7 +107,7 @@ export async function build({
     if (!reference) throw Error('Gambar tidak terbaca.')
     report({ type: 'reference', reference })
   }
-  let result, previousUsage, previousPlan
+  let result, previousUsage
   let note = ''
   let partial = resume?.parts || []
   const show = (parts, complete) => preview(parts, complete, reference)
@@ -147,7 +147,6 @@ export async function build({
     } catch (e) {
       signal.throwIfAborted()
       previousUsage = e.usage || {}
-      previousPlan = e.planning
       if (
         !partial.length &&
         attempt === 0 &&
@@ -169,6 +168,7 @@ export async function build({
             title: 'Draf belum lengkap',
             parts: validateParts(partial),
             source: 'draft',
+            usage: e.usage,
             quality,
             effort,
             brief,
@@ -177,7 +177,7 @@ export async function build({
           },
           note:
             e.code === 'output_limit'
-              ? 'Batas keluaran tercapai. Draf disimpan.'
+              ? e.message + ' Draf disimpan.'
               : 'Koneksi atau generasi terputus. Bagian yang sudah diterima tetap tersedia.',
         }
       }
@@ -192,81 +192,10 @@ export async function build({
     reference,
     effort,
   }
-  if (result.directFallback) note += ' Batas waktu reasoning tercapai. Penyusunan dilanjutkan langsung.'
   signal.throwIfAborted()
-  // Quality gate: Detail and Ultra promise a part budget. A result far
-  // below it (a boxy 17-part Ultra car) is regenerated once, then
-  // enriched with continuation passes that only add missing layers.
-  // Explicit small counts and tiny objects are left alone.
-  const explicitSmall =
-    /\b\d+\s*(bagian|part)\b|sedikit bagian|minimalis|sesederhana mungkin/i.test(brief) ||
-    /\b(map|peta|kota|city)\b/i.test(brief)
-  const targetParts = quality === 'Ultra' ? 90 : quality === 'Detail' ? 55 : 0
-  const stats = (list) => ({
-    count: list.length,
-    kinds: new Set(list.map((p) => p.diy)).size,
-    cube: list.filter((p) => p.diy === 'Cube').length / Math.max(1, list.length),
-  })
-  const score = (list) => {
-    const st = stats(list)
-    return st.count + st.kinds * 6 - st.cube * 40
-  }
-  if (targetParts && !explicitSmall && !result.grid && result.parts.length >= 8) {
-    try {
-      if (result.parts.length < targetParts * 0.65 || stats(result.parts).kinds < 6) {
-        report({ type: 'enrich', count: result.parts.length, total: targetParts })
-        const fresh = await invoke(
-          {
-            quality,
-            effort,
-            retry: true,
-            reference:
-              (reference ? reference + ' ' : '') +
-              'Hasil sebelumnya hanya ' + result.parts.length + ' bagian dan terlalu kotak. Bangun ulang lengkap target ' +
-              targetParts + '+ bagian: kontur berlapis panel kecil miring dan melengkung, minimal 10 jenis DIY, Cube maksimal seperempat, pasangan kiri kanan lengkap dengan mirror, label arah sesuai posisi, detail kecil khas objek sekitar sepertiga bagian.',
-          },
-          (e) => report({ ...e, type: e.type === 'part' ? 'enrich' : e.type }),
-        )
-        if (fresh.parts.length >= 8 && score(fresh.parts) > score(result.parts)) {
-          result = { ...result, ...fresh, brief, quality, reference, effort }
-          note += ' Hasil awal terlalu sedikit, dibangun ulang lebih detail.'
-        }
-      }
-      for (let pass = 0; pass < 2 && result.parts.length < targetParts; pass++) {
-        const st = stats(result.parts)
-        report({ type: 'enrich', count: st.count, total: targetParts })
-        const extra = await invoke(
-          {
-            quality,
-            effort,
-            base: result.parts,
-            reference:
-              'Tambahkan hanya lapisan yang masih kurang sampai total sekitar ' + targetParts +
-              ' bagian. Sekarang ' + st.count + ' bagian, ' + st.kinds + ' jenis DIY, Cube ' +
-              Math.round(st.cube * 100) + '%. Tambahkan panel kontur miring dan melengkung, pasangan kiri kanan yang belum ada, dan detail kecil khas objek yang menempel. Pakai jenis DIY yang belum terpakai bila cocok. Jangan ulangi bagian yang ada, jangan tambah pengisi acak.',
-          },
-          (e) => report({ ...e, type: e.type === 'part' ? 'enrich' : e.type }),
-        )
-        const keys = new Set(result.parts.map((p) => JSON.stringify([p.diy, p.pos, p.scale, p.rot])))
-        const additions = extra.parts.filter((p) => {
-          const key = JSON.stringify([p.diy, p.pos, p.scale, p.rot])
-          if (keys.has(key)) return false
-          keys.add(key)
-          return true
-        })
-        if (additions.length < 8) break
-        result.original ??= result.parts
-        result.parts = validateParts([...result.parts, ...additions].slice(0, 300))
-        result.usage = extra.usage || result.usage
-        note += ' Ditambah ' + additions.length + ' bagian detail agar sesuai mode ' + quality + '.'
-        show(result.parts, result)
-      }
-    } catch (e) {
-      signal.throwIfAborted()
-      note += ' Penambahan detail tidak tersedia, model awal tetap disimpan.'
-    }
-  }
-  const relabeled = completePairs(relabelDirections(result.parts, brief), brief)
+  report({ type: 'fit', count: result.parts.length, total: result.parts.length, label: null })
+  const labeled = relabelDirections(result.parts, brief)
+  const relabeled = /\b\d+\s*(bagian|parts?|komponen)\b/i.test(brief) ? labeled : completePairs(labeled, brief)
   if (relabeled !== result.parts) {
     result.original ??= result.parts
     result.parts = validateParts(relabeled)
@@ -275,7 +204,7 @@ export async function build({
   const description = [brief, result.title, reference].join(' ')
   const aligned = alignPairs(result.parts, description)
   if (aligned !== result.parts) {
-    result.original = result.parts
+    result.original ??= result.parts
     result.parts = aligned
     note += ' Posisi pasangan kiri dan kanan diselaraskan.'
   }
@@ -293,6 +222,13 @@ export async function build({
   }
   const building = /rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
   if (building && !result.parts[0].module) result.parts = construction(result.parts)
+  const fittedPanels = fitPanels(result.parts, quality, description)
+  if (fittedPanels !== result.parts) {
+    result.original ??= result.parts
+    const count = fittedPanels.filter((p, i) => p !== result.parts[i]).length
+    note += ' Sambungan ' + count + ' panel dirapikan.'
+    result.parts = fittedPanels
+  }
   show(result.parts, result)
   const passes = !reviewEnabled || quality === 'Cepat' ? 0 : quality === 'Ultra' ? 2 : 1
   for (let pass = 1; pass <= passes; pass++) {
@@ -314,7 +250,8 @@ export async function build({
         special('review'),
       )
       result[usageKey] = usage || {}
-      const revised = corrected(result.parts, changes)
+      const proposal = corrected(result.parts, changes)
+      const revised = proposal === result.parts ? proposal : fitPanels(proposal, quality, description)
       const count = revised.filter((p, i) => JSON.stringify(p) !== JSON.stringify(result.parts[i])).length
       if (count) {
         result.original ??= result.parts

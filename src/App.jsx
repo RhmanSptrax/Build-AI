@@ -470,7 +470,7 @@ const ideas = [
   'Map kota kecil',
   'Robot lucu',
 ]
-const format = (values) => values.map((v) => Number(v.toFixed(3))).join(' / ')
+const format = (values) => values.map((v) => Number(v.toFixed(5))).join(' / ')
 const source = {
   draft: 'Draf',
   manual: 'Edit manual',
@@ -1095,6 +1095,7 @@ export default function App() {
                           {m.result.source === 'server' && Number.isSafeInteger(m.result.usage?.output) && (
                             <span className="done">
                               Penyusunan · {m.result.usage.output.toLocaleString('id-ID')} token output
+                              {m.result.requestedTokens && ' dari batas permintaan ' + m.result.requestedTokens.toLocaleString('id-ID')}
                               {Number.isSafeInteger(m.result.usage.reasoning)
                                 ? ' (termasuk ' +
                                   m.result.usage.reasoning.toLocaleString('id-ID') +

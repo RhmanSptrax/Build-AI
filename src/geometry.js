@@ -1,3 +1,4 @@
+import { panelChanges } from './panel-fit.js'
 import * as T from 'three'
 import { OBB } from 'three/examples/jsm/math/OBB.js'
 import { makeDiyMesh } from './diy.js'
@@ -265,6 +266,33 @@ export function fitVehicle(parts, description) {
   const old = new Set(audit(parts).map(v => JSON.stringify(v)))
   return audit(trial).every(v => old.has(JSON.stringify(v))) ? trial : parts
 }
+// Run before and after AI review. Keep the old geometry if the proposed
+// transforms introduce an overlap, break symmetry or detach a neighbor.
+export function fitPanels(parts, quality, description = '') {
+  if (!parts.length || parts.length > 300 ||
+      /terpisah|exploded|melayang|bercelah|celah sengaja|\b(map|peta|kota|city)\b/i.test(description)) return parts
+  let fitted = parts
+  const passes = quality === 'Ultra' ? 3 : quality === 'Detail' ? 2 : 1
+  for (let pass = 0; pass < passes; pass++) {
+    const previous = fitted
+    for (const phase of ['mount', 'seam']) {
+      const changes = panelChanges(fitted, quality, phase)
+      if (!changes.length) continue
+      const candidate = corrected(fitted, changes)
+      if (candidate === fitted) continue
+      const before = contacts(fitted), after = contacts(candidate)
+      if (changes.some(({ id }) => {
+        const i = id - 1
+        return before.links[i].some(j => !after.links[i].includes(j)) ||
+          (before.shapes[i].bounds.min.y >= -.001 && after.shapes[i].bounds.min.y < -.005)
+      })) continue
+      fitted = candidate
+    }
+    if (previous === fitted) break
+  }
+  return fitted
+}
+
 export function corrected(parts, changes) {
   if (!changes.length) return parts
   const before = audit(parts)

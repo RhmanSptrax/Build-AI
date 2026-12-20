@@ -32,7 +32,8 @@ tidak tersedia untuk menghasilkan model.
 
 ## Geometri terukur
 - Rencana dapat memuat ukuran XYZ serta pusat dan bentang kelompok. Server menghitung batas min/max untuk membantu menentukan bidang kontak.
-- Perintah attach menghitung koordinat satu sumbu dari muka penopang dan dimensi setelah rotasi. Pratinjau dan hasil akhir memakai perhitungan yang sama.
+- AI mengirim size sebagai ukuran lokal dalam meter. Aplikasi menghitung pengali dari mesh DIY. Data lama dengan s atau scale tetap memakai pengali. ends menghubungkan dua titik, sedangkan curve dan segments membagi lengkungan Bezier menjadi panel katalog yang tetap bisa diedit.
+- Cepat, Detail dan Ultra menjalankan hingga satu, dua dan tiga putaran penyelarasan panel. Pemeriksaan memakai lima sampel pada permukaan penopang dan menolak perubahan yang memutus sambungan yang terdeteksi. Pemeriksaan ini tidak menjamin semua celah hilang.
 - Setiap build baru meminta rancangan komponen baru ke AI tanpa memakai model siap pakai. Riwayat dan draf tetap lokal. Hanya revisi atau lanjutan memakai bagian terdahulu.
 - Koreksi posisi simetris hanya menyelaraskan pasangan bernama kiri dan kanan dengan selisih kecil. Pemeriksaan kontak memakai perkiraan kotak batas.
 
@@ -48,7 +49,7 @@ Klik Panduan untuk memulai dari bagian pertama. Klik model untuk memeriksa bagia
 Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON tersedia melalui Riwayat.
 
 ## Studio DIY
-- Default Ultra dengan reasoning Max dan tinjauan AI aktif. Auto memakai Cepat 18–35 bagian (none), Detail 200–230 (high) dan Ultra 240–298 (max). Reasoning DeepSeek bisa diubah secara terpisah hingga max. Output padat memakai ID katalog mulai 1 dan perintah group, copy, mirror, repeat, array atau radial. Parser lama tetap menerima q. Angka merupakan panduan. Permintaan eksplisit diutamakan.
+- Auto memakai Cepat tanpa reasoning, Detail dan Ultra dengan Low. Pilihan manual tetap tersedia. Kisaran 18-35, 45-85 dan 75-125 bagian adalah panduan. Aplikasi tidak meminta generasi tambahan untuk memenuhi kuota jumlah.
 - Gambar JPEG, PNG, WebP hingga 8 MB dikonversi di perangkat menjadi JPEG, sisi panjang maksimal 896 px. Hanya kirim gambar yang boleh diproses penyedia AI. Gambar asli tidak masuk riwayat aplikasi. Analisis gambar memakai panggilan terpisah dan deskripsi disimpan bersama hasil.
 - Detail dan Ultra dengan tinjauan aktif mengirim enam sudut render dalam satu JPEG untuk tinjauan tambahan berbiaya token. Ultra bisa meninjau sekali lagi jika koreksi pertama masih menyisakan bagian terlepas. Reasoning yang dipilih berlaku untuk perencanaan, penyusunan awal, revisi dan analisis. Tinjauan otomatis menggunakan keluaran langsung. Penyedia harus menerima image_url. Jika pemeriksaan gagal, hasil awal tetap tersedia.
 - Cek bagian memakai perkiraan kontak kotak berorientasi, bukan simulasi fisika. Pilih bagian dalam Panduan untuk mengeditnya. Versi lama tetap di Chat.
@@ -58,4 +59,4 @@ Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON t
 - Satu model dibatasi 300 bagian. Peta dapat memakai grid blok rancangan AI hingga 10.000 bagian gabungan. Jumlah token yang ditampilkan berasal dari respons model saat penyedia menyertakan data penggunaan. Biaya panggilan tambahan tidak termasuk.
 
 ### Anggaran DeepSeek
-Build baru dengan Low, High, atau Max memakai panggilan perencanaan terpisah (1.024/2.048/4.096 token, maksimal 12/22/36 detik). Tanpa reasoning langsung menyusun bagian. Rencana yang tidak selesai dilewati. Penyusunan awal memakai pilihan reasoning pengguna dengan max_tokens 384000. Jika streaming belum mengirim teks model setelah 15/26/42 detik penyusunan, server menghentikan permintaan itu dan menyusun langsung dengan rencana yang tersedia. Percobaan ulang otomatis menyusun langsung untuk membatasi waktu tunggu. Ini batas permintaan, bukan jaminan kapasitas penyedia atau durasi. Lanjutan dan percobaan ulang memakai data yang ada tanpa mengulangi perencanaan. Tinjauan gambar, edit dan analisis memakai batas yang lebih kecil. Durasi fungsi tetap 300 detik per panggilan.
+Permintaan pembuatan dan revisi model menggunakan max_tokens 384000. Ini batas yang diminta, bukan target pemakaian. Analisis gambar dibatasi 4096 token, perubahan satu bagian 8192 dan tinjauan visual 16384. Tinjauan memakai mode tanpa reasoning. Pilihan reasoning untuk penyusunan dipertahankan sepanjang permintaan. Tidak ada panggilan perencanaan terpisah. Penyedia dapat menerapkan batas lain. Batas fungsi Vercel tetap 300 detik per permintaan.

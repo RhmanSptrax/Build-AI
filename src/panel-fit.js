@@ -1,0 +1,133 @@
+import * as T from 'three'
+import { diyGeometry } from './diy.js'
+import { physicalSize, diyScale, maxScale } from '../lib/recipe.js'
+
+const flat = new Set(['Cube', 'Square board', 'Round rectangle'])
+const axes = [0, 1, 2]
+const rounded = x => +x.toFixed(6)
+const material = new T.MeshBasicMaterial({ side: T.DoubleSide })
+const degrees = q => new T.Euler().setFromQuaternion(q).toArray().slice(0, 3)
+  .map(v => rounded(T.MathUtils.radToDeg(v)))
+
+function frame(part) {
+  const mesh = new T.Mesh(diyGeometry(part.diy), material)
+  mesh.position.fromArray(part.pos)
+  mesh.scale.fromArray(part.scale)
+  mesh.rotation.set(...part.rot.map(T.MathUtils.degToRad))
+  mesh.updateMatrixWorld()
+  const size = physicalSize(part)
+  const thin = size.indexOf(Math.min(...size))
+  const basis = axes.map(i => new T.Vector3().setComponent(i, 1).applyQuaternion(mesh.quaternion))
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+  return {
+    mesh, size, thin, basis, part,
+    panel: flat.has(part.diy) && size[thin] * 2.5 <= Math.max(...size),
+    box: mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld),
+    normal: new T.Matrix3().getNormalMatrix(mesh.matrixWorld),
+  }
+}
+
+// Stitch neighboring straight panels in their local frames. Resize just
+// the near end, preserving the far edge so a row does not drift apart.
+function seam(a, b, tolerance) {
+  if (!b.panel || a.part.color !== b.part.color || a.part.textureSlug !== b.part.textureSlug ||
+      a.part.diy === 'Round rectangle' || b.part.diy === 'Round rectangle') return
+  const n = a.thin
+  const delta = a.mesh.position.clone().sub(b.mesh.position)
+  const normal = a.basis[n]
+  const thickness = a.size[n]
+  if (Math.abs(normal.dot(b.basis[b.thin])) < .999 ||
+      Math.abs(thickness - b.size[b.thin]) > Math.min(.012, thickness * .12) ||
+      Math.abs(delta.dot(normal)) > Math.min(.024, thickness * .3)) return
+  for (const i of axes) {
+    if (i === n) continue
+    const j = b.basis.findIndex(v => Math.abs(v.dot(a.basis[i])) > .999)
+    if (j < 0 || j === b.thin) continue
+    const k = 3 - i - n, l = 3 - j - b.thin
+    if (Math.abs(delta.dot(a.basis[k])) > .018 ||
+        Math.abs(a.size[k] - b.size[l]) > .032) continue
+    const axis = b.basis[j]
+    const gap = Math.abs(delta.dot(axis)) - (a.size[i] + b.size[j]) / 2
+    if (Math.abs(gap) > Math.min(tolerance, a.size[i] * .12, b.size[j] * .12)) continue
+    const size = a.size.slice()
+    size[i] += gap
+    size[n] = b.size[b.thin]
+    size[k] = b.size[l]
+    const pos = b.mesh.position.clone().addScaledVector(axis,
+      Math.sign(delta.dot(axis)) * (size[i] + b.size[j]) / 2)
+    const basis = a.basis.map(v => {
+      const match = b.basis.find(w => Math.abs(w.dot(v)) > .999)
+      return match && match.clone().multiplyScalar(Math.sign(match.dot(v)))
+    })
+    if (basis.some(v => !v)) continue
+    const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(...basis))
+    const error = Math.abs(gap) + pos.distanceTo(a.mesh.position) + q.angleTo(a.mesh.quaternion) +
+      Math.abs(size[k] - a.size[k]) + Math.abs(size[n] - thickness)
+    if (error < .00005 || pos.distanceTo(a.mesh.position) > tolerance) continue
+    return { error, pos: pos.toArray().map(rounded), rot: degrees(q), scale: diyScale(a.part.diy, size) }
+  }
+}
+
+// Sample the supporting triangles, not the empty corners of a rotated
+// bounding box. The center and four inset corners must agree on one plane.
+function mount(a, b, tolerance, angle) {
+  const n = a.thin, thickness = a.size[n]
+  const outward = a.basis[n].clone()
+  const delta = a.mesh.position.clone().sub(b.mesh.position)
+  if (delta.dot(outward) < 0) outward.negate()
+  if (delta.dot(outward) < thickness * .5 || Math.max(...b.size) < Math.max(...a.size) * .65) return
+  const [u, v] = axes.filter(i => i !== n)
+  const face = a.mesh.position.clone().addScaledVector(outward, -thickness / 2)
+  const ray = new T.Raycaster(face.clone().addScaledVector(outward, tolerance),
+    outward.clone().negate(), 0, tolerance * 2)
+  const center = ray.intersectObject(b.mesh, false)[0]
+  if (!center) return
+  const normal = center.face.normal.clone().applyMatrix3(b.normal).normalize()
+  if (normal.dot(outward) < Math.cos(angle)) return
+  const distance = center.point.clone().sub(face).dot(normal)
+  const tilt = normal.angleTo(outward)
+  if (distance > thickness * .42 || (Math.abs(distance) < .0005 && tilt < .0005)) return
+  const rotation = new T.Quaternion().setFromUnitVectors(outward, normal)
+  const inset = Math.min(.002, thickness * .05)
+  if (Math.abs(distance - inset) < .00005 && tilt < .00005) return
+  const pos = center.point.clone().addScaledVector(normal, thickness / 2 - inset)
+  if (pos.distanceTo(a.mesh.position) > tolerance) return
+  for (const x of [-.37, .37]) for (const y of [-.37, .37]) {
+    const offset = a.basis[u].clone().multiplyScalar(a.size[u] * x)
+      .addScaledVector(a.basis[v], a.size[v] * y).applyQuaternion(rotation)
+    ray.ray.origin.copy(center.point).add(offset).addScaledVector(normal, .012)
+    ray.ray.direction.copy(normal).negate()
+    ray.far = .024
+    const hit = ray.intersectObject(b.mesh, false)[0]
+    if (!hit || Math.abs(hit.distance - .012) > .002) return
+  }
+  return {
+    pos: pos.toArray().map(rounded),
+    rot: degrees(rotation.multiply(a.mesh.quaternion)),
+    error: Math.abs(distance) + tilt * .1,
+  }
+}
+
+export function panelChanges(parts, quality, phase) {
+  const frames = parts.map(frame)
+  const tolerance = { Cepat: .035, Detail: .055, Ultra: .075 }[quality] ?? .035
+  const angle = T.MathUtils.degToRad({ Cepat: 3, Detail: 6, Ultra: 9 }[quality] ?? 3)
+  const changes = []
+  for (const a of frames) {
+    if (!a.panel || a.part.locked || a.part.module) continue
+    const near = a.box.clone().expandByScalar(tolerance)
+    let best
+    for (const b of frames) {
+      if (a === b || !near.intersectsBox(b.box)) continue
+      if (phase === 'seam' && !b.part.locked && b.part.id > a.part.id) continue
+      if (phase === 'mount' && b.panel && b.size[b.thin] < 1.3 * a.size[a.thin]) continue
+      const fit = phase === 'seam' ? seam(a, b, tolerance) : mount(a, b, tolerance, angle)
+      if (fit && (!best || fit.error < best.error)) best = fit
+    }
+    if (!best || best.pos.some(v => Math.abs(v) > 60) ||
+        best.scale?.some((v, i) => v < .05 || v > maxScale(a.part.diy, i))) continue
+    const { error, ...patch } = best
+    changes.push({ id: a.part.id, ...patch })
+  }
+  return changes
+}

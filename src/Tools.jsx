@@ -118,8 +118,8 @@ export function Options({
           : (quality === 'Cepat'
               ? 'Ringkas · tanpa tinjauan AI'
               : quality === 'Ultra'
-                ? 'Lebih banyak detail kecil · lebih lama'
-                : 'Komponen kecil dan detail utama') + ' · Ctrl+V tempel gambar'}
+                ? 'Pemeriksaan sambungan dan kemiringan lebih teliti · lebih lama'
+                : 'Penyelarasan tepi dan permukaan') + ' · Ctrl+V tempel gambar'}
       </small>
       {error && <p role="alert">{error}</p>}
     </>

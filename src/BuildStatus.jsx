@@ -21,9 +21,8 @@ export default function BuildStatus({ status, cancel }) {
   const idle = Math.floor((clock - activity) / 1000)
   const percent = total ? Math.min(99, Math.floor((count * 100) / total)) : null
   const title = {
-    direct: 'Batas waktu reasoning tercapai, menyusun langsung',
     retry: 'Mencoba lagi dengan kualitas yang sama',
-    enrich: 'Menambah lapisan detail sesuai mode kualitas',
+    fit: 'Menyelaraskan permukaan dan sambungan',
     describe: 'Membaca gambar',
     reference: 'Referensi siap',
     review: status.pass === 2 ? 'AI memeriksa ulang sambungan' : 'AI memeriksa enam sudut',

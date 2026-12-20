@@ -5,11 +5,11 @@ import { taskMessages } from '../lib/tasks.js'
 import { audit, completePairs, relabelDirections } from '../src/geometry.js'
 import { build } from '../src/pipeline.js'
 
-test('Simple wording does not shrink the Ultra budget or DIY diversity', () => {
+test('Ultra prioritizes seams over part quotas', () => {
   const system = taskMessages('mobil merah kecil sederhana dengan empat roda hitam', { quality: 'Ultra', effort: 'max' })[0].content
   assert.match(system, /75-125/)
-  assert.match(system, /sederhana, kecil, atau biasa menggambarkan objeknya, bukan menurunkan target/)
-  assert.match(system, /Minimal 10 jenis DIY/)
+  assert.match(system, /sambungan di atas jumlah/)
+  assert.doesNotMatch(system, /Minimal .*jenis DIY/)
   assert.match(system, /kaca depan belakang dan samping kiri kanan/)
 })
 
@@ -38,31 +38,23 @@ test('Concentric hub inside tyre is not an overlap warning', () => {
   assert.deepEqual(audit(parts).filter((x) => x.other), [])
 })
 
-test('Ultra result far below budget is enriched with added layers', async (t) => {
+test('A low count alone never triggers regeneration or adds unrelated floating parts', async (t) => {
   const base = validateParts(Array.from({ length: 17 }, (_, i) => ({
     diy: i % 3 ? 'Cube' : 'Round rectangle', label: 'Bagian ' + i,
     pos: [(i % 5) - 2, 0.5, Math.floor(i / 5)], scale: [0.5, 0.5, 0.5],
   })))
-  const additions = validateParts(Array.from({ length: 190 }, (_, i) => ({
-    diy: ['Wedge', 'Tube', 'Ring', 'Square board', 'Semi tube'][i % 5],
-    label: 'Detail ' + i, pos: [(i % 19) - 9, 1.2, Math.floor(i / 19) - 4], scale: [0.2, 0.1, 0.2],
-  })))
   let calls = 0
   t.mock.method(globalThis, 'fetch', async (_, req) => {
     calls++
-    const body = JSON.parse(req.body)
-    if (body.review) return Response.json({ changes: [] })
-    if (body.base) return Response.json({ title: 'Mobil', parts: additions })
-    // First build and the fresh regeneration both stay boxy and small.
     return Response.json({ title: 'Mobil', parts: base })
   })
   const { result, note } = await build({
     brief: 'mobil merah kecil sederhana', quality: 'Ultra', effort: 'max',
     reviewEnabled: false, signal: new AbortController().signal, report() {}, preview() {},
   })
-  assert.ok(result.parts.length >= 200, 'parts=' + result.parts.length)
-  assert.match(note, /Ditambah/)
-  assert.ok(calls >= 3)
+  assert.equal(result.parts.length, base.length)
+  assert.doesNotMatch(note, /Ditambah/)
+  assert.equal(calls, 1)
 })
 
 test('House prompt carries measured gable roof recipe and full catalogs', async () => {
