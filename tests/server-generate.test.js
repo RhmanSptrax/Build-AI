@@ -5,15 +5,26 @@ import { DIY_CATALOG } from '../lib/diy-catalog.js'
 
 function mockRes() {
   return {
-    statusCode: 0, headers: {}, body: '',
-    setHeader(k, v) { this.headers[k.toLowerCase()] = v },
-    end(b) { this.body = b },
-    json() { return JSON.parse(this.body) },
+    statusCode: 0,
+    headers: {},
+    body: '',
+    setHeader(k, v) {
+      this.headers[k.toLowerCase()] = v
+    },
+    end(b) {
+      this.body = b
+    },
+    json() {
+      return JSON.parse(this.body)
+    },
   }
 }
 const req = (over = {}) => ({
-  method: 'POST', headers: { 'x-forwarded-for': '1.2.3.4' },
-  body: { prompt: 'buatkan rumah' }, socket: {}, ...over,
+  method: 'POST',
+  headers: { 'x-forwarded-for': '1.2.3.4' },
+  body: { prompt: 'buatkan rumah' },
+  socket: {},
+  ...over,
 })
 
 test('katalog tepat 54 DIY', () => {
@@ -45,15 +56,51 @@ test('generate valid: nama DIY di luar katalog dibuang backend', async () => {
   const fetchImpl = async (url, opts) => {
     seen = { url, opts }
     return {
-      ok: true, status: 200,
-      json: async () => ({ choices: [{ message: { content: JSON.stringify({
-        title: 'Rumah uji',
-        parts: [
-          { diy: 'Cube', label: 'Lantai', pos: [0, 0.15, 0], scale: [8, 0.3, 6], rot: [0, 0, 0], color: '#b08968', step: 1, stepName: 'Fondasi' },
-          { diy: 'BentukKarangan', label: 'Palsu', pos: [0, 1, 0], scale: [1, 1, 1], rot: [0, 0, 0], color: '#ffffff', step: 1, stepName: 'Fondasi' },
-          { diy: 'Arched', label: 'Lengkung', pos: [0, 2, 0], scale: [2, 1, 0.5], rot: [0, 0, 0], color: '#e07a5f', step: 2, stepName: 'Detail' },
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                title: 'Rumah uji',
+                parts: [
+                  {
+                    diy: 'Cube',
+                    label: 'Lantai',
+                    pos: [0, 0.15, 0],
+                    scale: [8, 0.3, 6],
+                    rot: [0, 0, 0],
+                    color: '#b08968',
+                    step: 1,
+                    stepName: 'Fondasi',
+                  },
+                  {
+                    diy: 'BentukKarangan',
+                    label: 'Palsu',
+                    pos: [0, 1, 0],
+                    scale: [1, 1, 1],
+                    rot: [0, 0, 0],
+                    color: '#ffffff',
+                    step: 1,
+                    stepName: 'Fondasi',
+                  },
+                  {
+                    diy: 'Arched',
+                    label: 'Lengkung',
+                    pos: [0, 2, 0],
+                    scale: [2, 1, 0.5],
+                    rot: [0, 0, 0],
+                    color: '#e07a5f',
+                    step: 2,
+                    stepName: 'Detail',
+                  },
+                ],
+              }),
+            },
+          },
         ],
-      }) } }] }),
+      }),
     }
   }
   const handler = createGenerateHandler({ env: { KELONTONG_API_KEY: 'k' }, fetchImpl })
@@ -61,33 +108,50 @@ test('generate valid: nama DIY di luar katalog dibuang backend', async () => {
   await handler(req(), res)
   assert.equal(res.statusCode, 200)
   assert.equal(seen.url, 'https://api.kelontongai.id/v1/chat/completions')
-  const instruction=JSON.parse(seen.opts.body).messages[0].content
-  assert.match(instruction,/Cube adalah pilihan terakhir/)
-  assert.match(instruction,/ramp cekung berujung runcing/)
-  assert.doesNotMatch(instruction,/KELONTONG_API_KEY|npm test|push commit/)
+  const instruction = JSON.parse(seen.opts.body).messages[0].content
+  assert.match(instruction, /Cube adalah pilihan terakhir/)
+  assert.match(instruction, /ramp cekung berujung runcing/)
+  assert.doesNotMatch(instruction, /KELONTONG_API_KEY|npm test|push commit/)
   assert.equal(JSON.parse(seen.opts.body).model, 'deepseek-v4.1-flash')
   assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'none')
-  assert.deepEqual(JSON.parse(seen.opts.body).thinking,{type:'disabled'})
+  assert.deepEqual(JSON.parse(seen.opts.body).thinking, { type: 'disabled' })
   assert.ok(!('temperature' in JSON.parse(seen.opts.body)))
   assert.equal(seen.opts.headers.Authorization, 'Bearer k')
   const body = res.json()
   assert.equal(body.source, 'server')
-  assert.deepEqual(body.parts.map(p => p.diy), ['Cube', 'Arched'])
+  assert.deepEqual(
+    body.parts.map((p) => p.diy),
+    ['Cube', 'Arched'],
+  )
 })
 
 test('rate limit per IP: lewat batas kena 429', async () => {
   const fetchImpl = async () => ({
-    ok: true, status: 200,
-    json: async () => ({ choices: [{ message: { content: '{"title":"X","parts":[{"diy":"Cube","label":"A","pos":[0,0.5,0],"scale":[1,1,1],"rot":[0,0,0],"color":"#ffffff","step":1,"stepName":"A"}]}' } }] }),
+    ok: true,
+    status: 200,
+    json: async () => ({
+      choices: [
+        {
+          message: {
+            content:
+              '{"title":"X","parts":[{"diy":"Cube","label":"A","pos":[0,0.5,0],"scale":[1,1,1],"rot":[0,0,0],"color":"#ffffff","step":1,"stepName":"A"}]}',
+          },
+        },
+      ],
+    }),
   })
   const handler = createGenerateHandler({
-    env: { KELONTONG_API_KEY: 'k' }, fetchImpl,
+    env: { KELONTONG_API_KEY: 'k' },
+    fetchImpl,
     rateLimiter: createRateLimiter({ max: 2, windowMs: 60000 }),
   })
   for (let i = 0; i < 2; i++) {
-    const res = mockRes(); await handler(req(), res); assert.equal(res.statusCode, 200)
+    const res = mockRes()
+    await handler(req(), res)
+    assert.equal(res.statusCode, 200)
   }
-  const res = mockRes(); await handler(req(), res)
+  const res = mockRes()
+  await handler(req(), res)
   assert.equal(res.statusCode, 429)
   assert.equal(res.json().code, 'rate_limited')
   // IP lain tidak ikut kena
@@ -100,11 +164,91 @@ test('prompt kosong dan kepanjangan ditolak sebelum provider', async () => {
   let called = 0
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
-    fetchImpl: async () => { called++; throw new Error('tidak boleh dipanggil') },
+    fetchImpl: async () => {
+      called++
+      throw new Error('tidak boleh dipanggil')
+    },
   })
-  const r1 = mockRes(); await handler(req({ body: { prompt: '  ' } }), r1)
+  const r1 = mockRes()
+  await handler(req({ body: { prompt: '  ' } }), r1)
   assert.equal(r1.statusCode, 400)
-  const r2 = mockRes(); await handler(req({ body: { prompt: 'x'.repeat(501) } }), r2)
+  const r2 = mockRes()
+  await handler(req({ body: { prompt: 'x'.repeat(501) } }), r2)
   assert.equal(r2.statusCode, 400)
   assert.equal(called, 0)
+})
+
+test('DeepSeek reserves 384K for geometry and limits planning separately', async () => {
+  for (const [effort, cap] of [
+    ['none', 0],
+    ['low', 1024],
+    ['high', 2048],
+    ['max', 4096],
+  ]) {
+    const sent = []
+    const handler = createGenerateHandler({
+      env: { KELONTONG_API_KEY: 'k' },
+      fetchImpl: async (_, opts) => {
+        const body = JSON.parse(opts.body)
+        sent.push(body)
+        const content =
+          body.reasoning_effort === 'none'
+            ? JSON.stringify({ parts: [[1, 'Panel', 0, 1, 0, 1, 2, 1, 6]] })
+            : 'Kabin melengkung'
+        return Response.json({
+          choices: [{ message: { content, reasoning_content: 'PRIVATE' } }],
+          usage: { completion_tokens: 52 },
+        })
+      },
+    })
+    const res = mockRes()
+    await handler(req({ body: { prompt: 'Mobil merah', quality: 'Ultra', effort } }), res)
+    assert.equal(res.statusCode, 200)
+    assert.equal(sent.length, cap ? 2 : 1)
+    if (cap) {
+      assert.equal(sent[0].reasoning_effort, effort)
+      assert.equal(sent[0].max_tokens, cap)
+      assert.match(sent[1].messages[1].content, /Kabin melengkung/)
+      assert.equal(res.json().planning.usage.output, 52)
+    }
+    assert.equal(sent.at(-1).max_tokens, 384000)
+    assert.equal(sent.at(-1).thinking.type, 'disabled')
+    assert(!JSON.stringify(sent).includes('PRIVATE'))
+    assert(!res.body.includes('PRIVATE'))
+  }
+})
+test('Exhausted planning budget proceeds to streaming geometry without a second planning loop', async () => {
+  let n = 0
+  const handler = createGenerateHandler({
+    env: { KELONTONG_API_KEY: 'k' },
+    fetchImpl: async (_, opts) => {
+      const b = JSON.parse(opts.body)
+      n++
+      if (n === 1)
+        return Response.json({
+          choices: [{ finish_reason: 'length', message: { content: 'incomplete' } }],
+          usage: { completion_tokens: 1024 },
+        })
+      assert.equal(b.stream, true)
+      assert(!JSON.stringify(b).includes('incomplete'))
+      const content = JSON.stringify({ parts: [[1, 'Panel', 0, 1, 0, 1, 2, 1, 6]] })
+      return new Response(
+        'data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\ndata: [DONE]\n\n',
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      )
+    },
+  })
+  const events = []
+  const res = {
+    setHeader() {},
+    write(s) {
+      events.push(JSON.parse(s))
+    },
+    end() {},
+  }
+  await handler(req({ body: { prompt: 'Mobil merah', effort: 'low', stream: true } }), res)
+  assert.equal(n, 2)
+  assert.equal(events.at(-1).result.planning.state, 'limited')
+  assert.equal(events.at(-1).result.parts.length, 1)
+  assert(events.some((e) => e.type === 'part'))
 })

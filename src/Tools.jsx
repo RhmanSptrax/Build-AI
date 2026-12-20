@@ -106,6 +106,11 @@ export function Options({
           Tinjau render dengan AI · ekstra token
         </label>
       )}
+      {effort !== 'auto' && effort !== 'none' && (
+        <small>
+          Build baru memakai {effort.toUpperCase()} untuk rencana singkat, lalu AI langsung menyusun bagian.
+        </small>
+      )}
       <small>
         {image
           ? 'Gambar dikirim ke AI. Riwayat hanya menyimpan analisis.'

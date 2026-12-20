@@ -129,7 +129,7 @@ export async function build({
     }
     try {
       result = await invoke(
-        { quality, effort, reference, base: prefix.length ? prefix : undefined },
+        { quality, effort, retry: attempt > 0, reference, base: prefix.length ? prefix : undefined },
         progress,
       )
       if (prefix.length) {
@@ -189,6 +189,8 @@ export async function build({
     reference,
     effort,
   }
+  if (result.planning && result.planning.state !== 'ready')
+    note += ' Perencanaan singkat tidak selesai. AI langsung menyusun dari deskripsi.'
   signal.throwIfAborted()
   const grounded = groundVehicle(result.parts, [brief, result.title, reference].join(' '))
   if (grounded !== result.parts) {

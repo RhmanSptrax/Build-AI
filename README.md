@@ -50,3 +50,6 @@ Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON t
 - Server menargetkan Vercel Fluid compute dengan batas fungsi 300 detik per panggilan. Klien tidak memasang timer pemutusan. Jika waktu penyedia habis sebelum ada bagian, mode Detail atau Ultra mencoba sekali lagi dengan kualitas yang sama. Permintaan pertama, tinjauan dan lanjutan masing-masing memakai kuota API.
 
 - Satu model dibatasi 300 bagian. Peta dapat memakai grid blok rancangan AI hingga 10.000 bagian gabungan. Jumlah token yang ditampilkan berasal dari respons model saat penyedia menyertakan data penggunaan. Biaya panggilan tambahan tidak termasuk.
+
+### Anggaran DeepSeek
+Build baru dengan Low, High, atau Max memakai panggilan perencanaan terpisah (1.024/2.048/4.096 token, maksimal 12/22/36 detik). Auto langsung menyusun bagian. Rencana yang tidak selesai dilewati. Penyusunan memakai DeepSeek tanpa reasoning tambahan dengan max_tokens 384000. Ini batas permintaan, bukan jaminan kapasitas penyedia atau durasi. Lanjutan dan percobaan ulang memakai data yang ada tanpa mengulangi perencanaan. Tinjauan gambar, edit dan analisis memakai batas yang lebih kecil. Durasi fungsi tetap 300 detik per panggilan.

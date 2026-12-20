@@ -1091,12 +1091,20 @@ export default function App() {
                           {m.result.effort && ' · ' + m.result.effort} · {m.result.parts.length} bagian
                           {m.result.source === 'server' && Number.isSafeInteger(m.result.usage?.output) && (
                             <span className="done">
-                              Respons model · {m.result.usage.output.toLocaleString('id-ID')} token output
+                              Penyusunan · {m.result.usage.output.toLocaleString('id-ID')} token output
                               {Number.isSafeInteger(m.result.usage.reasoning)
                                 ? ' (termasuk ' +
                                   m.result.usage.reasoning.toLocaleString('id-ID') +
                                   ' reasoning)'
                                 : ''}
+                            </span>
+                          )}
+                          {m.result.source === 'server' && m.result.planning && (
+                            <span className="done">
+                              Perencanaan ·{' '}
+                              {Number.isSafeInteger(m.result.planning.usage?.output)
+                                ? m.result.planning.usage.output.toLocaleString('id-ID') + ' token output'
+                                : 'token tidak dilaporkan'}
                             </span>
                           )}
                           {m.seconds && m.result.source === 'server' && (
