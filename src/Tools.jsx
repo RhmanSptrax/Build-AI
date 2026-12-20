@@ -66,35 +66,29 @@ export function Options({
             </option>
           ))}
         </select>
-        {image ? (
-          <button type="button" disabled={busy} onClick={() => setImage(null)}>
-            <img src={image} alt="Referensi" /> Hapus ×
-          </button>
-        ) : (
-          <label>
-            ＋ Gambar
-            <input
-              aria-label="Gambar referensi"
-              type="file"
-              disabled={busy}
-              accept="image/jpeg,image/png,image/webp"
-              onChange={async (e) => {
-                const file = e.target.files[0]
-                e.target.value = ''
-                if (!file) return
-                setReading(true)
-                setError('')
-                try {
-                  setImage(await reference(file))
-                } catch (err) {
-                  setError(err.message)
-                } finally {
-                  setReading(false)
-                }
-              }}
-            />
-          </label>
-        )}
+        <label>
+          ＋ Gambar
+          <input
+            aria-label="Gambar referensi"
+            type="file"
+            disabled={busy}
+            accept="image/jpeg,image/png,image/webp,image/gif,image/bmp"
+            onChange={async (e) => {
+              const file = e.target.files[0]
+              e.target.value = ''
+              if (!file) return
+              setReading(true)
+              setError('')
+              try {
+                setImage(await reference(file))
+              } catch (err) {
+                setError(err.message)
+              } finally {
+                setReading(false)
+              }
+            }}
+          />
+        </label>
       </div>
       {quality !== 'Cepat' && (
         <label className="review-choice">
@@ -110,11 +104,11 @@ export function Options({
       <small>
         {image
           ? 'Gambar dikirim ke AI. Riwayat hanya menyimpan analisis.'
-          : quality === 'Cepat'
-            ? 'Ringkas · tanpa tinjauan AI'
-            : quality === 'Ultra'
-              ? 'Lebih banyak detail kecil · lebih lama'
-              : 'Komponen kecil dan detail utama'}
+          : (quality === 'Cepat'
+              ? 'Ringkas · tanpa tinjauan AI'
+              : quality === 'Ultra'
+                ? 'Lebih banyak detail kecil · lebih lama'
+                : 'Komponen kecil dan detail utama') + ' · Ctrl+V tempel gambar'}
       </small>
       {error && <p role="alert">{error}</p>}
     </>

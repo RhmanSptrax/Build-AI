@@ -619,3 +619,8 @@ dialog input {
 .review-choice{display:flex;align-items:center;gap:4px;margin:6px 0}
 .options select{max-width:46%;padding:6px 5px}
 .composer{max-height:70%;overflow:auto}
+.composer>.pasted-image{display:block;position:relative;width:fit-content;margin:10px 0 0}
+.pasted-image img{width:88px;height:66px;object-fit:cover;border-radius:12px;border:1px solid var(--line);display:block}
+.pasted-image span{font-size:12px;color:#606c83}
+.pasted-image button{position:absolute;top:-8px;right:-8px;width:24px;height:24px;padding:0;border-radius:50%;line-height:1;font-size:15px;background:#182039;color:white;border-color:transparent}
+.paste-error{color:#943336;font-size:12px;margin-top:6px}

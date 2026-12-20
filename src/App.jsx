@@ -5,7 +5,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
 import { DIY_DISPLAY_CATALOG, MESH_ASLI, makeDiyMesh } from './diy.js'
 import { build } from './pipeline.js'
-import { audit } from './geometry.js'
+import { audit, reference } from './geometry.js'
+import { clipboardImageFile } from '../lib/clipboard-image.js'
 import { FlatView, Options, PartEditor } from './Tools.jsx'
 import { applyChanges } from '../lib/tasks.js'
 
@@ -404,6 +405,7 @@ export default function App() {
   const [reviewEnabled, setReviewEnabled] = useState(true)
   const [quality, setQuality] = useState('Ultra')
   const [image, setImage] = useState(null)
+  const [imageError, setImageError] = useState('')
   const [reading, setReading] = useState(false)
   const [draft, setDraft] = useState([])
   const [editing, setEditing] = useState(null)
@@ -464,6 +466,37 @@ export default function App() {
     }
   }, [messages, busy, chatId])
 
+  async function attachImage(file) {
+    setReading(true)
+    setImageError('')
+    try {
+      setImage(await reference(file))
+    } catch (err) {
+      setImageError(err.message)
+    } finally {
+      setReading(false)
+    }
+  }
+  // Ctrl+V gambar: nempel sebagai thumbnail di atas kotak ketik,
+  // tanpa upload manual. Paste teks biasa tidak diganggu.
+  function handlePaste(e) {
+    if (busy || reading) return
+    const file = clipboardImageFile(e.clipboardData)
+    if (!file) return
+    e.preventDefault()
+    attachImage(file)
+  }
+  useEffect(() => {
+    if (tab !== 'Chat' || busy || reading) return
+    const onPaste = (e) => {
+      // Di dalam composer ditangani onPaste form; di dialog/input lain
+      // (mis. API key) jangan rebut paste pengguna.
+      if (e.target.closest?.('.composer, dialog, input, select, textarea, [contenteditable]')) return
+      handlePaste(e)
+    }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  })
   function switchChat(item) {
     if (busy) return
     setImage(null)
@@ -813,6 +846,7 @@ export default function App() {
               {!busy && (
                 <form
                   className="composer"
+                  onPaste={handlePaste}
                   onSubmit={(e) => {
                     e.preventDefault()
                     send()
@@ -841,13 +875,37 @@ export default function App() {
                     setReading={setReading}
                     busy={busy || reading}
                   />
+                  {(image || reading) && (
+                    <div className="pasted-image">
+                      {image && <img src={image} alt="Gambar referensi yang ditempel" />}
+                      {reading && <span>Membaca gambar…</span>}
+                      {image && !reading && (
+                        <button
+                          type="button"
+                          aria-label="Hapus gambar"
+                          title="Hapus gambar"
+                          disabled={busy}
+                          onClick={() => setImage(null)}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {imageError && (
+                    <p role="alert" className="paste-error">
+                      {imageError}
+                    </p>
+                  )}
                   <textarea
                     aria-label="Deskripsi build"
                     rows="3"
                     value={input}
                     disabled={busy}
                     placeholder={
-                      revise ? 'Misalnya, ubah warna atap jadi biru…' : 'Misalnya, rumah modern dua lantai…'
+                      revise
+                        ? 'Misalnya, ubah warna atap jadi biru…'
+                        : 'Misalnya, rumah modern dua lantai… atau tempel gambar (Ctrl+V)'
                     }
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => {

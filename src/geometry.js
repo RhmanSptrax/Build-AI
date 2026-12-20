@@ -168,8 +168,8 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
   return canvas
 }
 export async function reference(file) {
-  if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024)
-    throw Error('Pilih JPG, PNG atau WebP hingga 8 MB.')
+  if (!file || !['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'].includes(file.type) || file.size > 8 * 1024 * 1024)
+    throw Error('Gambar harus JPG, PNG, WebP, GIF, atau BMP hingga 8 MB.')
   const bitmap = await createImageBitmap(file)
   const canvas = document.createElement('canvas')
   const ratio = Math.min(1, 896 / Math.max(bitmap.width, bitmap.height))
