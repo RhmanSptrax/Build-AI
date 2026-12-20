@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { DIY_CATALOG, DIY_DISPLAY_CATALOG, DIY_SET } from '../lib/diy-catalog.js'
 import { textureByName } from '../lib/textures.js'
+import { normalizeTiling } from '../lib/tiling.js'
 
 // Katalog 54 DIY tinggal di lib/diy-catalog.js, dipakai bersama backend.
 // Mesh asli terekstrak dari APK hanya Cube, Cylinder, Sphere, Pyramid.
@@ -209,8 +210,48 @@ function loadTexture(textureName) {
   }
   return texCache.get(entry.slug)
 }
-export function makeDiyMesh(name, color = '#ffffff', textureName = 'No texture') {
-  const map = loadTexture(textureName)
+// UV Auto: pola berulang tilingValue kali per 1 satuan ukuran di
+// tiap wajah, dihitung dari koordinat lokal x skala bagian, jadi
+// pola tidak ikut memanjang saat bagian diskala (panel Uni Auto).
+// Stretch/Manual memakai UV asli geometri: tekstur ditarik
+// mengikuti wajah, pengulangan diatur repeat/offset tekstur.
+function autoUvGeometry(geometry, scale, tilingValue) {
+  const g = geometry.clone()
+  const pos = g.attributes.position
+  const nor = g.attributes.normal
+  const uv = new Float32Array(pos.count * 2)
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) * scale[0], y = pos.getY(i) * scale[1], z = pos.getZ(i) * scale[2]
+    const nx = Math.abs(nor.getX(i)), ny = Math.abs(nor.getY(i)), nz = Math.abs(nor.getZ(i))
+    let u, v
+    if (nx >= ny && nx >= nz) { u = z; v = y }
+    else if (ny >= nz) { u = x; v = z }
+    else { u = x; v = y }
+    uv[i * 2] = u * tilingValue
+    uv[i * 2 + 1] = v * tilingValue
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  return g
+}
+export function makeDiyMesh(name, color = '#ffffff', textureName = 'No texture', tiling = null, scale = [1, 1, 1]) {
+  const t = normalizeTiling(tiling || {})
+  const base = loadTexture(textureName)
+  // Clone supaya repeat/offset tiap bagian tidak menimpa bagian lain
+  // yang memakai tekstur sama.
+  const map = base ? base.clone() : null
+  if (map) {
+    map.needsUpdate = true
+    if (t.tilingMode === 'Stretch') {
+      map.repeat.set(t.tilingValue, t.tilingValue)
+      map.offset.set(0, 0)
+    } else if (t.tilingMode === 'Manual') {
+      map.repeat.set(t.tilingX, t.tilingY)
+      map.offset.set(t.offsetX, t.offsetY)
+    } else {
+      map.repeat.set(1, 1)
+      map.offset.set(0, 0)
+    }
+  }
   const mat = new THREE.MeshStandardMaterial({
     color, map, roughness: textureName === 'Glowing' ? 0.35 : 0.65,
     metalness: ['Gold','Silver','Alloy','Aluminum foil'].includes(textureName) ? 0.55 : 0.02,
@@ -224,7 +265,10 @@ export function makeDiyMesh(name, color = '#ffffff', textureName = 'No texture')
   if (name === 'Light') return iconPlane('💡')
   if (name === 'Cone light') return iconPlane('🔦')
   if (name === 'Cube Light') return iconPlane('💡')
-  const m = new THREE.Mesh(diyGeometry(name), mat)
+  const geometry = map && t.tilingMode === 'Auto'
+    ? autoUvGeometry(diyGeometry(name), scale, t.tilingValue)
+    : diyGeometry(name)
+  const m = new THREE.Mesh(geometry, mat)
   m.castShadow = true; m.receiveShadow = true
   return m
 }

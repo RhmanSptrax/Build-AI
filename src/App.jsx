@@ -9,6 +9,7 @@ import { audit, reference } from './geometry.js'
 import { clipboardImageFile } from '../lib/clipboard-image.js'
 import { FlatView, Options, PartEditor } from './Tools.jsx'
 import { applyChanges } from '../lib/tasks.js'
+import { formatTiling } from '../lib/tiling.js'
 
 function releaseMesh(mesh) {
   mesh.material.map?.dispose()
@@ -164,7 +165,7 @@ function Scene({ commands, parts, progress, selectedId, onSelect }) {
     }
     parts.forEach((p, i) => {
       if (group.children[i]) return
-      const mesh = makeDiyMesh(p.diy, p.color, p.texture)
+      const mesh = makeDiyMesh(p.diy, p.color, p.texture, p, p.scale)
       mesh.position.set(...p.pos)
       mesh.scale.set(...p.scale)
       mesh.rotation.set(...p.rot.map((d) => (d * Math.PI) / 180))
@@ -317,7 +318,7 @@ const source = {
 function download(model) {
   const rows = model.parts.map((p) =>
     [
-      p.id + '. ' + p.label + ' — ' + p.diy + ' ' + p.color + (p.texture && p.texture !== 'No texture' ? ' · tekstur ' + p.texture : ''),
+      p.id + '. ' + p.label + ' — ' + p.diy + ' ' + p.color + (p.texture && p.texture !== 'No texture' ? ' · tekstur ' + p.texture + ' · ' + formatTiling(p) : ''),
       'Tahap ' + p.step + ' • ' + p.stepName,
       'Posisi ' + format(p.pos) + ' | Skala ' + format(p.scale) + ' | Rotasi ' + format(p.rot),
     ].join('\n'),
@@ -972,6 +973,7 @@ export default function App() {
                           Rotasi (°)　{format(p.rot)}
                           <br />
                           <i style={{ background: p.color }} /> {p.color}{p.texture && p.texture !== 'No texture' ? ' · ' + p.texture : ''}
+                          {formatTiling(p) && (<><br />{formatTiling(p)}</>)}
                         </section>
                       )}
                     </button>

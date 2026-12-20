@@ -4,6 +4,7 @@ import { render, reference } from './geometry.js'
 import { DIY_CATALOG } from './diy.js'
 import { UNI_BASIC_PALETTE } from '../lib/palette.js'
 import { UNI_TEXTURES } from '../lib/textures.js'
+import { TILING_MODES, TILING_RANGES, normalizeTiling } from '../lib/tiling.js'
 
 export function FlatView({ parts, progress, selected, commands }) {
   const [angle, setAngle] = useState(0.76)
@@ -116,8 +117,47 @@ export function Options({
     </>
   )
 }
+function TilingSlider({ label, field, draft, setDraft }) {
+  const range = TILING_RANGES[field]
+  const value = draft[field]
+  const set = (v) => setDraft({ ...draft, [field]: v })
+  // Slider nilai positif skala log seperti panel Uni: 2.00 di tengah,
+  // bukan mepet kiri seperti skala lurus 0.10-20.00.
+  const log = range.min > 0
+  const sliderValue = log
+    ? Math.round((Math.log((Number(value) || range.default) / range.min) / Math.log(range.max / range.min)) * 1000)
+    : value
+  const fromSlider = (v) =>
+    log ? Math.round(range.min * Math.pow(range.max / range.min, v / 1000) * 100) / 100 : Number(v)
+  return (
+    <label className="tiling-row">
+      {label}
+      <span>
+        <input
+          aria-label={label}
+          type="number"
+          step="0.01"
+          min={range.min}
+          max={range.max}
+          value={value}
+          onChange={(e) => set(e.target.value)}
+          onBlur={(e) => set(normalizeTiling({ ...draft, [field]: e.target.value })[field])}
+        />
+        <input
+          aria-label={label + ' slider'}
+          type="range"
+          step={log ? 1 : 0.01}
+          min={log ? 0 : range.min}
+          max={log ? 1000 : range.max}
+          value={sliderValue}
+          onChange={(e) => set(fromSlider(Number(e.target.value)))}
+        />
+      </span>
+    </label>
+  )
+}
 export function PartEditor({ part, save, ask }) {
-  const [draft, setDraft] = useState(part)
+  const [draft, setDraft] = useState({ ...part, ...normalizeTiling(part) })
   const [instruction, setInstruction] = useState('')
   return (
     <form
@@ -172,6 +212,36 @@ export function PartEditor({ part, save, ask }) {
             </button>
           ))}
         </div>
+      </div>
+      <div className="tiling">
+        <label>
+          Tiling Mode
+          <select
+            aria-label="Tiling Mode"
+            value={draft.tilingMode}
+            onChange={(e) => setDraft({ ...draft, tilingMode: e.target.value })}
+          >
+            {TILING_MODES.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        </label>
+        <TilingSlider label="Tiling Value" field="tilingValue" draft={draft} setDraft={setDraft} />
+        {draft.tilingMode === 'Manual' && (
+          <>
+            <TilingSlider label="Tiling_X" field="tilingX" draft={draft} setDraft={setDraft} />
+            <TilingSlider label="Tiling_Y" field="tilingY" draft={draft} setDraft={setDraft} />
+            <TilingSlider label="Offset_X" field="offsetX" draft={draft} setDraft={setDraft} />
+            <TilingSlider label="Offset_Y" field="offsetY" draft={draft} setDraft={setDraft} />
+          </>
+        )}
+        <small>
+          {draft.tilingMode === 'Auto'
+            ? 'Auto: pola berulang Tiling Value kali per 1 meter, ukuran pola tetap walau bagian diskala.'
+            : draft.tilingMode === 'Stretch'
+              ? 'Stretch: tekstur ditarik mengikuti wajah bagian, Tiling Value = pengulangan di wajah itu.'
+              : 'Manual: Tiling_X/Y pengulangan per wajah, Offset_X/Y menggeser pola.'}
+        </small>
       </div>
       {Object.entries({ pos: 'Posisi', scale: 'Skala', rot: 'Rotasi' }).map(([key, title]) => (
         <div key={key}>

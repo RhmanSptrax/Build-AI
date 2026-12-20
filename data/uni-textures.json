@@ -1,7 +1,44 @@
 {
  "source": "Uni editor Texture panel screenshots by user, 21 Dec 2026",
- "note": "Images procedurally redrawn to match screenshot thumbnails; not original Uni files. tilingMode/tilingValue intentionally null, awaiting user explanation.",
+ "note": "Images procedurally redrawn to match screenshot thumbnails; not original Uni files. Tiling defaults from user Uni editor screenshots 21 Dec 2026: Auto, Tiling Value 2.00 (0.10-20.00); Stretch pulls the texture across the face; Manual uses Tiling_X/Tiling_Y (default 1.00, min 0.10, max not shown in screenshots, capped at 20 here) and Offset_X/Offset_Y (-1.00 to 1.00, default 0.00).",
  "count": 95,
+ "tiling": {
+  "modes": [
+   "Auto",
+   "Stretch",
+   "Manual"
+  ],
+  "defaultMode": "Auto",
+  "tilingValue": {
+   "min": 0.1,
+   "max": 20,
+   "default": 2,
+   "auto": "repeats per 1 unit of size, pattern keeps world size when the part is scaled",
+   "stretch": "repeats across the face, pattern is pulled with the face shape"
+  },
+  "tilingX": {
+   "min": 0.1,
+   "max": 20,
+   "default": 1,
+   "maxNote": "maximum not visible in screenshots; capped at 20 like Tiling Value"
+  },
+  "tilingY": {
+   "min": 0.1,
+   "max": 20,
+   "default": 1,
+   "maxNote": "maximum not visible in screenshots; capped at 20 like Tiling Value"
+  },
+  "offsetX": {
+   "min": -1,
+   "max": 1,
+   "default": 0
+  },
+  "offsetY": {
+   "min": -1,
+   "max": 1,
+   "default": 0
+  }
+ },
  "textures": [
   {
    "order": 1,
@@ -10,8 +47,12 @@
    "file": "textures/no-texture.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 2,
@@ -20,8 +61,12 @@
    "file": "textures/no-texture-soft-light.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 3,
@@ -30,8 +75,12 @@
    "file": "textures/translucent.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 4,
@@ -40,8 +89,12 @@
    "file": "textures/water.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 5,
@@ -50,8 +103,12 @@
    "file": "textures/rough-marble.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 6,
@@ -60,8 +117,12 @@
    "file": "textures/purple-and-black-squares.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 7,
@@ -70,8 +131,12 @@
    "file": "textures/yellow-and-blue-stripes.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 8,
@@ -80,8 +145,12 @@
    "file": "textures/large-polka-dot-pattern.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 9,
@@ -90,8 +159,12 @@
    "file": "textures/large-bathroom-tiles.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 10,
@@ -100,8 +173,12 @@
    "file": "textures/raw-wood-grain.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 11,
@@ -110,8 +187,12 @@
    "file": "textures/yellow-tiles.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 12,
@@ -120,8 +201,12 @@
    "file": "textures/brown-garden-stone-bricks.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 13,
@@ -130,8 +215,12 @@
    "file": "textures/bathroom-tiles.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 14,
@@ -140,8 +229,12 @@
    "file": "textures/colored-terrazzo.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 15,
@@ -150,8 +243,12 @@
    "file": "textures/wooden-floors.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 16,
@@ -160,8 +257,12 @@
    "file": "textures/irregular-tiles.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 17,
@@ -170,8 +271,12 @@
    "file": "textures/terrazzo.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 18,
@@ -180,8 +285,12 @@
    "file": "textures/light-colored-grid.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 19,
@@ -190,8 +299,12 @@
    "file": "textures/stone-bricks.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 20,
@@ -200,8 +313,12 @@
    "file": "textures/geometric-stone-patterns.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 21,
@@ -210,8 +327,12 @@
    "file": "textures/splicing-stone-grain.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 22,
@@ -220,8 +341,12 @@
    "file": "textures/sand.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 23,
@@ -230,8 +355,12 @@
    "file": "textures/glowing.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 24,
@@ -240,8 +369,12 @@
    "file": "textures/long-wooden-floors.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 25,
@@ -250,8 +383,12 @@
    "file": "textures/concrete.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 26,
@@ -260,8 +397,12 @@
    "file": "textures/non-slip-steel-plate.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 27,
@@ -270,8 +411,12 @@
    "file": "textures/copse.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 28,
@@ -280,8 +425,12 @@
    "file": "textures/cracked-soil.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 29,
@@ -290,8 +439,12 @@
    "file": "textures/rainbow.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 30,
@@ -300,8 +453,12 @@
    "file": "textures/linear-gradient.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 31,
@@ -310,8 +467,12 @@
    "file": "textures/radial-gradient.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 32,
@@ -320,8 +481,12 @@
    "file": "textures/stone.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 33,
@@ -330,8 +495,12 @@
    "file": "textures/earth.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 34,
@@ -340,8 +509,12 @@
    "file": "textures/realistic-meadows.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 35,
@@ -350,8 +523,12 @@
    "file": "textures/macadam.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 36,
@@ -360,8 +537,12 @@
    "file": "textures/magma.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 37,
@@ -370,8 +551,12 @@
    "file": "textures/foliage.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 38,
@@ -380,8 +565,12 @@
    "file": "textures/realistic-desert.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 39,
@@ -390,8 +579,12 @@
    "file": "textures/swamp.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 40,
@@ -400,8 +593,12 @@
    "file": "textures/thread.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 41,
@@ -410,8 +607,12 @@
    "file": "textures/cheese.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 42,
@@ -420,8 +621,12 @@
    "file": "textures/ice.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 43,
@@ -430,8 +635,12 @@
    "file": "textures/snow.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 44,
@@ -440,8 +649,12 @@
    "file": "textures/alloy.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 45,
@@ -450,8 +663,12 @@
    "file": "textures/gold.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 46,
@@ -460,8 +677,12 @@
    "file": "textures/silver.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 47,
@@ -470,8 +691,12 @@
    "file": "textures/jadeite.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 48,
@@ -480,8 +705,12 @@
    "file": "textures/ruby.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 49,
@@ -490,8 +719,12 @@
    "file": "textures/sapphire.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 50,
@@ -500,8 +733,12 @@
    "file": "textures/aluminum-foil.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 51,
@@ -510,8 +747,12 @@
    "file": "textures/cement.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 52,
@@ -520,8 +761,12 @@
    "file": "textures/red-brick-wall-window.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 53,
@@ -530,8 +775,12 @@
    "file": "textures/bark.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 54,
@@ -540,8 +789,12 @@
    "file": "textures/spacecraft.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 55,
@@ -550,8 +803,12 @@
    "file": "textures/mayan-stone.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 56,
@@ -560,8 +817,12 @@
    "file": "textures/red-brick-wall.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 57,
@@ -570,8 +831,12 @@
    "file": "textures/camouflage.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 58,
@@ -580,8 +845,12 @@
    "file": "textures/small-tile-floors.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 59,
@@ -590,8 +859,12 @@
    "file": "textures/stained-glass.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 60,
@@ -600,8 +873,12 @@
    "file": "textures/wood-grain.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 61,
@@ -610,8 +887,12 @@
    "file": "textures/wooden-box.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 62,
@@ -620,8 +901,12 @@
    "file": "textures/eyeball.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 63,
@@ -630,8 +915,12 @@
    "file": "textures/flax.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 64,
@@ -640,8 +929,12 @@
    "file": "textures/carbon-fiber.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 65,
@@ -650,8 +943,12 @@
    "file": "textures/bear-hair.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 66,
@@ -660,8 +957,12 @@
    "file": "textures/marbled.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 67,
@@ -670,8 +971,12 @@
    "file": "textures/sheet-metal-1.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 68,
@@ -680,8 +985,12 @@
    "file": "textures/parquet-flooring.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 69,
@@ -690,8 +999,12 @@
    "file": "textures/sheet-metal-2.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 70,
@@ -700,8 +1013,12 @@
    "file": "textures/white-walls.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 71,
@@ -710,8 +1027,12 @@
    "file": "textures/concrete-2.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 72,
@@ -720,8 +1041,12 @@
    "file": "textures/tile.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 73,
@@ -730,8 +1055,12 @@
    "file": "textures/scales.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 74,
@@ -740,8 +1069,12 @@
    "file": "textures/stone-2.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 75,
@@ -750,8 +1083,12 @@
    "file": "textures/rock.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 76,
@@ -760,8 +1097,12 @@
    "file": "textures/heavenly-body.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 77,
@@ -770,8 +1111,12 @@
    "file": "textures/stone-house.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 78,
@@ -780,8 +1125,12 @@
    "file": "textures/checkerboard.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 79,
@@ -790,8 +1139,12 @@
    "file": "textures/moss.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 80,
@@ -800,8 +1153,12 @@
    "file": "textures/rust.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 81,
@@ -810,8 +1167,12 @@
    "file": "textures/corrugated-metal.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 82,
@@ -820,8 +1181,12 @@
    "file": "textures/scarred-metal.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 83,
@@ -830,8 +1195,12 @@
    "file": "textures/damaged-concrete.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 84,
@@ -840,8 +1209,12 @@
    "file": "textures/riveted-metal.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 85,
@@ -850,8 +1223,12 @@
    "file": "textures/classic-camouflage.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 86,
@@ -860,8 +1237,12 @@
    "file": "textures/birch-bark.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 87,
@@ -870,8 +1251,12 @@
    "file": "textures/bamboo-board.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 88,
@@ -880,8 +1265,12 @@
    "file": "textures/glass-curtain-wall.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 89,
@@ -890,8 +1279,12 @@
    "file": "textures/honeycomb.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 90,
@@ -900,8 +1293,12 @@
    "file": "textures/leather.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 91,
@@ -910,8 +1307,12 @@
    "file": "textures/carpet-tiles.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 92,
@@ -920,8 +1321,12 @@
    "file": "textures/chip-circuits.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 93,
@@ -930,8 +1335,12 @@
    "file": "textures/wavy-stripes.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 94,
@@ -940,8 +1349,12 @@
    "file": "textures/cogs.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   },
   {
    "order": 95,
@@ -950,8 +1363,12 @@
    "file": "textures/fossil.jpg",
    "width": 512,
    "height": 512,
-   "tilingMode": null,
-   "tilingValue": null
+   "tilingMode": "Auto",
+   "tilingValue": 2,
+   "tilingX": 1,
+   "tilingY": 1,
+   "offsetX": 0,
+   "offsetY": 0
   }
  ]
 }

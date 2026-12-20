@@ -630,3 +630,9 @@ dialog input {
 .pasted-image span{font-size:12px;color:#606c83}
 .pasted-image button{position:absolute;top:-8px;right:-8px;width:24px;height:24px;padding:0;border-radius:50%;line-height:1;font-size:15px;background:#182039;color:white;border-color:transparent}
 .paste-error{color:#943336;font-size:12px;margin-top:6px}
+.editor>.tiling{display:block;margin:6px 0 12px}
+.tiling label{display:block;margin:5px 0}
+.tiling-row span{display:flex;align-items:center;gap:8px}
+.tiling-row input[type=number]{width:72px}
+.tiling-row input[type=range]{flex:1}
+.tiling small{display:block;color:#5b6474}
