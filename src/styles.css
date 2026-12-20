@@ -602,3 +602,6 @@ dialog input {
 .editor input[type=color]{height:38px;padding:3px}
 .guide button{padding:7px;margin:2px}
 @media(max-width:760px){aside{height:clamp(490px,68dvh,680px)}.head button{font-size:11px;padding:7px}}
+.review-choice{display:flex;align-items:center;gap:4px;margin:6px 0}
+.options select{max-width:46%;padding:6px 5px}
+.composer{max-height:70%;overflow:auto}

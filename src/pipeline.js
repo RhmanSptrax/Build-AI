@@ -3,7 +3,20 @@ import { audit, render, corrected, groundVehicle } from './geometry.js'
 import { applyChanges } from '../lib/tasks.js'
 import { formula } from './formula.js'
 
-export async function build({ brief, quality, image, cfg, signal, report, preview, base, target, resume }) {
+export async function build({
+  brief,
+  quality,
+  effort,
+  reviewEnabled = true,
+  image,
+  cfg,
+  signal,
+  report,
+  preview,
+  base,
+  target,
+  resume,
+}) {
   const personal = !!cfg.apiKey.trim()
   if (personal && new URL(cfg.baseUrl).protocol !== 'https:') throw Error('Gunakan HTTPS.')
   const invoke = (job, progress, abort = signal) =>
@@ -54,7 +67,10 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
         })
       }
       try {
-        result = await invoke({ quality, reference, base: prefix.length ? prefix : undefined }, progress)
+        result = await invoke(
+          { quality, effort, reference, base: prefix.length ? prefix : undefined },
+          progress,
+        )
         if (prefix.length) {
           const keys = new Set()
           const parts = [...prefix, ...result.parts].filter((p) => {
@@ -69,10 +85,16 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
         break
       } catch (e) {
         signal.throwIfAborted()
-        if (!partial.length && attempt === 0 && ['provider_timeout','invalid_model','empty_output'].includes(e.code) && quality !== 'Cepat') {
+        if (
+          !partial.length &&
+          attempt === 0 &&
+          ['provider_timeout', 'invalid_model', 'empty_output'].includes(e.code) &&
+          quality !== 'Cepat'
+        ) {
           // A single smaller retry only after a timed-out provider request.
           report({ type: 'retry' })
           note = 'Permintaan awal belum menghasilkan model. Hasil memakai mode Cepat.'
+          effort = 'none'
           quality = 'Cepat'
           continue
         }
@@ -87,6 +109,7 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
               parts: validateParts(partial),
               source: 'draft',
               quality,
+              effort,
               brief,
               reference,
               needsImage: !!image && !reference,
@@ -107,16 +130,22 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
       }
     }
   }
-  result = { ...result, brief, quality, reference }
+  result = {
+    ...result,
+    brief,
+    quality,
+    reference,
+    effort: !personal && result.source === 'server' ? effort : undefined,
+  }
   signal.throwIfAborted()
-  const grounded=groundVehicle(result.parts,[brief,result.title,reference].join(' '))
-  if(grounded!==result.parts){
-    note+=' Posisi kendaraan disesuaikan ke tanah.'
-    result.original=result.parts
-    result.parts=grounded
+  const grounded = groundVehicle(result.parts, [brief, result.title, reference].join(' '))
+  if (grounded !== result.parts) {
+    note += ' Posisi kendaraan disesuaikan ke tanah.'
+    result.original = result.parts
+    result.parts = grounded
   }
   show(result.parts, result)
-  if (quality !== 'Cepat' && result.source !== 'lokal') {
+  if (reviewEnabled && quality !== 'Cepat' && result.source !== 'lokal') {
     report({ type: 'review', count: result.parts.length, total: result.parts.length, label: null })
     try {
       const issues = audit(result.parts)

@@ -1,5 +1,5 @@
 import BuildStatus, { updateStatus } from './BuildStatus.jsx'
-import { DEFAULT_MODEL } from '../lib/model.js'
+import { DEFAULT_MODEL, effortFor } from '../lib/model.js'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
@@ -373,6 +373,8 @@ export default function App() {
     commands = useRef(null),
     settings = useRef(null),
     active = useRef(null)
+  const [effort, setEffort] = useState('auto')
+  const [reviewEnabled, setReviewEnabled] = useState(true)
   const [quality, setQuality] = useState('Detail')
   const [image, setImage] = useState(null)
   const [reading, setReading] = useState(false)
@@ -514,6 +516,8 @@ export default function App() {
         source: 'draft',
         parts: partial,
         quality: mode,
+        effort: resume?.effort || effortFor(mode, effort),
+        reviewEnabled,
         reference,
         needsImage: !!image && !reference,
       }
@@ -538,6 +542,8 @@ export default function App() {
       const { result, note } = await build({
         brief,
         quality: mode,
+        effort: resume?.effort || effortFor(mode, effort),
+        reviewEnabled,
         base: model,
         image: target ? null : image,
         cfg,
@@ -731,7 +737,8 @@ export default function App() {
                           </details>
                         )}
                         <small>
-                          {source[m.result.source]} {m.result.quality} · {m.result.parts.length} bagian
+                          {source[m.result.source]} {m.result.quality}{' '}
+                          {m.result.effort && ' · ' + m.result.effort} · {m.result.parts.length} bagian
                           {m.seconds && !['lokal', 'draft'].includes(m.result.source) && (
                             <span className="done">100% selesai · {m.seconds} dtk</span>
                           )}
@@ -797,6 +804,10 @@ export default function App() {
                   )}
                   <Options
                     quality={quality}
+                    effort={effort}
+                    setEffort={setEffort}
+                    reviewEnabled={reviewEnabled}
+                    setReviewEnabled={setReviewEnabled}
                     setQuality={setQuality}
                     image={image}
                     setImage={setImage}

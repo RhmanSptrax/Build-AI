@@ -1,3 +1,4 @@
+import { effortNames, effortFor } from '../lib/model.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { render, reference } from './geometry.js'
 import { DIY_CATALOG } from './diy.js'
@@ -26,7 +27,18 @@ export function FlatView({ parts, progress, selected, commands }) {
   return <div className="flat" ref={mount} onClick={() => setAngle((x) => x + Math.PI / 4)} />
 }
 
-export function Options({ quality, setQuality, image, setImage, busy, setReading }) {
+export function Options({
+  quality,
+  effort,
+  setEffort,
+  reviewEnabled,
+  setReviewEnabled,
+  setQuality,
+  image,
+  setImage,
+  busy,
+  setReading,
+}) {
   const [error, setError] = useState('')
   return (
     <>
@@ -39,6 +51,19 @@ export function Options({ quality, setQuality, image, setImage, busy, setReading
         >
           {['Cepat', 'Detail', 'Ultra'].map((q) => (
             <option key={q}>{q}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Reasoning DeepSeek"
+          value={effort}
+          disabled={busy}
+          onChange={(e) => setEffort(e.target.value)}
+        >
+          <option value="auto">Auto · {effortFor(quality)}</option>
+          {effortNames.map((n) => (
+            <option key={n} value={n}>
+              {n === 'none' ? 'Tanpa reasoning' : n.toUpperCase()}
+            </option>
           ))}
         </select>
         {image ? (
@@ -71,14 +96,25 @@ export function Options({ quality, setQuality, image, setImage, busy, setReading
           </label>
         )}
       </div>
+      {quality !== 'Cepat' && (
+        <label className="review-choice">
+          <input
+            type="checkbox"
+            disabled={busy}
+            checked={reviewEnabled}
+            onChange={(e) => setReviewEnabled(e.target.checked)}
+          />{' '}
+          Tinjau render dengan AI · ekstra token
+        </label>
+      )}
       <small>
         {image
-          ? 'Gambar dikirim ke AI saat Kirim. Tidak disimpan di riwayat.'
+          ? 'Gambar dikirim ke AI. Riwayat hanya menyimpan analisis.'
           : quality === 'Cepat'
             ? 'Ringkas · tanpa tinjauan AI'
             : quality === 'Ultra'
-              ? 'Detail ekstra · tinjauan AI · lebih lama'
-              : 'Detail standar · tinjauan AI'}
+              ? 'Lebih banyak detail kecil · lebih lama'
+              : 'Komponen kecil dan detail utama'}
       </small>
       {error && <p role="alert">{error}</p>}
     </>

@@ -62,7 +62,7 @@ test('generate valid: nama DIY di luar katalog dibuang backend', async () => {
   assert.equal(res.statusCode, 200)
   assert.equal(seen.url, 'https://api.kelontongai.id/v1/chat/completions')
   assert.equal(JSON.parse(seen.opts.body).model, 'deepseek-v4.1-flash')
-  assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'max')
+  assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'low')
   assert.ok(!('temperature' in JSON.parse(seen.opts.body)))
   assert.equal(seen.opts.headers.Authorization, 'Bearer k')
   const body = res.json()

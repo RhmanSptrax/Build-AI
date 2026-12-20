@@ -44,7 +44,7 @@ test('Quality and fast local F1 vary without matching custom instructions', () =
   })
   assert.ok(sizes[0] < sizes[1] && sizes[1] < sizes[2])
   assert.equal(formula('Mobil F1 dengan sayap ganda', 'Detail'), null)
-  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'max')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'low')
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'none')
   assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /75–125/)
 })
@@ -136,10 +136,51 @@ test('Image builds reuse a description instead of resending the original', async
   assert.equal(calls[1].image, undefined)
   assert.equal(result.reference, 'Mobil merah')
 })
-test('Floating vehicle is grounded as a unit, preserving intentional flight',()=>{
- const floating=validateParts([cube(0,1.1),cube(0,2.1)])
- const landed=groundVehicle(floating,'Mobil balap F1')
- assert.deepEqual(landed.map(p=>p.pos[1]),[.5,1.5])
- assert.equal(audit(landed).length,0)
- assert.equal(groundVehicle(floating,'mobil terbang'),floating)
+test('Floating vehicle is grounded as a unit, preserving intentional flight', () => {
+  const floating = validateParts([cube(0, 1.1), cube(0, 2.1)])
+  const landed = groundVehicle(floating, 'Mobil balap F1')
+  assert.deepEqual(
+    landed.map((p) => p.pos[1]),
+    [0.5, 1.5],
+  )
+  assert.equal(audit(landed).length, 0)
+  assert.equal(groundVehicle(floating, 'mobil terbang'), floating)
+})
+
+test('DeepSeek quality and reasoning are independent', () => {
+  for (const effort of ['low', 'high', 'max', 'none']) {
+    const job = cleanJob({ quality: 'Ultra', effort })
+    assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, effort)
+    assert.match(taskMessages('roda', job)[0].content, /75–125/)
+  }
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'high')
+  assert.throws(() => cleanJob({ effort: 'unsupported' }))
+})
+test('Repeated detail positions match between streaming and finished build', async () => {
+  const { parseModelReply } = await import('../lib/build-core.js')
+  const data = JSON.stringify({
+    title: 'Roda',
+    totalParts: 3,
+    parts: [
+      {
+        d: 'Cylinder',
+        l: 'Mur',
+        p: [1, 1, 1],
+        s: [0.08, 0.05, 0.08],
+        q: [
+          [2, 1, 1],
+          [1, 1, 1],
+          [3, 1, 1],
+          [1000, 0, 0],
+        ],
+      },
+    ],
+  })
+  const incoming = []
+  const add = tracker((e) => {
+    if (e.part) incoming.push(e.part)
+  })
+  for (const char of data) add(char)
+  assert.equal(incoming.length, 3)
+  assert.deepEqual(parseModelReply(data).parts, incoming)
 })
