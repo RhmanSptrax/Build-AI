@@ -1,3 +1,4 @@
+import { generationOptions } from '../lib/model.js'
 import { buildSystemPrompt, parseModelReply, validateParts } from '../lib/build-core.js'
 
 export { validateParts }
@@ -182,7 +183,7 @@ export async function generateWithBackend(prompt) {
   let res
   try {
     res = await fetch('/api/generate', {
-      method: 'POST', signal: AbortSignal.timeout(60000),
+      method: 'POST', signal: AbortSignal.timeout(180000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt }),
     })
@@ -213,9 +214,9 @@ export async function generateWithBackend(prompt) {
 export async function generateWithAI(prompt, { baseUrl, apiKey, model }) {
   const url = baseUrl.replace(/\/$/, '') + '/chat/completions'
   const res = await fetch(url, {
-    method: 'POST', signal: AbortSignal.timeout(60000),
+    method: 'POST', signal: AbortSignal.timeout(180000),
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
-    body: JSON.stringify({ model, temperature: 0.4, messages: [
+    body: JSON.stringify({ model, ...generationOptions(model), messages: [
       { role: 'system', content: buildSystemPrompt() }, { role: 'user', content: prompt }] }),
   })
   if (!res.ok) throw new Error('API ' + res.status + ': ' + (await res.text()).slice(0, 200))
@@ -224,4 +225,3 @@ export async function generateWithAI(prompt, { baseUrl, apiKey, model }) {
   const parsed = parseModelReply(text)
   return { ...parsed, source: 'byok' }
 }
-

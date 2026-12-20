@@ -16,7 +16,7 @@ variable Vercel, tidak pernah dikirim ke browser pengunjung:
 
 - `KELONTONG_API_KEY` (wajib)
 - `BASE_URL` (opsional, default `https://api.kelontongai.id/v1`)
-- `MODEL` (opsional, default `gpt-6.2-sol`)
+- `BUILD_AI_MODEL` (menggantikan `MODEL`, default `deepseek-v4.1-flash` dengan `reasoning_effort=max`)
 
 Pasang di Vercel: project **build-ai** > Settings > Environment Variables,
 isi untuk Production (dan Preview kalau mau), lalu Redeploy. Tanpa env

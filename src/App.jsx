@@ -1,3 +1,4 @@
+import { DEFAULT_MODEL } from '../lib/model.js'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
@@ -342,7 +343,7 @@ export default function App() {
   const [revise, setRevise] = useState(false)
   const [cfg, setCfg] = useState({
     baseUrl: 'https://api.kelontongai.id/v1',
-    model: 'gpt-6.2-sol',
+    model: DEFAULT_MODEL,
     apiKey: '',
   })
   const [progress, setProgress] = useState(model.parts.length)
