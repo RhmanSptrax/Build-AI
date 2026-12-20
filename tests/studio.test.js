@@ -46,7 +46,7 @@ test('Quality and fast local F1 vary without matching custom instructions', () =
   assert.equal(formula('Mobil F1 dengan sayap ganda', 'Detail'), null)
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'low')
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'none')
-  assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /75–125/)
+  assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /240–298/)
 })
 test('Compact output streams validated geometry', () => {
   const events = []
@@ -151,7 +151,7 @@ test('DeepSeek quality and reasoning are independent', () => {
   for (const effort of ['low', 'high', 'max', 'none']) {
     const job = cleanJob({ quality: 'Ultra', effort })
     assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, effort)
-    assert.match(taskMessages('roda', job)[0].content, /75–125/)
+    assert.match(taskMessages('roda', job)[0].content, /240–298/)
   }
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'low')
   assert.throws(() => cleanJob({ effort: 'unsupported' }))
@@ -183,4 +183,44 @@ test('Repeated detail positions match between streaming and finished build', asy
   for (const char of data) add(char)
   assert.equal(incoming.length, 3)
   assert.deepEqual(parseModelReply(data).parts, incoming)
+})
+
+test('Design rules apply to every generation path without expanding small edits', () => {
+  const instruction = (job) => taskMessages('tes', job)[0].content
+  for (const job of [
+    { quality: 'Cepat' },
+    { base: parts, revise: true },
+    { base: parts, target: 1 },
+    { base: parts, review: true },
+    { base: parts },
+  ]) {
+    const s = instruction(job)
+    assert.match(s, /Simetri dikerjakan berpasangan/)
+    assert.match(s, /Tiling mengikuti bahan/)
+    assert.doesNotMatch(s, /200-298|240–298|Isi detail sampai/)
+  }
+  assert.match(instruction({ describe: true }), /Skala meter/)
+  assert.match(instruction({ quality: 'Detail' }), /200–230/)
+  assert.match(instruction({ quality: 'Ultra' }), /200-298/)
+  assert.match(instruction({ base: parts }), /maksimal 297 bagian tambahan/)
+})
+test('Personal DeepSeek can skip local models and receives the same modeling rules', async (t) => {
+  let sent
+  t.mock.method(globalThis, 'fetch', async (_, req) => {
+    sent = JSON.parse(req.body)
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ parts }) } }] })
+  })
+  const { result } = await build({
+    brief: 'motor cbr',
+    forceAI: true,
+    quality: 'Ultra',
+    reviewEnabled: false,
+    cfg: { apiKey: 'test', baseUrl: 'https://example.test', model: DEFAULT_MODEL },
+    signal: new AbortController().signal,
+    report() {},
+    preview() {},
+  })
+  assert.equal(result.source, 'byok')
+  assert.match(sent.messages[0].content, /ramp cekung berujung runcing/)
+  assert.match(sent.messages[0].content, /Tentukan siluet dulu/)
 })

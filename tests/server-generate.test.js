@@ -61,6 +61,10 @@ test('generate valid: nama DIY di luar katalog dibuang backend', async () => {
   await handler(req(), res)
   assert.equal(res.statusCode, 200)
   assert.equal(seen.url, 'https://api.kelontongai.id/v1/chat/completions')
+  const instruction=JSON.parse(seen.opts.body).messages[0].content
+  assert.match(instruction,/Cube adalah pilihan terakhir/)
+  assert.match(instruction,/ramp cekung berujung runcing/)
+  assert.doesNotMatch(instruction,/KELONTONG_API_KEY|npm test|push commit/)
   assert.equal(JSON.parse(seen.opts.body).model, 'deepseek-v4.1-flash')
   assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'low')
   assert.ok(!('temperature' in JSON.parse(seen.opts.body)))

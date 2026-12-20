@@ -9,6 +9,7 @@ export async function build({
   brief,
   quality,
   effort,
+  forceAI = false,
   reviewEnabled = true,
   image,
   cfg,
@@ -105,7 +106,10 @@ export async function build({
     report({ type: 'reference', reference })
   }
   let result =
-    !image && !resume && (city(brief, quality) || vehicle(brief, quality) || formula(brief, quality))
+    !forceAI &&
+    !image &&
+    !resume &&
+    (city(brief, quality) || vehicle(brief, quality) || formula(brief, quality))
   let note = ''
   let partial = resume?.parts || []
   const show = (parts, complete) => preview(parts, complete, reference)
@@ -184,6 +188,7 @@ export async function build({
           }
         }
         if (
+          !forceAI &&
           !personal &&
           !image &&
           ['server_key_missing', 'backend_unavailable', 'backend_unreachable'].includes(e.code)

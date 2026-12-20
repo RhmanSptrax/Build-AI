@@ -559,6 +559,7 @@ export default function App() {
     settings = useRef(null),
     active = useRef(null)
   const [effort, setEffort] = useState('auto')
+  const [forceAI, setForceAI] = useState(false)
   const [reviewEnabled, setReviewEnabled] = useState(true)
   const [quality, setQuality] = useState('Ultra')
   const [image, setImage] = useState(null)
@@ -824,6 +825,7 @@ export default function App() {
         quality: mode,
         effort: resume?.effort || effortFor(mode, effort),
         reviewEnabled,
+        forceAI,
         base: model,
         scope: scopeId,
         revise: revise && !resume && !target,
@@ -1118,6 +1120,16 @@ export default function App() {
                           ? ' · ' + (parts[scopeId - 1]?.module || '#' + scopeId)
                           : ' · pilih blok di peta'
                         : ''}
+                    </label>
+                  )}
+                  {!revise && !image && (
+                    <label className="review-choice">
+                      <input
+                        type="checkbox"
+                        checked={forceAI}
+                        onChange={(e) => setForceAI(e.target.checked)}
+                      />
+                      Selalu gunakan AI · lewati model lokal
                     </label>
                   )}
                   <Options
