@@ -6,6 +6,7 @@ export async function generateWithBackend(prompt, report, signal, job = {}) {
   try {
     res = await fetch('/api/generate', {
       method: 'POST',
+      cache: 'no-store',
       signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...job, prompt, stream: Boolean(report) }),

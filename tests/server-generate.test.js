@@ -254,7 +254,7 @@ test('Exhausted planning budget proceeds to streaming geometry without a second 
   assert(events.some((e) => e.type === 'part'))
 })
 
-test('One-pass passenger plan keeps the selected effort and stops stalled thinking before direct assembly', async () => {
+test('Measured plan keeps the selected effort and stops stalled thinking before direct assembly', async () => {
   const calls = [], events = []
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
@@ -262,18 +262,19 @@ test('One-pass passenger plan keeps the selected effort and stops stalled thinki
     fetchImpl: async (_, { body, signal }) => {
       const options = JSON.parse(body)
       calls.push(options.reasoning_effort)
+      if (calls.length === 1) return Response.json({ choices: [{ message: { content: 'Kabin landai' } }] })
       assert.equal(options.stream, true)
-      if (calls.length === 1)
+      if (calls.length === 2)
         return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
-      const content = JSON.stringify({ parts: [['car', { length: 4.5, width: 1.8, height: 1.45, paint: 7 }]] })
+      const content = JSON.stringify({ parts: [[2, 'Ban', 1, .4, 0, .8, .3, .8, 6, [0, 0, 90]], ['mirror', 0, 'x']] })
       return Response.json({ choices: [{ message: { content } }] })
     },
   })
   const res = { setHeader() {}, write(s) { events.push(JSON.parse(s)) }, end() {} }
   await handler(req({ body: { prompt: 'mobil merah', quality: 'Detail', effort: 'auto', stream: true } }), res)
-  assert.deepEqual(calls, ['high', 'none'])
+  assert.deepEqual(calls, ['high', 'high', 'none'])
   assert(events.some(e => e.type === 'direct'))
-  assert.equal(events.at(-1).result.parts.length, 200)
+  assert.equal(events.at(-1).result.parts.length, 2)
   assert.equal(events.at(-1).result.directFallback, true)
 })
 
@@ -283,7 +284,8 @@ test('Once the model starts, a slow stream never restarts or duplicates parts', 
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
     thinkingMs: { max: 30 },
-    fetchImpl: async (_, { signal }) => {
+    fetchImpl: async (_, { signal, body }) => {
+      if (!JSON.parse(body).stream) return Response.json({ choices: [{ message: { content: 'Plan' } }] })
       calls++
       const stream = new ReadableStream({
         async start(controller) {
@@ -304,4 +306,42 @@ test('Once the model starts, a slow stream never restarts or duplicates parts', 
   assert.equal(calls, 1)
   assert.equal(events.filter(e => e.type === 'part').length, 1)
   assert.equal(events.at(-1).result.parts.length, 1)
+})
+
+test('Identical new builds call the provider twice without replaying the active model', async (t) => {
+  const { build } = await import('../src/pipeline.js')
+  let calls = 0
+  const handler = createGenerateHandler({
+    env: { KELONTONG_API_KEY: 'k' },
+    fetchImpl: async (_, options) => {
+      assert.equal(options.cache, 'no-store')
+      assert.equal(options.headers['Cache-Control'], 'no-store')
+      assert.doesNotMatch(options.body, /OldRoof|FirstPanel|"car"/)
+      const label = ++calls === 1 ? 'FirstPanel' : 'SecondPanel'
+      const content = JSON.stringify({ parts: [[1, label, 0, .5, 0, calls, 1, 1, 7]] })
+      return Response.json({ choices: [{ message: { content } }] })
+    },
+  })
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const body = JSON.parse(options.body)
+    assert.equal(options.cache, 'no-store')
+    assert.equal(body.base, undefined)
+    assert.equal(body.prompt, 'mobil merah')
+    const res = mockRes()
+    res.write = s => { res.body += s }
+    res.end = () => {}
+    await handler(req({ body }), res)
+    assert.match(res.headers['cache-control'], /no-store/)
+    return new Response(res.body, { headers: res.headers })
+  })
+  const fresh = base => build({
+    base, brief: 'mobil merah', quality: 'Cepat', effort: 'none',
+    signal: new AbortController().signal, report() {}, preview() {},
+  })
+  const first = await fresh({ parts: [{ label: 'OldRoof' }] })
+  const second = await fresh(first.result)
+  assert.equal(calls, 2)
+  assert.equal(first.result.parts[0].label, 'FirstPanel')
+  assert.equal(second.result.parts[0].label, 'SecondPanel')
+  assert.equal(second.result.parts.length, 1)
 })

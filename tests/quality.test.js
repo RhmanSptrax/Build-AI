@@ -14,7 +14,7 @@ test('Auto and four explicit choices for all three quality levels', () => {
       const job = cleanJob({ quality, effort })
       assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, effort === 'auto' ? auto : effort)
       const system = taskMessages('mobil merah', job)[0].content
-      assert.match(system, /"car"/)
+      assert.doesNotMatch(system, /"car"/)
       assert.match(system, /attach/)
     }
     for (const brief of ['mobil F1', 'mobil polisi', 'mobil 10 bagian', 'mobil balap'])
@@ -34,12 +34,12 @@ test('Plan derives contact planes and excludes invalid or unbounded groups', () 
   assert.equal(measuredPlan('{"size":'), null)
 })
 
-function streamed(rows, mode) {
+function streamed(rows) {
   const text = JSON.stringify({ parts: rows })
   const live = []
-  const push = tracker(e => { if (e.part) live.push(e.part) }, mode)
+  const push = tracker(e => { if (e.part) live.push(e.part) })
   for (const chunk of text.match(/.{1,7}/g)) push(chunk)
-  const parts = parseModelReply(text, mode).parts
+  const parts = parseModelReply(text).parts
   assert.deepEqual(parts, live)
   return parts
 }
@@ -56,20 +56,8 @@ test('Attachment uses the correct support, sign and rotated physical width', () 
   assert.deepEqual(audit(p), [])
 })
 
-test('Car design honors quality on the server, keeps axles level and glass connected', () => {
-  for (const [mode, count] of Object.entries({ Cepat: 44, Detail: 200, Ultra: 248 })) {
-    for (const [length, width, height] of [[4.5, 1.82, 1.43], [3.6, 1.6, 1.4], [4.8, 2, 1.8]]) {
-      const parts = streamed([['car', { length, width, height, paint: 7, mode: 'Cepat' }]], mode)
-      assert.equal(parts.length, count)
-      assert.deepEqual(audit(parts), [])
-      const tires = parts.filter(p => p.label.startsWith('Ban '))
-      assert.equal(tires.length, 4)
-      for (const tire of tires) assert.ok(Math.abs(tire.pos[1] * 2 - tire.scale[0]) < .00002)
-      assert.equal(parts.find(p => p.label === 'Kaca depan').diy, 'Wedge')
-      assert.equal(parts.find(p => p.label === 'Atap').color, '#cd2c37')
-    }
-  }
-  assert.throws(() => parseModelReply('{"parts":[["car",{}]]}'))
+test('A preset command alone cannot generate a model', () => {
+  assert.throws(() => parseModelReply('{"parts":[["car",{"length":4.5,"width":1.8,"height":1.45,"paint":7}]]}'))
 })
 
 test('Small placement errors are repaired without breaking locks or symmetry', () => {

@@ -638,15 +638,15 @@ export default function App() {
   const [image, setImage] = useState(null)
   const [imageError, setImageError] = useState('')
   const [reading, setReading] = useState(false)
-  const [draft, setDraft] = useState([])
+  const [draft, setDraft] = useState(null)
   const [editing, setEditing] = useState(null)
   const editor = useRef(null),
     checks = useRef(null)
-  const parts = draft.length ? draft : model.parts
+  const parts = draft ?? model.parts
   const guide = useMemo(() => guideRows(parts), [parts])
   const nextCopy = useMemo(() => new Map(guide.filter((p) => p.copy).map((p) => [p.id, p.copy.end])), [guide])
   const issues = useMemo(() => (busy ? [] : audit(parts)), [parts, busy])
-  const showing = draft.length ? parts.length : progress
+  const showing = draft ? parts.length : progress
   useEffect(() => {
     if (editing) editor.current.showModal()
   }, [editing])
@@ -840,6 +840,8 @@ export default function App() {
     if (!prompt || busy || reading || prompt.length > (target || resume ? 500 : limit)) return
     const brief = prompt
     const mode = resume?.quality || quality
+    const fresh = !target && !revise && !resume
+    if (fresh) setDraft([])
     setInput('')
     setPlaying(false)
     setTab('Chat')
@@ -898,7 +900,7 @@ export default function App() {
         quality: mode,
         effort: resume?.effort || effortFor(mode, effort),
         reviewEnabled,
-        base: model,
+        base: target || revise ? model : undefined,
         scope: scopeId,
         revise: revise && !resume && !target,
         image: target ? null : image,
@@ -928,7 +930,7 @@ export default function App() {
         },
       ])
     } finally {
-      setDraft([])
+      setDraft(null)
       request.current = null
       setBusy(false)
     }
@@ -1377,7 +1379,7 @@ export default function App() {
           <article>
             <div className="head">
               <div>
-                <h2>{draft.length ? 'Sedang dirakit' : model.title}</h2>
+                <h2>{draft ? 'Sedang dirakit' : model.title}</h2>
                 <small>
                   {parts.length} bagian ·{' '}
                   {parts[0]?.module ? guide.length + ' langkah' : steps.length + ' tahap'} ·{' '}
