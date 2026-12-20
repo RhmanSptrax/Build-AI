@@ -64,3 +64,17 @@ test('Ultra result far below budget is enriched with added layers', async (t) =>
   assert.match(note, /Ditambah/)
   assert.ok(calls >= 3)
 })
+
+test('House prompt carries measured gable roof recipe and full catalogs', async () => {
+  const { DIY_CATALOG } = await import('../lib/diy-catalog.js')
+  const { UNI_BASIC_PALETTE } = await import('../lib/palette.js')
+  const { UNI_TEXTURE_NAMES } = await import('../lib/textures.js')
+  const system = taskMessages('rumah pedesaan Tudor dua lantai', { quality: 'Ultra', effort: 'high' })[0].content
+  for (const name of DIY_CATALOG) assert.ok(system.includes(name), name)
+  for (const hex of UNI_BASIC_PALETTE) assert.ok(system.includes(hex), hex)
+  for (const name of UNI_TEXTURE_NAMES) assert.ok(system.includes(name), name)
+  assert.match(system, /bidang atap kiri/)
+  assert.match(system, /tidak bersilang melewati bubungan/)
+  assert.match(system, /Gable depan dan belakang Regular prism/)
+  assert.match(system, /balok kayu gelap/)
+})

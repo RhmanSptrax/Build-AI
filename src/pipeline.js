@@ -216,7 +216,7 @@ export async function build({
   }
   if (targetParts && !explicitSmall && !result.grid && result.parts.length >= 8) {
     try {
-      if (result.parts.length < targetParts * 0.4) {
+      if (result.parts.length < targetParts * 0.65 || stats(result.parts).kinds < 8) {
         report({ type: 'enrich', count: result.parts.length, total: targetParts })
         const fresh = await invoke(
           {
