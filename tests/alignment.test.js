@@ -58,3 +58,8 @@ test('Roof and trim settle on indirect supports even when supplied top first', (
   assert.deepEqual(audit(parts), [])
   assert.equal(construction([{ ...base[0], locked: true }, ...base.slice(1)]).at(-1).pos[1], 3.8)
 })
+
+test('Mirror updates only the direction on its axis in the assembly guide', () => {
+  const parts = decode([12, 'Atap Kiri depan', -2, 3, 1, 4, 1, 6, 1], ['mirror', 0, 'x'])
+  assert.deepEqual(parts.map((p) => p.label), ['Atap Kiri depan', 'Atap Kanan depan'])
+})

@@ -150,7 +150,9 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
       const points = []
       for (let j = 0; j < attr.count; j++) {
         const v = new T.Vector3().fromBufferAttribute(attr, j).applyMatrix4(m)
-        points.push([width / 2 + v.x * scale, width / 2 - v.y * scale, v.z * scale])
+        // Rasterize at pixel centers, matching WebGL at shared panel edges.
+        const mid = (width - 1) / 2
+        points.push([mid + v.x * scale, mid - v.y * scale, v.z * scale])
       }
       const id = (j) => (g.index ? g.index.getX(j) : j)
       for (let j = 0; j < (g.index?.count ?? attr.count); j += 3) {
