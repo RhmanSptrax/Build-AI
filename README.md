@@ -9,10 +9,33 @@ persis Uni dengan tanda bentuk yang dipakai.
 npm install
 npm run dev
 
-## API key (BYOK)
-Klik Pengaturan AI, isi API key, Base URL OpenAI-compatible, dan nama model.
-Key tersimpan di localStorage browser saja, tidak di-hardcode dan tidak
-dikirim ke server proyek ini. Tanpa key, generator lokal yang bekerja.
+## Backend AI untuk semua pengunjung
+Frontend memanggil `POST /api/generate` (Vercel serverless function di
+`api/generate.js`). Key pemilik situs dibaca backend dari environment
+variable Vercel, tidak pernah dikirim ke browser pengunjung:
+
+- `KELONTONG_API_KEY` (wajib)
+- `BASE_URL` (opsional, default `https://api.kelontongai.id/v1`)
+- `MODEL` (opsional, default `gpt-6.2-sol`)
+
+Pasang di Vercel: project **build-ai** > Settings > Environment Variables,
+isi untuk Production (dan Preview kalau mau), lalu Redeploy. Tanpa env
+itu endpoint menjawab jujur `503 server_key_missing` dan frontend
+sementara memakai generator lokal sambil menampilkan pesan tersebut.
+
+Backend memvalidasi nama bagian ke 54 DIY katalog (nama karangan
+dibuang) dan rate limit per IP 8 generate per 10 menit (memori per
+instance serverless, rem dasar anti coin habis, bukan kuota global).
+
+Jalan lokal dengan backend: `npx vercel dev` (isi env di `.env.local`,
+lihat `.env.example`). `npm run dev` saja hanya frontend, backend
+tidak ada sehingga jatuh ke generator lokal dengan pesan jujur.
+
+## API key sendiri (BYOK, opsional)
+Klik Pengaturan AI, isi API key, Base URL OpenAI-compatible, dan nama
+model. Key tersimpan di localStorage browser saja, tidak di-hardcode
+dan tidak dikirim ke server proyek ini. Kosongkan untuk memakai AI
+server situs.
 
 ## Catatan data
 Mesh asli terekstrak dari APK hanya Cube, Cylinder, Sphere, Pyramid.

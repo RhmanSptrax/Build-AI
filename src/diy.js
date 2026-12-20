@@ -1,21 +1,10 @@
 import * as THREE from 'three'
+import { DIY_CATALOG, DIY_SET } from '../lib/diy-catalog.js'
 
-// 54 DIY Uni, nama dan urutan persis panel DIY di editor Uni
-// (screenshot user 20 Des 2026). Mesh asli terekstrak dari APK hanya
-// Cube, Cylinder, Sphere, Pyramid; bentuk lain gambar ulang pendekatan.
-export const DIY_CATALOG = [
-  'Cube','Cylinder','Wedge','Sphere','Hemisphere','Eighth ball','Tube','Semi tube',
-  'Half U-shaped table','Hexagonal','Regular prism','Corner wedge','Pyramid',
-  'Square frustum','Quarter prism','Cone','Cone frustum','Hollow Frustum',
-  'Square board','Right angle triangle','Equilateral triangle','Round rectangle',
-  'Circle','Quarter disc','Square frame','Ring','Arched','Gem','Arrowhead',
-  'Pentagram','Heart','Moon','Four-leaf clover','Body','Right hand','Left hand',
-  'Head','Picture','GIF','Text','Light','Cone light','Cube Light',
-  'Thin Hollow Cylinder','Thick Hollow Cylinder','Thin Hollow Frustum',
-  'Thick Hollow Frustum','Thin Square Frame','Thick Square Frame','Thin Ring',
-  'Thick Ring','Thin Arch','Thick Arch','Invisible Wall',
-]
-export const DIY_SET = new Set(DIY_CATALOG)
+// Katalog 54 DIY tinggal di lib/diy-catalog.js, dipakai bersama backend.
+// Mesh asli terekstrak dari APK hanya Cube, Cylinder, Sphere, Pyramid;
+// bentuk lain gambar ulang pendekatan.
+export { DIY_CATALOG, DIY_SET }
 export const MESH_ASLI = new Set(['Cube','Cylinder','Sphere','Pyramid'])
 
 function extrude(shape, depth = 0.35) {

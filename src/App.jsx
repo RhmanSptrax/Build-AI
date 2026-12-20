@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { DIY_CATALOG, MESH_ASLI, makeDiyMesh } from './diy.js'
-import { generateLocal, generateWithAI } from './generator.js'
+import { generateLocal, generateWithAI, generateWithBackend } from './generator.js'
 
 function Scene({ parts, progress, selectedId, onSelect }) {
   const mountRef = useRef(null)
@@ -172,7 +172,7 @@ const CHIPS = ['Buatkan rumah', 'Buatkan mobil sport merah',
 
 export default function App() {
   const [messages, setMessages] = useState([
-    { role: 'ai', text: 'Halo! Ketik mau dibuatkan apa, misalnya rumah, mobil, kapal, atau map kota. Aku susun dari 54 DIY Uni, lalu tampil step by step. Tanpa API key aku pakai generator lokal; isi API key di Pengaturan AI untuk model AI sungguhan.' },
+    { role: 'ai', text: 'Halo! Ketik mau dibuatkan apa, misalnya rumah, mobil, kapal, atau map kota. Aku susun dari 54 DIY Uni lewat AI server situs ini, kamu tidak perlu API key. Pengaturan AI hanya opsional kalau mau pakai key sendiri.' },
   ])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -183,8 +183,8 @@ export default function App() {
   const [selectedId, setSelectedId] = useState(null)
   const [showSettings, setShowSettings] = useState(false)
   const [cfg, setCfg] = useState(() => ({
-    baseUrl: localStorage.getItem('buildai.baseUrl') || 'https://api.openai.com/v1',
-    model: localStorage.getItem('buildai.model') || 'gpt-4o-mini',
+    baseUrl: localStorage.getItem('buildai.baseUrl') || 'https://api.kelontongai.id/v1',
+    model: localStorage.getItem('buildai.model') || 'gpt-6.2-sol',
     apiKey: localStorage.getItem('buildai.apiKey') || '',
   }))
   const chatRef = useRef(null)
@@ -231,20 +231,32 @@ export default function App() {
     setMessages(m => [...m, { role: 'user', text: prompt }])
     try {
       let result
+      let note = ''
       if (cfg.apiKey.trim()) {
         result = await generateWithAI(prompt, cfg)
       } else {
-        await new Promise(r => setTimeout(r, 500))
-        result = generateLocal(prompt)
+        try {
+          result = await generateWithBackend(prompt)
+        } catch (e) {
+          if (e.code === 'rate_limited') throw e
+          // Backend belum siap (mis. key server belum dipasang): bilang
+          // jujur, lalu tetap beri model generator lokal supaya bisa dicoba.
+          note = e.message + ' Sementara ini model dari generator lokal. '
+          result = generateLocal(prompt)
+        }
       }
       setModel(result)
       const diyUsed = Object.keys(result.parts.reduce((c, p) => (c[p.diy] = 1, c), {})).length
+      const sourceText = result.source === 'server' ? 'Dibuat AI server dari katalog DIY.'
+        : result.source === 'byok' ? 'Dibuat AI dengan key kamu sendiri.'
+        : 'Dibuat generator lokal.'
       setMessages(m => [...m, { role: 'ai', text:
-        `${result.title} jadi: ${result.parts.length} bagian dari ${diyUsed} jenis DIY, ${new Set(result.parts.map(p => p.step)).size} tahap. ` +
-        (result.source === 'ai' ? 'Dibuat AI dari katalog DIY.' : 'Dibuat generator lokal (belum ada API key).') +
+        note + `${result.title} jadi: ${result.parts.length} bagian dari ${diyUsed} jenis DIY, ${new Set(result.parts.map(p => p.step)).size} tahap. ` +
+        sourceText +
         ' Tekan Bangun untuk animasi step by step, geser kecepatan untuk memperlambat.' }])
     } catch (e) {
-      setMessages(m => [...m, { role: 'ai', text: 'Gagal: ' + e.message + ' Cek API key, Base URL, dan nama model di Pengaturan AI.' }])
+      setMessages(m => [...m, { role: 'ai', text: 'Gagal: ' + e.message +
+        (cfg.apiKey.trim() ? ' Cek API key, Base URL, dan nama model di Pengaturan AI.' : '') }])
     } finally { setBusy(false) }
   }
 
@@ -280,7 +292,7 @@ export default function App() {
             <input value={cfg.baseUrl} onChange={e => saveCfg({ ...cfg, baseUrl: e.target.value })} /></label>
           <label>Model
             <input value={cfg.model} onChange={e => saveCfg({ ...cfg, model: e.target.value })} /></label>
-          <p>{cfg.apiKey ? 'Mode AI aktif.' : 'Belum ada API key, mode generator lokal.'} Key tidak dikirim ke server kami, langsung dari browser ke penyedia AI.</p>
+          <p>{cfg.apiKey ? 'Mode key sendiri aktif.' : 'Kosong = pakai AI server situs ini, tanpa key pengunjung.'} Key sendiri tersimpan di browser ini saja dan langsung ke penyedia AI, tidak ke server situs.</p>
         </section>
       )}
 
@@ -307,7 +319,7 @@ export default function App() {
               <p>{Math.min(parts.length, Math.floor(progress))}/{parts.length} bagian
                 {currentStep ? ` · Tahap ${currentStep.step}: ${currentStep.stepName}` : ''}</p>
             </div>
-            <span className="badge">{model.source === 'ai' ? 'AI' : 'Lokal'}</span>
+            <span className="badge">{model.source === 'server' ? 'AI server' : model.source === 'byok' ? 'Key sendiri' : 'Lokal'}</span>
           </div>
           <Scene parts={parts} progress={progress} selectedId={selectedId} onSelect={setSelectedId} />
           <div className="controls">

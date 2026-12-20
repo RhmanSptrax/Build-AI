@@ -1,4 +1,6 @@
-import { DIY_CATALOG, DIY_SET } from './diy.js'
+import { buildSystemPrompt, parseModelReply, validateParts } from '../lib/build-core.js'
+
+export { validateParts }
 
 // Part: { diy, label, pos:[x,y,z], scale:[x,y,z], rot:[x,y,z] derajat, color, step, stepName }
 // Satuan dianggap meter. y = tinggi pusat bagian dari tanah.
@@ -130,41 +132,51 @@ export function generateLocal(prompt) {
   return { title: 'Rumah', parts: house(), source: 'lokal' }
 }
 
-export function validateParts(raw) {
-  if (!Array.isArray(raw)) return null
-  const parts = []
-  raw.slice(0, 300).forEach((r, i) => {
-    if (!r || !DIY_SET.has(r.diy)) return
-    const num = (v, d) => Array.isArray(v) && v.length === 3 && v.every(x => isFinite(+x)) ? v.map(Number) : d
-    parts.push({
-      id: i + 1, diy: r.diy, label: String(r.label || r.diy).slice(0, 60),
-      pos: num(r.pos, [0, 0.5, 0]), scale: num(r.scale, [1, 1, 1]).map(v => Math.min(30, Math.max(0.05, Math.abs(v)))),
-      rot: num(r.rot, [0, 0, 0]), color: /^#[0-9a-f]{6}$/i.test(r.color || '') ? r.color : '#ffffff',
-      step: Math.max(1, Math.min(12, parseInt(r.step) || 1)),
-      stepName: String(r.stepName || 'Tahap ' + (parseInt(r.step) || 1)).slice(0, 60),
+// Jalur utama untuk semua pengunjung: backend Vercel /api/generate.
+// Key pemilik situs ada di env server, pengunjung tidak perlu key.
+export async function generateWithBackend(prompt) {
+  let res
+  try {
+    res = await fetch('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt }),
     })
-  })
-  return parts.length ? parts : null
+  } catch {
+    const e = new Error('Backend /api/generate tidak bisa dihubungi.')
+    e.code = 'backend_unreachable'
+    throw e
+  }
+  let data = null
+  try { data = await res.json() } catch { /* bukan JSON: backend tidak ada (dev lokal vite) */ }
+  if (!res.ok || !data) {
+    const e = new Error(data?.error || 'Backend /api/generate belum tersedia di alamat ini.')
+    e.code = data?.code || 'backend_unavailable'
+    e.status = res.status
+    throw e
+  }
+  const parts = validateParts(data.parts)
+  if (!parts) {
+    const e = new Error('Backend mengembalikan bagian DIY yang tidak valid.')
+    e.code = 'invalid_model'
+    throw e
+  }
+  return { title: String(data.title || 'Model AI').slice(0, 60), parts, source: 'server' }
 }
 
+// Opsional BYOK: pengunjung memakai key sendiri dari Pengaturan AI,
+// langsung dari browser ke penyedia, tidak lewat backend situs.
 export async function generateWithAI(prompt, { baseUrl, apiKey, model }) {
   const url = baseUrl.replace(/\/$/, '') + '/chat/completions'
-  const system = `Kamu Build AI untuk game Uni. Susun model 3D HANYA dari 54 DIY ini (nama persis): ${DIY_CATALOG.join(', ')}.
-Satuan meter, y ke atas, tanah y=0, pos = pusat bagian. Balas HANYA JSON valid bentuk:
-{"title":"nama model","parts":[{"diy":"Cube","label":"Lantai","pos":[0,0.15,0],"scale":[8,0.3,6],"rot":[0,0,0],"color":"#b08968","step":1,"stepName":"Fondasi"}]}
-Aturan: FOKUS MODEL UTAMA SAJA. Jangan tambah pohon, jalan, tanah, sungai, lampu jalan, atau dekorasi lingkungan kalau user tidak memintanya secara eksplisit. 20-160 bagian, step berurutan dari fondasi sampai detail, bagian menempel tidak mengambang, scale masuk akal, warna hex. Jangan pakai nama di luar daftar.`
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
     body: JSON.stringify({ model, temperature: 0.4, messages: [
-      { role: 'system', content: system }, { role: 'user', content: prompt }] }),
+      { role: 'system', content: buildSystemPrompt() }, { role: 'user', content: prompt }] }),
   })
   if (!res.ok) throw new Error('API ' + res.status + ': ' + (await res.text()).slice(0, 200))
   const data = await res.json()
   const text = data.choices?.[0]?.message?.content || ''
-  const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)
-  const parsed = JSON.parse(json)
-  const parts = validateParts(parsed.parts)
-  if (!parts) throw new Error('AI tidak mengembalikan bagian DIY yang valid.')
-  return { title: String(parsed.title || 'Model AI').slice(0, 60), parts, source: 'ai' }
+  const parsed = parseModelReply(text)
+  return { ...parsed, source: 'byok' }
 }
