@@ -1,5 +1,6 @@
+import { lines, readProvider } from '../lib/live.js'
 import { generationOptions } from '../lib/model.js'
-import { buildSystemPrompt, parseModelReply, validateParts } from '../lib/build-core.js'
+import { buildSystemPrompt, validateParts } from '../lib/build-core.js'
 
 export { validateParts }
 
@@ -179,13 +180,13 @@ export function generateLocal(prompt) {
 
 // Jalur utama untuk semua pengunjung: backend Vercel /api/generate.
 // Key pemilik situs ada di env server, pengunjung tidak perlu key.
-export async function generateWithBackend(prompt) {
+export async function generateWithBackend(prompt, report, signal = AbortSignal.timeout(180000)) {
   let res
   try {
     res = await fetch('/api/generate', {
-      method: 'POST', signal: AbortSignal.timeout(180000),
+      method: 'POST', signal,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt }),
+      body: JSON.stringify({ prompt, stream: Boolean(report) }),
     })
   } catch {
     const e = new Error('Backend /api/generate tidak bisa dihubungi.')
@@ -193,7 +194,17 @@ export async function generateWithBackend(prompt) {
     throw e
   }
   let data = null
-  try { data = await res.json() } catch { /* bukan JSON: backend tidak ada (dev lokal vite) */ }
+  if (res.ok && res.headers.get('content-type')?.includes('application/x-ndjson')) {
+    for await (const line of lines(res.body)) {
+      const event=JSON.parse(line)
+      if (event.type==='error') throw Object.assign(Error(event.error),{code:event.code})
+      if (event.type==='result') {data=event.result;break}
+      report?.(event)
+    }
+    if (!data) throw Error('Koneksi terputus sebelum build selesai.')
+  } else {
+    try { data=await res.json() } catch {}
+  }
   if (!res.ok || !data) {
     const e = new Error(data?.error || 'Backend /api/generate belum tersedia di alamat ini.')
     e.code = data?.code || 'backend_unavailable'
@@ -211,17 +222,15 @@ export async function generateWithBackend(prompt) {
 
 // Opsional BYOK: pengunjung memakai key sendiri dari Pengaturan AI,
 // langsung dari browser ke penyedia, tidak lewat backend situs.
-export async function generateWithAI(prompt, { baseUrl, apiKey, model }) {
+export async function generateWithAI(prompt, { baseUrl, apiKey, model }, report, signal = AbortSignal.timeout(180000)) {
   const url = baseUrl.replace(/\/$/, '') + '/chat/completions'
   const res = await fetch(url, {
-    method: 'POST', signal: AbortSignal.timeout(180000),
+    method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
-    body: JSON.stringify({ model, ...generationOptions(model), messages: [
+    body: JSON.stringify({ model, stream:Boolean(report), ...generationOptions(model), messages: [
       { role: 'system', content: buildSystemPrompt() }, { role: 'user', content: prompt }] }),
   })
   if (!res.ok) throw new Error('API ' + res.status + ': ' + (await res.text()).slice(0, 200))
-  const data = await res.json()
-  const text = data.choices?.[0]?.message?.content || ''
-  const parsed = parseModelReply(text)
+  const parsed=await readProvider(res,report || (()=>{}))
   return { ...parsed, source: 'byok' }
 }

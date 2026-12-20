@@ -1,3 +1,4 @@
+import BuildStatus, { updateStatus } from './BuildStatus.jsx'
 import { DEFAULT_MODEL } from '../lib/model.js'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -339,6 +340,8 @@ export default function App() {
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState(null)
+  const request = useRef(null)
   const [tab, setTab] = useState('Chat')
   const [revise, setRevise] = useState(false)
   const [cfg, setCfg] = useState({
@@ -448,6 +451,12 @@ export default function App() {
     const brief = context + prompt
     setInput('')
     dirty.current = true
+    const controller = new AbortController()
+    request.current = controller
+    const start = Date.now()
+    setStatus({ start, contact: start, activity: start, phase: 'sending' })
+    const report = (event) => setStatus((prev) => updateStatus(prev, event))
+    const timer = setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 180000)
     setBusy(true)
     setMessages((m) => [...m, { text: (revise ? 'Revisi · ' : '') + prompt, user: true }])
     try {
@@ -455,12 +464,16 @@ export default function App() {
         note = ''
       if (cfg.apiKey.trim()) {
         if (new URL(cfg.baseUrl).protocol !== 'https:') throw Error('Gunakan alamat HTTPS untuk key pribadi.')
-        result = await generateWithAI(brief, cfg)
+        result = await generateWithAI(brief, cfg, report, controller.signal)
       } else {
         try {
-          result = await generateWithBackend(brief)
+          result = await generateWithBackend(brief, report, controller.signal)
         } catch (e) {
-          if (e.code === 'rate_limited' || e.status === 400) throw e
+          if (
+            controller.signal.aborted ||
+            !['server_key_missing', 'backend_unavailable', 'backend_unreachable'].includes(e.code)
+          )
+            throw e
           note = 'AI belum menghasilkan model. Contoh lokal hanya mengikuti sebagian permintaan.'
           try {
             result = generateLocal(brief)
@@ -469,9 +482,10 @@ export default function App() {
           }
         }
       }
+      controller.signal.throwIfAborted()
       result = { ...result, brief }
       open(result)
-      setMessages((m) => [...m, { text: note, result }])
+      setMessages((m) => [...m, { text: note, result, seconds: Math.ceil((Date.now() - start) / 1000) }])
     } catch (e) {
       setInput(prompt)
       setMessages((m) => [
@@ -479,11 +493,18 @@ export default function App() {
         {
           error: true,
           text:
-            (cfg.apiKey.trim() ? 'Permintaan AI pribadi gagal. Periksa pengaturan AI.' : e.message) +
-            (parts.length ? ' Pratinjau tetap seperti sebelumnya.' : ''),
+            (controller.signal.aborted
+              ? controller.signal.reason?.name === 'TimeoutError'
+                ? 'Waktu tunggu habis. Coba lagi.'
+                : 'Pembuatan dibatalkan.'
+              : cfg.apiKey.trim()
+                ? 'Permintaan AI pribadi gagal. Periksa pengaturan AI.'
+                : e.message) + (parts.length ? ' Pratinjau tetap seperti sebelumnya.' : ''),
         },
       ])
     } finally {
+      clearTimeout(timer)
+      request.current = null
       setBusy(false)
     }
   }
@@ -570,6 +591,7 @@ export default function App() {
               </button>
             ))}
           </nav>
+          {busy && <BuildStatus status={status} cancel={() => request.current?.abort()} />}
           {tab === 'Chat' && (
             <>
               <div className="messages" ref={chat} role="log">
@@ -599,6 +621,9 @@ export default function App() {
                         <strong>{m.result.title}</strong>
                         <small>
                           {source[m.result.source]} · {m.result.parts.length} bagian
+                          {m.seconds && m.result.source !== 'lokal' && (
+                            <span className="done">100% selesai · {m.seconds} dtk</span>
+                          )}
                         </small>
                         <button
                           onClick={() => {
@@ -612,7 +637,6 @@ export default function App() {
                     )}
                   </div>
                 ))}
-                {busy && <p role="status">✦ Menyusun bagian DIY…</p>}
               </div>
               <form
                 className="composer"

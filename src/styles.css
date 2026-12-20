@@ -561,3 +561,27 @@ dialog input {
     gap: 3px;
   }
 }
+.build-status {
+  background: #f6f4ff;
+  border:1px solid #dfd8ff;
+  border-radius:16px;
+  margin:0 14px 8px;
+  padding:12px 15px;
+  overflow:auto;
+  flex-shrink:0;
+  max-height:45%;
+}
+.build-status div {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+.build-status div:last-child{margin-top:8px}
+.build-status strong {overflow-wrap:anywhere}
+.build-status b {color:var(--accent);white-space:nowrap;flex:none}
+.build-status progress {display:block;width:100%;height:10px;margin:10px 0}
+.build-status p {font-size:13px;margin-bottom:4px}
+.build-status button{padding:6px 10px;font-size:12px;flex:none}
+.build-status .slow{color:#924514}
+.done{display:block;color:#147355;font-weight:600;margin-top:4px}
