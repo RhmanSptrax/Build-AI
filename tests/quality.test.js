@@ -9,7 +9,7 @@ import { alignPairs, audit, corrected, fitVehicle } from '../src/geometry.js'
 import { build } from '../src/pipeline.js'
 
 test('Auto and four explicit choices for all three quality levels', () => {
-  for (const [quality, auto] of Object.entries({ Cepat: 'none', Detail: 'low', Ultra: 'low' })) {
+  for (const [quality, auto] of Object.entries({ Cepat: 'none', Detail: 'none', Ultra: 'none' })) {
     for (const effort of ['auto', 'none', 'low', 'high', 'max']) {
       const job = cleanJob({ quality, effort })
       assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, effort === 'auto' ? auto : effort)
