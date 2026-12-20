@@ -1,5 +1,5 @@
 import { fitDeck } from '../src/panel-fit.js'
-import { orientProfiles } from '../src/glazing.js'
+import { orientProfiles, formulaProfiles } from '../src/glazing.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Euler, Vector3, MathUtils } from 'three'
@@ -246,4 +246,22 @@ test('Formula and boat prompts avoid passenger-car instructions', async () => {
     assert.ok(system.includes(word))
     assert.doesNotMatch(system,/kaca depan belakang dan samping/)
   }
+})
+
+test('Open-wheel floor clears the road and nose runs from body to front wing', () => {
+  const p = parse(
+    {d:'Cube',l:'Lantai dasar',p:[0,.14,0],size:[1.3,.28,3.6]},
+    {d:'Cube',l:'Bodi tengah',p:[0,.4,0],size:[.9,.24,2.4]},
+    {d:'Wedge',l:'Hidung depan',p:[0,.3,1.95],size:[.6,.28,1.1]},
+    {d:'Cube',l:'Sayap depan',p:[0,.12,2.05],size:[1.7,.06,.55]},
+    {d:'Cylinder',l:'Ban depan',p:[.78,.34,1.05],size:[.68,.28,.68],r:[0,0,90],mirror:'x'},
+    {d:'Cylinder',l:'Ban belakang',p:[.82,.38,-1.25],size:[.76,.32,.76],r:[0,0,90],mirror:'x'}
+  )
+  const out = formulaProfiles(p,'mobil F1')
+  near(out[0].pos[1]-physicalSize(out[0])[1]/2,.09)
+  const [length,h] = physicalSize(out[2])
+  near(point(out[2],-length/2,h/2,0).distanceTo(new Vector3(0,.52,1.2)),0)
+  near(point(out[2],length/2,-h/2,0).distanceTo(new Vector3(0,.148,2.05)),0)
+  assert.equal(formulaProfiles(out,'F1'),out)
+  assert.equal(formulaProfiles(p,'mobil biasa'),p)
 })

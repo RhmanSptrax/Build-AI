@@ -181,3 +181,54 @@ export function orientProfiles(parts, brief) {
   })
   return out.some((p,i) => p !== parts[i]) ? out : parts
 }
+
+// Open-wheel cars sometimes arrive with a grounded slab spanning both
+// axles or a nose taper across X. Use only measured tyre, body and wing
+// faces. Never create missing bodywork or alter an already sloped nose.
+export function formulaProfiles(parts, brief) {
+  if (!/\b(f1|formula[ -]?(1|one|satu))\b/i.test(brief) ||
+      /terpisah|exploded|asimetris|asymmetr|menyentuh tanah|tanpa jarak|pajangan|dudukan/i.test(brief) ||
+      parts.some(p => p.locked || p.module)) return parts
+  const wheels = parts.filter(p => p.diy === 'Cylinder' && /^(ban|roda|wheel|tyre|tire)\b/i.test(p.label) &&
+    Math.abs(edge(p,1,-1)) < .005 && Math.abs(p.pos[0]) > halfExtents(p)[0])
+  if (wheels.length !== 4 || wheels.filter(p => p.pos[0]>0).length !== 2) return parts
+  const single = regex => {
+    const match = parts.filter(p => center(p) && flat(p) && regex.test(p.label))
+    return match.length === 1 ? match[0] : null
+  }
+  const floor = single(/^(lantai|floor|undertray)\b/i)
+  const wing = single(/^(sayap depan|front wing)( utama)?$/i)
+  const body = single(/^(monokok|monocoque|bodi tengah|body tengah|central body)\b/i)
+  if (!floor || !wing || !body || ![floor,wing,body].every(panel)) return parts
+  const clearance = edge(wing,1,-1)
+  const top = edge(floor,1,1)
+  const changes = new Map()
+  const nose = single(/^(hidung|nose)\b/i)
+  const start = edge(body,2,1), end = wing.pos[2]
+  const base = edge(wing,1,1)-.002, rise = edge(body,1,1)-base
+  let front = edge(floor,2,1)
+  if (nose?.diy === 'Wedge' && end > start+.1 && rise > .1 &&
+      physicalSize(nose)[2] > physicalSize(nose)[0] && Math.abs(nose.pos[2]-end) < (end-start)) {
+    const width = physicalSize(nose)[0]
+    changes.set(nose,fitted(nose,[0,base+rise/2,(start+end)/2],[end-start,rise,width],[0,-90,0]))
+    const slope = Math.atan2(rise,end-start)
+    for (const p of parts) {
+      if (p === nose || !center(p) || !flat(p) || !panel(p) || !/hidung|nose/i.test(p.label)) continue
+      const [w,h,d] = physicalSize(p)
+      if (w > width || h > .06 || d > end-start || edge(p,2,-1) < start-.01) continue
+      const z = Math.min(p.pos[2],end-d/2)
+      const y = base+(end-z)*Math.tan(slope)+(h/2-.001)/Math.cos(slope)
+      changes.set(p,fitted(p,[0,y,z],[w,h,d/Math.cos(slope)],[slope*180/Math.PI,0,0]))
+    }
+    if (front > start && front < end) front = start
+  }
+  if (edge(floor,1,-1) <= .001 && clearance > .005 && clearance < top/2 &&
+      Math.abs(top-edge(body,1,-1)) < .01) {
+    const back = edge(floor,2,-1)
+    const inner = Math.min(...wheels.map(w => Math.abs(w.pos[0])-halfExtents(w)[0]))
+    const width = Math.min(physicalSize(floor)[0],2*inner-.002)
+    if (width > 0 && front > back+.1)
+      changes.set(floor,fitted(floor,[0,(top+clearance)/2,(back+front)/2],[width,top-clearance,front-back]))
+  }
+  return changes.size ? parts.map(p=>changes.get(p)||p) : parts
+}
