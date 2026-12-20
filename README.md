@@ -21,7 +21,7 @@ variable Vercel, tidak pernah dikirim ke browser pengunjung:
 Pasang di Vercel: project **build-ai** > Settings > Environment Variables,
 isi untuk Production (dan Preview kalau mau), lalu Redeploy. Tanpa env
 itu endpoint menjawab jujur `503 server_key_missing` dan frontend
-sementara memakai generator lokal sambil menampilkan pesan tersebut.
+sementara memakai generator lokal dengan label Contoh lokal jika ada pola yang sesuai.
 
 Backend memvalidasi nama bagian ke 54 DIY katalog (nama karangan
 dibuang) dan rate limit per IP 8 generate per 10 menit (memori per
@@ -33,7 +33,7 @@ tidak ada sehingga jatuh ke generator lokal dengan pesan jujur.
 
 ## API key sendiri (BYOK, opsional)
 Klik Pengaturan AI, isi API key, Base URL OpenAI-compatible, dan nama
-model. Key tersimpan di localStorage browser saja, tidak di-hardcode
+model. Key hanya aktif di memori halaman sampai dimuat ulang, dikirim langsung ke penyedia HTTPS
 dan tidak dikirim ke server proyek ini. Kosongkan untuk memakai AI
 server situs.
 
@@ -43,3 +43,7 @@ Bentuk DIY lain gambar ulang pendekatan dari screenshot panel Uni.
 Hasil preview adalah resep bangun manual di Uni (daftar bagian, ukuran
 meter, tahap), belum bisa masuk editor Uni otomatis.
 Proyek ini terpisah dari Script AI.
+
+## Panduan interaktif
+Klik Panduan untuk memulai dari bagian pertama. Klik model untuk memeriksa bagian, atau pilih baris untuk kembali ke titik tersebut. Unduh TXT menyimpan seluruh urutan. Skala mengalikan bentuk dasar DIY, misalnya Square board memiliki ketebalan awal 0,1 m.
+Revisi menggunakan deskripsi sebelumnya, bukan salinan geometri. Batas gabungan 500 karakter. Riwayat chat berlaku selama halaman terbuka. Contoh lokal mencakup delapan pola dan hanya mengenali sebagian instruksi.
