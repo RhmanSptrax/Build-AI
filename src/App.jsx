@@ -230,14 +230,18 @@ function Catalog({ usedCounts, onPick }) {
     camera.position.set(2.15, 1.65, 2.75)
     camera.lookAt(0, 0, 0)
     // Sudut ikon mengikuti panel Uni: lempeng dan rangka rebah,
-    // prisma segitiga tegak, arch terlihat dari ujung lengkungnya.
+    // prisma segitiga tegak. Arch diputar menghadap kamera supaya
+    // wajah ujung lengkungnya terlihat: ketebalan Thin/Thick Arch
+    // dan busur dangkal Arched langsung terbaca di thumbnail kecil.
+    // Rotasi Y negatif menyembunyikan wajah itu di balik lembaran
+    // lengkungnya, sehingga ketiganya tampak sama persis.
     const view = {
       'Right angle triangle': [-1.25, 0, 0.25],
       'Equilateral triangle': [-1.25, 0, 0.25], 'Round rectangle': [-0.9, 0.65, 0],
       'Square frame': [-1.25, 0.6, 0], 'Thin Square Frame': [-1.25, 0.6, 0],
       'Thick Square Frame': [-1.25, 0.6, 0], 'Regular prism': [1.45, 0, 0],
       'Wedge': [0, 0.55, 0], 'Corner wedge': [0, 0.45, 0],
-      'Arched': [0, -0.65, 0], 'Thin Arch': [0, -0.65, 0], 'Thick Arch': [0, -0.65, 0],
+      'Arched': [-0.18, 0.38, 0], 'Thin Arch': [-0.18, 0.38, 0], 'Thick Arch': [-0.18, 0.38, 0],
       'Eighth ball': [0, -0.7, 0], 'Arrowhead': [0, 0.45, 0],
       'Pentagram': [0, 0.55, 0.12], 'Heart': [0, 0.55, -0.2],
       'Moon': [0, 0.55, 0.15], 'Four-leaf clover': [0, 0.55, 0.1],
