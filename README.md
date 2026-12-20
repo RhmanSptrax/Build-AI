@@ -46,4 +46,4 @@ Proyek ini terpisah dari Script AI.
 
 ## Panduan interaktif
 Klik Panduan untuk memulai dari bagian pertama. Klik model untuk memeriksa bagian, atau pilih baris untuk kembali ke titik tersebut. Unduh TXT menyimpan seluruh urutan. Skala mengalikan bentuk dasar DIY, misalnya Square board memiliki ketebalan awal 0,1 m.
-Revisi menggunakan deskripsi sebelumnya, bukan salinan geometri. Batas gabungan 500 karakter. Riwayat chat berlaku selama halaman terbuka. Contoh lokal mencakup delapan pola dan hanya mengenali sebagian instruksi.
+Revisi menggunakan deskripsi sebelumnya, bukan salinan geometri. Batas gabungan 500 karakter. Setiap kunjungan dimulai dengan chat kosong. Riwayat dan hasil build tersimpan di localStorage browser yang sama dan dapat dihapus melalui Riwayat. Tidak ada sinkronisasi akun. Contoh lokal mencakup delapan pola dan hanya mengenali sebagian instruksi.

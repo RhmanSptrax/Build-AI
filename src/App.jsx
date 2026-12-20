@@ -289,11 +289,52 @@ function download(model) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
+const emptyModel = { parts: [], brief: '' }
+const prefix = 'buildai.chat.'
+function loadHistory() {
+  const rows = []
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(prefix)) continue
+      try {
+        const item = JSON.parse(localStorage.getItem(key))
+        if (
+          key === prefix + item.id &&
+          Array.isArray(item.messages) &&
+          item.messages[0]?.user &&
+          typeof item.messages[0].text === 'string' &&
+          item.messages.every(
+            (m) =>
+              typeof m.text === 'string' &&
+              (!m.result ||
+                (typeof m.result.brief === 'string' &&
+                  typeof m.result.title === 'string' &&
+                  Array.isArray(m.result.parts) &&
+                  m.result.parts.length &&
+                  m.result.parts.every(
+                    (p) =>
+                      p &&
+                      typeof p.label === 'string' &&
+                      [p.pos, p.scale, p.rot].every(
+                        (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite),
+                      ),
+                  ))),
+          )
+        )
+          rows.push(item)
+      } catch {}
+    }
+  } catch {}
+  return rows.sort((a, b) => b.updated - a.updated)
+}
+
 export default function App() {
-  const [model, setModel] = useState(() => ({
-    ...generateLocal('rumah'),
-    brief: 'Rumah satu lantai atap merah',
-  }))
+  const [model, setModel] = useState(emptyModel)
+  const [history, setHistory] = useState(loadHistory)
+  const [chatId, setChatId] = useState(() => crypto.randomUUID())
+  const [warning, setWarning] = useState('')
+  const archive = useRef(null)
+  const dirty = useRef(false)
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -349,6 +390,40 @@ export default function App() {
     if (progress >= parts.length) setPlaying(false)
   }, [progress, parts])
 
+  useEffect(() => {
+    if (!dirty.current || !messages.length || busy) return
+    dirty.current = false
+    const item = { id: chatId, updated: Date.now(), messages }
+    setHistory((old) => [item, ...old.filter((c) => c.id !== chatId)])
+    try {
+      localStorage.setItem(prefix + chatId, JSON.stringify(item))
+      setWarning('')
+    } catch {
+      setWarning('Riwayat terbaru belum tersimpan. Periksa ruang penyimpanan browser.')
+    }
+  }, [messages, busy, chatId])
+
+  function switchChat(item) {
+    if (busy) return
+    const thread = item?.messages || []
+    setChatId(item?.id || crypto.randomUUID())
+    setMessages(thread)
+    open([...thread].reverse().find((m) => m.result)?.result || emptyModel)
+    setTab('Chat')
+    setInput('')
+    archive.current.close()
+  }
+  function removeChat(item) {
+    if (!window.confirm('Hapus percakapan dan semua hasil build di dalamnya?')) return
+    try {
+      localStorage.removeItem(prefix + item.id)
+    } catch {
+      window.alert('Riwayat gagal dihapus.')
+      return
+    }
+    setHistory((old) => old.filter((c) => c.id !== item.id))
+    if (item.id === chatId) switchChat()
+  }
   function seek(n) {
     setPlaying(false)
     setFocus(null)
@@ -371,6 +446,7 @@ export default function App() {
     if (!prompt || busy || prompt.length > limit) return
     const brief = context + prompt
     setInput('')
+    dirty.current = true
     setBusy(true)
     setMessages((m) => [...m, { text: (revise ? 'Revisi · ' : '') + prompt, user: true }])
     try {
@@ -397,7 +473,15 @@ export default function App() {
       setMessages((m) => [...m, { text: note, result }])
     } catch (e) {
       setInput(prompt)
-      setMessages((m) => [...m, { error: true, text: e.message + ' Pratinjau tetap seperti sebelumnya.' }])
+      setMessages((m) => [
+        ...m,
+        {
+          error: true,
+          text:
+            (cfg.apiKey.trim() ? 'Permintaan AI pribadi gagal. Periksa pengaturan AI.' : e.message) +
+            (parts.length ? ' Pratinjau tetap seperti sebelumnya.' : ''),
+        },
+      ])
     } finally {
       setBusy(false)
     }
@@ -415,8 +499,41 @@ export default function App() {
           Build <em>AI</em>
         </strong>
         <small>DIY Uni Studio</small>
-        <button onClick={() => settings.current.showModal()}>Pengaturan AI</button>
+        <div className="actions">
+          <button disabled={busy} className="primary" onClick={() => switchChat()}>
+            + Chat baru
+          </button>
+          <button disabled={busy} onClick={() => archive.current.showModal()}>
+            Riwayat
+          </button>
+          <button aria-label="Pengaturan AI" onClick={() => settings.current.showModal()}>
+            <span>Pengaturan </span>AI
+          </button>
+        </div>
       </header>
+      <dialog ref={archive} className="archive">
+        <div>
+          <h2>Riwayat chat</h2>
+          <button onClick={() => archive.current.close()}>Tutup</button>
+        </div>
+        <p>
+          Chat dan hasil build tersimpan di browser ini. Siapa pun yang memakai profil browser ini bisa
+          melihatnya.
+        </p>
+        {!history.length && <p>Belum ada percakapan.</p>}
+        {history.map((item) => (
+          <div key={item.id}>
+            <button aria-pressed={item.id === chatId} onClick={() => switchChat(item)}>
+              {item.messages[0].text}
+              <small>
+                {new Date(item.updated).toLocaleString('id-ID')} ·{' '}
+                {item.messages.filter((m) => m.result).length} build
+              </small>
+            </button>
+            <button onClick={() => removeChat(item)}>Hapus</button>
+          </div>
+        ))}
+      </dialog>
       <dialog ref={settings}>
         <form method="dialog">
           <h2>AI pribadi</h2>
@@ -438,10 +555,15 @@ export default function App() {
           <button className="primary">Selesai</button>
         </form>
       </dialog>
-      <main>
+      <main className={parts.length ? '' : 'welcome'}>
         <aside>
+          {warning && (
+            <p role="alert" className="error">
+              {warning}
+            </p>
+          )}
           <nav>
-            {['Chat', 'Panduan', 'Katalog'].map((t) => (
+            {(parts.length ? ['Chat', 'Panduan', 'Katalog'] : ['Chat', 'Katalog']).map((t) => (
               <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
                 {t}
               </button>
@@ -450,22 +572,24 @@ export default function App() {
           {tab === 'Chat' && (
             <>
               <div className="messages" ref={chat} role="log">
-                <div className="intro">
-                  <b>✦ &nbsp; ASISTEN BUILD</b>
-                  <h2>Mau bikin apa?</h2>
-                  <p>
-                    Ceritakan bentuk, warna, dan detailnya. Ikuti panduan untuk merakitnya sendiri di Uni.
-                  </p>
-                  {!messages.length && (
-                    <div className="ideas">
-                      {ideas.map((v) => (
-                        <button key={v} onClick={() => send(v)}>
-                          {v} ↗
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                {!messages.length && (
+                  <div className="intro">
+                    <b>✦ &nbsp; ASISTEN BUILD</b>
+                    <h2>Mau bikin apa?</h2>
+                    <p>
+                      Ceritakan bentuk, warna, dan detailnya. Ikuti panduan untuk merakitnya sendiri di Uni.
+                    </p>
+                    {!messages.length && (
+                      <div className="ideas">
+                        {ideas.map((v) => (
+                          <button key={v} onClick={() => send(v)}>
+                            {v} ↗
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {messages.map((m, i) => (
                   <div key={i} className={m.user ? 'user' : m.error ? 'error' : 'answer'}>
                     {m.text}
@@ -496,15 +620,17 @@ export default function App() {
                   send()
                 }}
               >
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={revise}
-                    disabled={busy || model.brief.length > 425}
-                    onChange={(e) => setRevise(e.target.checked)}
-                  />{' '}
-                  Revisi dari deskripsi sebelumnya
-                </label>
+                {parts.length > 0 && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={revise}
+                      disabled={busy || model.brief.length > 425}
+                      onChange={(e) => setRevise(e.target.checked)}
+                    />{' '}
+                    Revisi dari deskripsi sebelumnya
+                  </label>
+                )}
                 <textarea
                   aria-label="Deskripsi build"
                   rows="3"
@@ -580,96 +706,98 @@ export default function App() {
             <Catalog usedCounts={counts} onPick={(name) => inspect(parts.find((p) => p.diy === name).id)} />
           )}
         </aside>
-        <article>
-          <div className="head">
-            <div>
-              <h2>{model.title}</h2>
-              <small>
-                {parts.length} bagian · {steps.length} tahap · {Object.keys(counts).length} jenis DIY
-              </small>
+        {parts.length > 0 && (
+          <article>
+            <div className="head">
+              <div>
+                <h2>{model.title}</h2>
+                <small>
+                  {parts.length} bagian · {steps.length} tahap · {Object.keys(counts).length} jenis DIY
+                </small>
+              </div>
+              <b>{source[model.source]}</b>
             </div>
-            <b>{source[model.source]}</b>
-          </div>
-          <div className="view">
-            <Scene
-              commands={commands}
-              parts={parts}
-              progress={progress}
-              selectedId={selected}
-              onSelect={inspect}
-            />
-            <div className="tools">
-              {[
-                ['Perbesar', 0.8, '+'],
-                ['Perkecil', 1.25, '−'],
-                ['Tampak depan', 'front', 'Depan'],
-                ['Atur ulang kamera', 'home', 'Reset'],
-              ].map(([title, action, label]) => (
-                <button
-                  key={title}
-                  aria-label={title}
-                  title={title}
-                  onClick={() => commands.current?.(action)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <small>Seret untuk memutar · Klik bagian untuk detail</small>
-          </div>
-          <div className="playback">
-            <div>
-              <strong>{progress ? current.step + ' · ' + current.stepName : 'Siap merakit'}</strong>
-              <small>
-                {Math.ceil(progress)} / {parts.length}
-              </small>
-            </div>
-            <input
-              aria-label="Bagian terlihat"
-              type="range"
-              min="0"
-              max={parts.length}
-              value={Math.ceil(progress)}
-              onChange={(e) => seek(+e.target.value)}
-            />
-            <div>
-              <button
-                className="primary"
-                onClick={() => {
-                  if (progress >= parts.length) setProgress(0)
-                  setFocus(null)
-                  setPlaying(!playing)
-                }}
-              >
-                {playing ? 'Ⅱ Jeda' : '▶ Putar'}
-              </button>
-              <button
-                aria-label="Bagian sebelumnya"
-                disabled={!progress}
-                onClick={() => seek(Math.ceil(progress) - 1)}
-              >
-                ‹
-              </button>
-              <button
-                aria-label="Bagian berikutnya"
-                disabled={progress >= parts.length}
-                onClick={() => seek(Math.floor(progress) + 1)}
-              >
-                ›
-              </button>
-              <select aria-label="Kecepatan" value={speed} onChange={(e) => setSpeed(+e.target.value)}>
-                {[0.25, 0.5, 1, 2, 4].map((v) => (
-                  <option key={v} value={v}>
-                    {v}×
-                  </option>
+            <div className="view">
+              <Scene
+                commands={commands}
+                parts={parts}
+                progress={progress}
+                selectedId={selected}
+                onSelect={inspect}
+              />
+              <div className="tools">
+                {[
+                  ['Perbesar', 0.8, '+'],
+                  ['Perkecil', 1.25, '−'],
+                  ['Tampak depan', 'front', 'Depan'],
+                  ['Atur ulang kamera', 'home', 'Reset'],
+                ].map(([title, action, label]) => (
+                  <button
+                    key={title}
+                    aria-label={title}
+                    title={title}
+                    onClick={() => commands.current?.(action)}
+                  >
+                    {label}
+                  </button>
                 ))}
-              </select>
-              <button className="go" onClick={tab === 'Panduan' ? () => seek(parts.length) : seekFirst}>
-                {tab === 'Panduan' ? 'Hasil akhir' : 'Panduan →'}
-              </button>
+              </div>
+              <small>Seret untuk memutar · Klik bagian untuk detail</small>
             </div>
-          </div>
-        </article>
+            <div className="playback">
+              <div>
+                <strong>{progress ? current.step + ' · ' + current.stepName : 'Siap merakit'}</strong>
+                <small>
+                  {Math.ceil(progress)} / {parts.length}
+                </small>
+              </div>
+              <input
+                aria-label="Bagian terlihat"
+                type="range"
+                min="0"
+                max={parts.length}
+                value={Math.ceil(progress)}
+                onChange={(e) => seek(+e.target.value)}
+              />
+              <div>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    if (progress >= parts.length) setProgress(0)
+                    setFocus(null)
+                    setPlaying(!playing)
+                  }}
+                >
+                  {playing ? 'Ⅱ Jeda' : '▶ Putar'}
+                </button>
+                <button
+                  aria-label="Bagian sebelumnya"
+                  disabled={!progress}
+                  onClick={() => seek(Math.ceil(progress) - 1)}
+                >
+                  ‹
+                </button>
+                <button
+                  aria-label="Bagian berikutnya"
+                  disabled={progress >= parts.length}
+                  onClick={() => seek(Math.floor(progress) + 1)}
+                >
+                  ›
+                </button>
+                <select aria-label="Kecepatan" value={speed} onChange={(e) => setSpeed(+e.target.value)}>
+                  {[0.25, 0.5, 1, 2, 4].map((v) => (
+                    <option key={v} value={v}>
+                      {v}×
+                    </option>
+                  ))}
+                </select>
+                <button className="go" onClick={tab === 'Panduan' ? () => seek(parts.length) : seekFirst}>
+                  {tab === 'Panduan' ? 'Hasil akhir' : 'Panduan →'}
+                </button>
+              </div>
+            </div>
+          </article>
+        )}
       </main>
     </div>
   )

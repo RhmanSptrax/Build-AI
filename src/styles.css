@@ -484,3 +484,80 @@ dialog input {
     margin: 10px 0;
   }
 }
+.actions,
+.archive > div {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.actions {
+  margin-left: auto;
+}
+.archive > div {
+  justify-content: space-between;
+  margin: 10px 0;
+}
+.archive button[aria-pressed] {
+  flex: 1;
+  text-align: left;
+}
+.archive small {
+  display: block;
+  margin-top: 5px;
+  font-weight: 400;
+}
+.archive button:last-child {
+  flex: none;
+}
+.welcome {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: radial-gradient(ellipse at center, #e9e4ff, transparent 70%);
+}
+.welcome aside {
+  width: min(100%, 720px);
+  height: min(650px, 100%);
+}
+.welcome .intro {
+  text-align: center;
+  margin: clamp(10px, 5vh, 60px) auto 0;
+  max-width: 500px;
+}
+.welcome .ideas {
+  justify-content: center;
+}
+.welcome h2 {
+  font-size: clamp(26px, 4vw, 38px);
+}
+.welcome .intro p {
+  max-width: 400px;
+  margin: auto;
+}
+@media (max-width: 760px) {
+  .welcome aside {
+    height: calc(100dvh - 74px);
+    min-height: 430px;
+  }
+  .actions span {
+    display: none;
+  }
+  .actions button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  header strong {
+    font-size: 17px;
+    white-space: nowrap;
+  }
+  header svg {
+    width: 24px;
+  }
+  header {
+    gap: 4px;
+    padding: 0 6px;
+  }
+  .actions {
+    gap: 3px;
+  }
+}
