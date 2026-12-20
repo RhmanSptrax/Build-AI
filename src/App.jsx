@@ -8,7 +8,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
 import { DIY_DISPLAY_CATALOG, makeDiyMesh } from './diy.js'
 import { build } from './pipeline.js'
-import { audit, reference } from './geometry.js'
+import { inspection, reference } from './geometry.js'
 import { clipboardImageFile } from '../lib/clipboard-image.js'
 import { FlatView, Options, PartEditor } from './Tools.jsx'
 import { validateParts } from '../lib/build-core.js'
@@ -645,7 +645,7 @@ export default function App() {
   const parts = draft ?? model.parts
   const guide = useMemo(() => guideRows(parts), [parts])
   const nextCopy = useMemo(() => new Map(guide.filter((p) => p.copy).map((p) => [p.id, p.copy.end])), [guide])
-  const issues = useMemo(() => (busy ? [] : audit(parts)), [parts, busy])
+  const issues = useMemo(() => (busy ? [] : inspection(parts)), [parts, busy])
   const showing = draft ? parts.length : progress
   useEffect(() => {
     if (editing) editor.current.showModal()

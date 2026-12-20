@@ -35,7 +35,9 @@ tidak tersedia untuk menghasilkan model.
 - AI mengirim size sebagai ukuran lokal dalam meter. Aplikasi menghitung pengali dari mesh DIY. Data lama dengan s atau scale tetap memakai pengali. ends menghubungkan dua titik, sedangkan curve dan segments membagi lengkungan Bezier menjadi panel katalog yang tetap bisa diedit.
 - Cepat, Detail dan Ultra menjalankan hingga satu, dua dan tiga putaran penyelarasan panel. Pemeriksaan memakai lima sampel pada permukaan penopang dan menolak perubahan yang memutus sambungan yang terdeteksi. Pemeriksaan ini tidak menjamin semua celah hilang.
 - Setiap build baru meminta rancangan komponen baru ke AI tanpa memakai model siap pakai. Riwayat dan draf tetap lokal. Hanya revisi atau lanjutan memakai bagian terdahulu.
-- Koreksi posisi simetris hanya menyelaraskan pasangan bernama kiri dan kanan dengan selisih kecil. Pemeriksaan kontak memakai perkiraan kotak batas.
+- Untuk rangka, ends menghitung posisi dan panjang dari dua titik. Sumbu along mengikuti X pada papan dan Y pada silinder. Profil curve menerima tiga atau empat titik sebidang. Gunakan mirror bernilai "x" untuk mencerminkan posisi, orientasi dan label. Pasangan kiri dan kanan yang ditulis terpisah dapat diselaraskan bila ukuran cocok dan selisih rotasi paling besar 3 derajat.
+- Induk dapat diberi key, misalnya "atap". Anak dengan mount ["atap","+y","y",0.002] dibidik dari atas melalui p. Sumbu Y lokalnya mengikuti normal segitiga yang terkena dan alas ditanam 2 mm. Bila sasaran tidak ditemukan, komponen tersebut dilewati. Nama induk hanya berlaku dalam satu respons.
+- Untuk model hingga 300 bagian, Cek bagian dan tinjauan visual memeriksa jalur ke tanah memakai kotak berorientasi dengan toleransi 0,5 mm. Kelompok lepas dapat digeser bersama setelah sinar mengenai kedua permukaan di tepi kotak pembatas. Batas pergeseran per putaran untuk Cepat, Detail dan Ultra masing-masing 35, 55 dan 75 mm. Bentuk berongga dan kontak sebagian masih perlu diperiksa secara visual.
 
 ## Catatan data
 Mesh asli terekstrak dari APK hanya Cube, Cylinder, Sphere, Pyramid.

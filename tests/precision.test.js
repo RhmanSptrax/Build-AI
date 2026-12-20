@@ -1,0 +1,98 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Euler, Vector3, MathUtils } from 'three'
+import { parseModelReply } from '../lib/build-core.js'
+import { physicalSize } from '../lib/recipe.js'
+import { tracker } from '../lib/live.js'
+import { fitPanels, inspection, looseParts, alignPairs, corrected } from '../src/geometry.js'
+
+const parse = (...parts) => parseModelReply(JSON.stringify({parts})).parts
+const near = (a,b) => assert.ok(Math.abs(a-b) < .00001, a+' vs '+b)
+const point = (p,x,y,z) => new Vector3(x,y,z)
+  .applyEuler(new Euler(...p.rot.map(MathUtils.degToRad))).add(new Vector3(...p.pos))
+
+test('An inclined support sets the normal and inset even with nonuniform scale', () => {
+  const rows = [
+    { d:'Wedge', key:'slope', size:[2,1,1], p:[0,.5,0] },
+    { d:'Square board', l:'Panel kiri', p:[-.2,0,0], size:[.2,.05,.2], mount:['slope','+y','y',.002], mirror:'x' }
+  ]
+  const parts = parse(...rows)
+  const live = []
+  const push = tracker(e => { if (e.part) live.push(e.part) })
+  for (const c of JSON.stringify({parts:rows})) push(c)
+  assert.deepEqual(live, parts)
+  const [,a,b] = parts
+  near(point(a,0,-.023,0).distanceTo(new Vector3(-.2,.6,0)),0)
+  near(a.rot[2],-MathUtils.radToDeg(Math.atan(.5)))
+  near(b.rot[2],-a.rot[2])
+  near(b.pos[0],-a.pos[0])
+  assert.equal(b.label,'Panel kanan')
+})
+
+test('No stale mount target between builds or invented face across a hole', () => {
+  const child = {d:'Cube',p:[0,0,0],size:[.2,.2,.2],mount:['a','+y','y']}
+  assert.equal(parse({d:'Cube',key:'a'},child).length,2)
+  assert.equal(parse({d:'Cube'},child).length,1)
+  assert.equal(parse({d:'Tube',key:'a'},child).length,1)
+})
+
+test('Rod ends and cubic S profile preserve measured endpoints and miter joints', () => {
+  const [rod,...strip] = parse(
+    {d:'Cylinder',ends:[[-1,.2,2],[2,2,1]],size:[.1,1,.1]},
+    {d:'Square board',curve:[[0,1,0],[1,2,0],[2,0,0],[3,1,0]],segments:12,size:[1,.05,1]}
+  )
+  const half = physicalSize(rod)[1]/2
+  near(point(rod,0,-half,0).distanceTo(new Vector3(-1,.2,2)),0)
+  near(point(rod,0,half,0).distanceTo(new Vector3(2,2,1)),0)
+  assert.equal(strip.length,12)
+  for (let i=1;i<strip.length;i++) {
+    const a=strip[i-1], b=strip[i]
+    near(Math.min(...[-.025,.025].map(y => point(a,physicalSize(a)[0]/2,y,0)
+      .distanceTo(point(b,-physicalSize(b)[0]/2,y,0)))),0)
+  }
+})
+
+const desk = () => parse(
+  {d:'Cube',l:'Kaki',p:[-.7,.4,0],size:[.15,.8,.5],mirror:'x'},
+  {d:'Cube',l:'Meja',p:[0,.92,0],size:[2,.2,.9]},
+  {d:'Cube',l:'Kotak',p:[0,1.17,0],size:[.3,.3,.3]}
+)
+for (const quality of ['Cepat','Detail','Ultra']) {
+  test(quality+' closes a hidden 20 mm gap without moving the load relative to the top', () => {
+    const p = desk()
+    assert.equal(looseParts(p).length,2)
+    assert.equal(inspection(p).length,2)
+    const out = fitPanels(p,quality)
+    near(out[2].pos[1],.9)
+    near(out[3].pos[1],1.15)
+    assert.equal(looseParts(out).length,0)
+    assert.deepEqual(fitPanels(out,quality),out)
+    assert.deepEqual(fitPanels(p,quality,'kotak melayang'),p)
+    p[3].locked = true
+    assert.deepEqual(fitPanels(p,quality),p)
+  })
+}
+
+test('Small mirrored angular drift is corrected and protected against one-sided review', () => {
+  const p = parse(
+    {d:'Cube',l:'Kaki kiri',p:[-1,.4,0],r:[0,23,0]},
+    {d:'Cube',l:'Kaki kanan',p:[1,.4,0],r:[0,-25,0]}
+  )
+  const out = alignPairs(p,'meja')
+  near(out[1].rot[1],-23)
+  assert.equal(corrected(out,[{id:2,rot:[0,15,0]}]),out)
+  assert.equal(alignPairs(p,'asimetris'),p)
+})
+
+test('Two rotated blocks close along the common face normal even when world boxes overlap', () => {
+  const h = Math.sqrt(.5)
+  const p = parse(
+    {d:'Cube',p:[0,h,0],r:[0,0,45],size:[1,1,1]},
+    {d:'Cube',p:[1.02*h,2.02*h,0],r:[0,0,45],size:[1,1,1]}
+  )
+  const out = fitPanels(p,'Cepat')
+  near(out[1].pos[0],h)
+  near(out[1].pos[1],2*h)
+  assert.deepEqual(out[1].rot,p[1].rot)
+  assert.equal(inspection(out).length,0)
+})

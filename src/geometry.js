@@ -1,3 +1,4 @@
+import { closeGroups } from './contact-fit.js'
 import { panelChanges, separateSlats } from './panel-fit.js'
 import * as T from 'three'
 import { OBB } from 'three/examples/jsm/math/OBB.js'
@@ -16,7 +17,7 @@ function geometry(name) {
   }
   return cache.get(name)
 }
-function shape(p) {
+function shape(p, padding = .018) {
   const g = geometry(p.diy)
   const rot = new T.Quaternion().setFromEuler(new T.Euler(...p.rot.map(T.MathUtils.degToRad)))
   const matrix = new T.Matrix4().compose(new T.Vector3(...p.pos), rot, new T.Vector3(...p.scale))
@@ -31,7 +32,7 @@ function shape(p) {
     matrix,
     g,
     bounds,
-    outer: new OBB(center, size.clone().addScalar(0.018), axes),
+    outer: new OBB(center, size.clone().addScalar(padding), axes),
     inner: new OBB(center, size.multiplyScalar(0.79), axes),
   }
 }
@@ -56,15 +57,15 @@ function substantial(a, b) {
   return true
 }
 // Spatial buckets avoid comparing every window to every other block.
-function contacts(parts) {
+function contacts(parts, padding = .018) {
   const buckets = new Map()
-  const shapes = parts.map(shape)
+  const shapes = parts.map(p => shape(p, padding))
   const links = parts.map(() => [])
   const issues = []
   const connected = new Set()
   for (let i = 0; i < parts.length; i++) {
     const a = shapes[i]
-    if (a.bounds.min.y <= 0.04 && a.bounds.max.y >= -0.04) connected.add(i)
+    if (a.bounds.min.y <= (padding === .018 ? .04 : padding * 2) && a.bounds.max.y >= -0.04) connected.add(i)
     if (a.bounds.max.y < -0.04) issues.push({ id: i + 1, reason: 'Di bawah tanah' })
     const candidates = new Set()
     const { min, max } = a.bounds
@@ -82,7 +83,7 @@ function contacts(parts) {
       if (!a.outer.intersectsOBB(b.outer)) continue
       links[i].push(j)
       links[j].push(i)
-      if (substantial(a, b))
+      if (padding === .018 && substantial(a, b))
         issues.push({ id: i + 1, other: j + 1, reason: 'Mungkin bertumpuk dengan #' + (j + 1) })
     }
   }
@@ -122,15 +123,21 @@ function pairs(parts) {
 function mismatch(a, b) {
   return Math.hypot(a.pos[0] + b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2])
 }
+function angleError(a, b) {
+  const q = p => new T.Quaternion().setFromEuler(new T.Euler(...p.rot.map(T.MathUtils.degToRad)))
+  return T.MathUtils.radToDeg(q(mirroredPart(a)).angleTo(q(b)))
+}
 export function alignPairs(parts, brief) {
   if (/asimetris|asymmetr|tidak simetris|offset|miring sebelah|\b(map|peta|kota)\b/i.test(brief)) return parts
   const changes = []
   for (const [a, b] of pairs(parts)) {
     const error = mismatch(a, b)
-    if (a.locked || b.locked || error < .001 || error > Math.min(.12, Math.abs(a.pos[0]) * .18)) continue
+    const angle = angleError(a, b)
+    const adjust = angle > .001 && angle <= 3
+    if (a.locked || b.locked || (error < .001 && !adjust) || error > Math.min(.12, Math.abs(a.pos[0]) * .18)) continue
     if (a.scale.some((v, i) => Math.abs(v - b.scale[i]) > .001)) continue
     const [x, y, z] = a.pos.map((v, i) => +((v + (i ? 1 : -1) * b.pos[i]) / 2).toFixed(6))
-    changes.push({ id: a.id, pos: [x, y, z] }, { id: b.id, pos: [-x, y, z] })
+    changes.push({ id: a.id, pos: [x, y, z] }, { id: b.id, pos: [-x, y, z], ...(adjust ? { rot: mirroredPart(a).rot } : {}) })
   }
   return changes.length ? corrected(parts, changes) : parts
 }
@@ -292,6 +299,38 @@ function fitLowerTrim(parts) {
 
 // Run before and after AI review. Keep the previous geometry if a
 // surface fit breaks a connection or creates a new overlap.
+export function looseParts(parts) {
+  const rooted = supported(contacts(parts, .00025))
+  return parts.filter((_, i) => !rooted.has(i))
+}
+
+export function inspection(parts) {
+  const warnings = audit(parts)
+  if (parts.length > 300) return warnings
+  const flagged = new Set(warnings.filter(w => !w.other).map(w => w.id))
+  for (const p of looseParts(parts)) {
+    if (!flagged.has(p.id))
+      warnings.push({ id: p.id, reason: 'Cek celah kecil ke penopang (toleransi 0,5 mm)' })
+  }
+  return warnings
+}
+
+function tighten(parts, quality) {
+  const graph = contacts(parts, .00025)
+  const rooted = supported(graph)
+  if (rooted.size === parts.length) return parts
+  const limit = quality === 'Ultra' ? .075 : quality === 'Detail' ? .055 : .035
+  const changes = closeGroups(parts, graph, rooted, limit)
+  if (!changes.length) return parts
+  const candidate = corrected(parts, changes)
+  if (candidate === parts) return parts
+  const after = contacts(candidate, .00025)
+  const next = supported(after)
+  if (next.size <= rooted.size || [...rooted].some(i => !next.has(i)) ||
+      changes.some(({id}) => !next.has(id-1) || after.shapes[id-1].bounds.min.y < -.001)) return parts
+  return candidate
+}
+
 export function fitPanels(parts, quality, description = '') {
   if (!parts.length || parts.length > 300 ||
       /terpisah|exploded|melayang|bercelah|celah sengaja|\b(map|peta|kota|city)\b/i.test(description)) return parts
@@ -311,6 +350,7 @@ export function fitPanels(parts, quality, description = '') {
       const candidate = corrected(fitted, changes)
       if (candidate === fitted) continue
       const before = contacts(fitted), after = contacts(candidate)
+      if (looseParts(candidate).length > looseParts(fitted).length) continue
       if (changes.some(({ id }) => {
         const i = id - 1
         return before.links[i].some(j => !after.links[i].includes(j)) ||
@@ -318,6 +358,7 @@ export function fitPanels(parts, quality, description = '') {
       })) continue
       fitted = candidate
     }
+    fitted = tighten(fitted, quality)
     if (previous === fitted) break
   }
   return fitted
@@ -338,7 +379,7 @@ export function corrected(parts, changes) {
   const preservesPairs = pairs(parts).every(([a, b]) => {
     const left = proposed[a.id - 1], right = proposed[b.id - 1]
     if (mismatch(a, b) > .001 || a.scale.some((v, i) => v !== b.scale[i])) return true
-    return mismatch(left, right) < .001 && left.scale.every((v, i) => v === right.scale[i])
+    return mismatch(left, right) < .001 && (angleError(a,b) > .001 || angleError(left,right) < .001) && left.scale.every((v, i) => v === right.scale[i])
   })
   const oldIssues = new Set(before.map((v) => [v.id, v.other, v.reason].join(':')))
   return safe && preservesPairs &&
@@ -355,7 +396,7 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
   canvas.width = width * views.length
   canvas.height = width
   const ctx = canvas.getContext('2d')
-  const shapes = parts.map(shape)
+  const shapes = parts.map(p => shape(p))
   const box = new T.Box3()
   shapes.forEach((s) => box.union(s.bounds))
   const center = box.getCenter(new T.Vector3())

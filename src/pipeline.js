@@ -1,7 +1,7 @@
 import { joinGlazing } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
-import { construction, audit, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs } from './geometry.js'
+import { construction, audit, inspection, looseParts, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
 
 export async function build({
@@ -207,7 +207,7 @@ export async function build({
   if (aligned !== result.parts) {
     result.original ??= result.parts
     result.parts = aligned
-    note += ' Posisi pasangan kiri dan kanan diselaraskan.'
+    note += ' Pasangan kiri dan kanan diselaraskan.'
   }
   const fitted = fitVehicle(result.parts, description)
   if (fitted !== result.parts) {
@@ -236,7 +236,7 @@ export async function build({
   if (fittedPanels !== result.parts) {
     result.original ??= result.parts
     const count = fittedPanels.filter((p, i) => p !== result.parts[i]).length
-    note += ' Sambungan ' + count + ' panel dirapikan.'
+    note += ' Sambungan ' + count + ' bagian dirapikan.'
     result.parts = fittedPanels
   }
   show(result.parts, result)
@@ -246,7 +246,7 @@ export async function build({
     const usageKey = pass === 1 ? 'reviewUsage' : 'followupUsage'
     report({ type: 'review', pass, count: result.parts.length, total: result.parts.length, label: null })
     try {
-      const issues = audit(result.parts)
+      const issues = inspection(result.parts)
         .slice(0, 25)
         .map((x) => '#' + x.id + ' ' + x.reason)
         .join(', ')
@@ -261,7 +261,8 @@ export async function build({
       )
       result[usageKey] = usage || {}
       const proposal = corrected(result.parts, changes)
-      const revised = proposal === result.parts ? proposal : fitPanels(proposal, quality, description)
+      const trial = proposal === result.parts ? proposal : fitPanels(proposal, quality, description)
+      const revised = looseParts(trial).length > looseParts(result.parts).length ? result.parts : trial
       const count = revised.filter((p, i) => JSON.stringify(p) !== JSON.stringify(result.parts[i])).length
       if (count) {
         result.original ??= result.parts
@@ -274,7 +275,7 @@ export async function build({
           : changes.length
             ? 'Koreksi AI dilewati karena berisiko mengubah struktur.'
             : 'Render diperiksa AI tanpa perubahan.')
-      if (!count || pass === passes || !audit(result.parts).some((issue) => !issue.other)) break
+      if (!count || pass === passes || !looseParts(result.parts).length) break
       show(result.parts, result)
     } catch (e) {
       result[usageKey] = e.usage || {}
