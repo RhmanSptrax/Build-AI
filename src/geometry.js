@@ -100,7 +100,38 @@ export function audit(parts) {
   })
   return issues
 }
+// Only pair unambiguous, explicitly named counterparts. Repeated modules
+// and intentionally asymmetric designs must not be centered by accident.
+function pairs(parts) {
+  const groups = new Map()
+  for (const p of parts) {
+    const label = p.label.toLowerCase()
+    if (!/\b(kiri|kanan)\b/.test(label)) continue
+    const key = p.diy + ':' + label.replace(/\b(kiri|kanan)\b/g, '').trim()
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(p)
+  }
+  return [...groups.values()].filter(([a, b, ...others]) =>
+    b && !others.length && a.pos[0] * b.pos[0] < 0 &&
+    /\bkiri\b/i.test(a.label) !== /\bkiri\b/i.test(b.label))
+}
+function mismatch(a, b) {
+  return Math.hypot(a.pos[0] + b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2])
+}
+export function alignPairs(parts, brief) {
+  if (/asimetris|asymmetr|tidak simetris|offset|miring sebelah|\b(map|peta|kota)\b/i.test(brief)) return parts
+  const changes = []
+  for (const [a, b] of pairs(parts)) {
+    const error = mismatch(a, b)
+    if (a.locked || b.locked || error < .001 || error > Math.min(.12, Math.abs(a.pos[0]) * .18)) continue
+    if (a.scale.some((v, i) => Math.abs(v - b.scale[i]) > .001)) continue
+    const [x, y, z] = a.pos.map((v, i) => +((v + (i ? 1 : -1) * b.pos[i]) / 2).toFixed(6))
+    changes.push({ id: a.id, pos: [x, y, z] }, { id: b.id, pos: [-x, y, z] })
+  }
+  return changes.length ? corrected(parts, changes) : parts
+}
 export function corrected(parts, changes) {
+  if (!changes.length) return parts
   const before = audit(parts)
   const proposed = applyChanges(parts, changes)
   const after = audit(proposed)
@@ -111,7 +142,14 @@ export function corrected(parts, changes) {
       (p.scale.every((v, k) => v >= parts[i].scale[k] * 0.5 && v <= parts[i].scale[k] * 2) &&
         p.pos.every((v, k) => Math.abs(v - parts[i].pos[k]) <= Math.max(1, ...physicalSize(parts[i])))),
   )
-  return safe &&
+  const preservesPairs = pairs(parts).every(([a, b]) => {
+    const left = proposed[a.id - 1], right = proposed[b.id - 1]
+    if (mismatch(a, b) > .001 || a.scale.some((v, i) => v !== b.scale[i])) return true
+    return mismatch(left, right) < .001 && left.scale.every((v, i) => v === right.scale[i])
+  })
+  const oldIssues = new Set(before.map((v) => [v.id, v.other, v.reason].join(':')))
+  return safe && preservesPairs &&
+    after.every((v) => oldIssues.has([v.id, v.other, v.reason].join(':'))) &&
     score(after) <= score(before) &&
     after.filter((x) => !x.other).length <= before.filter((x) => !x.other).length
     ? proposed
@@ -218,6 +256,7 @@ export async function reference(file) {
 export function groundVehicle(parts, description) {
   if (
     !parts.length ||
+    parts.some((p) => p.locked) ||
     !/\b(?:mobil|truk|bus|car|motor|f1|formula|sepeda|truck|kart)\b/i.test(description) ||
     /melayang|terbang|udara|hover|flight|flying|lompat|di atas|elevasi|offset|jump/i.test(description)
   )

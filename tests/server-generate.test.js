@@ -192,7 +192,7 @@ test('DeepSeek reserves 384K for geometry and limits planning separately', async
         const body = JSON.parse(opts.body)
         sent.push(body)
         const content =
-          body.reasoning_effort === 'none'
+          body.max_tokens === 384000
             ? JSON.stringify({ parts: [[1, 'Panel', 0, 1, 0, 1, 2, 1, 6]] })
             : 'Kabin melengkung'
         return Response.json({
@@ -212,7 +212,8 @@ test('DeepSeek reserves 384K for geometry and limits planning separately', async
       assert.equal(res.json().planning.usage.output, 52)
     }
     assert.equal(sent.at(-1).max_tokens, 384000)
-    assert.equal(sent.at(-1).thinking.type, 'disabled')
+    assert.equal(sent.at(-1).reasoning_effort, effort)
+    if (!cap) assert.equal(sent.at(-1).thinking.type, 'disabled')
     assert(!JSON.stringify(sent).includes('PRIVATE'))
     assert(!res.body.includes('PRIVATE'))
   }

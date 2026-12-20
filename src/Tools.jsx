@@ -104,12 +104,12 @@ export function Options({
             checked={reviewEnabled}
             onChange={(e) => setReviewEnabled(e.target.checked)}
           />{' '}
-          Tinjau render dengan AI · ekstra token
+          Tinjau render dengan AI · {quality === 'Ultra' ? 'maks. 2 kali' : '1 kali'} · ekstra token
         </label>
       )}
-      {effort !== 'auto' && effort !== 'none' && (
+      {effortFor(quality, effort) !== 'none' && (
         <small>
-          Build baru memakai {effort.toUpperCase()} untuk rencana singkat, lalu AI langsung menyusun bagian.
+          Build baru memakai {effortFor(quality, effort).toUpperCase()} untuk rencana ukuran dan penyusunan geometri. Waktu dan token bisa bertambah.
         </small>
       )}
       <small>

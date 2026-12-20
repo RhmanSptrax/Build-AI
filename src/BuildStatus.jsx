@@ -24,7 +24,7 @@ export default function BuildStatus({ status, cancel }) {
     retry: 'Mencoba lagi dengan kualitas yang sama',
     describe: 'Membaca gambar',
     reference: 'Referensi siap',
-    review: 'AI memeriksa render',
+    review: status.pass === 2 ? 'AI memeriksa ulang sambungan' : 'AI memeriksa enam sudut',
     resume: 'Melanjutkan bagian tersimpan',
     edit: 'Merevisi bagian terpilih',
     sending: 'Menghubungi server',

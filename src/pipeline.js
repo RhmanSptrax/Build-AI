@@ -1,6 +1,6 @@
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
-import { construction, audit, render, corrected, groundVehicle } from './geometry.js'
+import { construction, audit, render, corrected, groundVehicle, alignPairs } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
 
 export async function build({
@@ -194,19 +194,29 @@ export async function build({
     effort,
   }
   if (result.planning && result.planning.state !== 'ready')
-    note += ' Perencanaan singkat tidak selesai. AI langsung menyusun dari deskripsi.'
+    note += ' Perencanaan ukuran tidak selesai. AI langsung menyusun dari deskripsi.'
   signal.throwIfAborted()
-  const grounded = groundVehicle(result.parts, [brief, result.title, reference].join(' '))
+  const description = [brief, result.title, reference].join(' ')
+  const aligned = alignPairs(result.parts, description)
+  if (aligned !== result.parts) {
+    result.original = result.parts
+    result.parts = aligned
+    note += ' Posisi pasangan kiri dan kanan diselaraskan.'
+  }
+  const grounded = groundVehicle(result.parts, description)
   if (grounded !== result.parts) {
     note += ' Posisi kendaraan disesuaikan ke tanah.'
-    result.original = result.parts
+    result.original ??= result.parts
     result.parts = grounded
   }
-  const building = /rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(brief)
+  const building = /rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
   if (building && !result.parts[0].module) result.parts = construction(result.parts)
   show(result.parts, result)
-  if (reviewEnabled && quality !== 'Cepat') {
-    report({ type: 'review', count: result.parts.length, total: result.parts.length, label: null })
+  const passes = !reviewEnabled || quality === 'Cepat' ? 0 : quality === 'Ultra' ? 2 : 1
+  for (let pass = 1; pass <= passes; pass++) {
+    if (signal.aborted) break
+    const usageKey = pass === 1 ? 'reviewUsage' : 'followupUsage'
+    report({ type: 'review', pass, count: result.parts.length, total: result.parts.length, label: null })
     try {
       const issues = audit(result.parts)
         .slice(0, 25)
@@ -214,14 +224,14 @@ export async function build({
         .join(', ')
       const screenshot = render(
         result.parts,
-        [0, 0.76, Math.PI / 2, Math.PI, -Math.PI / 2, [0, Math.PI / 2]],
+        [0, 0.76, [Math.PI / 2, 0], [Math.PI, 0], [-Math.PI / 2, 0], [0, Math.PI / 2]],
         288,
       ).toDataURL('image/jpeg', 0.82)
       const { changes, usage } = await invoke(
         { quality, reference, review: true, image: screenshot, base: result.parts, issues },
         special('review'),
       )
-      result.reviewUsage = usage || {}
+      result[usageKey] = usage || {}
       const revised = corrected(result.parts, changes)
       const count = revised.filter((p, i) => JSON.stringify(p) !== JSON.stringify(result.parts[i])).length
       if (count) {
@@ -235,11 +245,14 @@ export async function build({
           : changes.length
             ? 'Koreksi AI dilewati karena berisiko mengubah struktur.'
             : 'Render diperiksa AI tanpa perubahan.')
+      if (!count || pass === passes || !audit(result.parts).some((issue) => !issue.other)) break
+      show(result.parts, result)
     } catch (e) {
-      result.reviewUsage = e.usage || {}
+      result[usageKey] = e.usage || {}
       note += signal.aborted
         ? ' Pemeriksaan dihentikan. Model tetap disimpan.'
         : ' Pemeriksaan visual AI tidak tersedia. Model tetap disimpan.'
+      break
     }
   }
   if (building && !result.parts[0].module) result.parts = construction(result.parts)

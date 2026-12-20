@@ -1112,6 +1112,7 @@ export default function App() {
                             [
                               ['Percobaan awal', m.result.previousUsage],
                               ['Tinjauan', m.result.reviewUsage],
+                              ['Tinjauan kedua', m.result.followupUsage],
                             ].map(
                               ([name, u]) =>
                                 u && (
