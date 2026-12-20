@@ -1,0 +1,439 @@
+{
+  "sumber": "screenshot panel DIY Uni dari user 20 Des 2026 21.04 WIB dan ekstrak aset APK di workspace",
+  "jumlah_bentuk": 54,
+  "catatan": "Nomor 22 label screenshot terpotong hanya terbaca Round; Round rectangle adalah nama di artefak dan belum terverifikasi sebagai label lengkap Uni. Mesh asli DIY yang terhubung ke katalog hanya Cube, Cylinder, Sphere, Pyramid.",
+  "bentuk": [
+    {
+      "no": 1,
+      "nama_di_artefak": "Cube",
+      "nama_terbaca_di_screenshot": "Cube",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": true,
+      "sumber_bentuk": "mesh asli terekstrak dari APK"
+    },
+    {
+      "no": 2,
+      "nama_di_artefak": "Cylinder",
+      "nama_terbaca_di_screenshot": "Cylinder",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": true,
+      "sumber_bentuk": "mesh asli terekstrak dari APK"
+    },
+    {
+      "no": 3,
+      "nama_di_artefak": "Wedge",
+      "nama_terbaca_di_screenshot": "Wedge",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 4,
+      "nama_di_artefak": "Sphere",
+      "nama_terbaca_di_screenshot": "Sphere",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": true,
+      "sumber_bentuk": "mesh asli terekstrak dari APK"
+    },
+    {
+      "no": 5,
+      "nama_di_artefak": "Hemisphere",
+      "nama_terbaca_di_screenshot": "Hemisphere",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 6,
+      "nama_di_artefak": "Eighth ball",
+      "nama_terbaca_di_screenshot": "Eighth ball",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 7,
+      "nama_di_artefak": "Tube",
+      "nama_terbaca_di_screenshot": "Tube",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 8,
+      "nama_di_artefak": "Semi tube",
+      "nama_terbaca_di_screenshot": "Semi tube",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 9,
+      "nama_di_artefak": "Half U-shaped table",
+      "nama_terbaca_di_screenshot": "Half U-shaped table",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 10,
+      "nama_di_artefak": "Hexagonal",
+      "nama_terbaca_di_screenshot": "Hexagonal",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 11,
+      "nama_di_artefak": "Regular prism",
+      "nama_terbaca_di_screenshot": "Regular prism",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 12,
+      "nama_di_artefak": "Corner wedge",
+      "nama_terbaca_di_screenshot": "Corner wedge",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 13,
+      "nama_di_artefak": "Pyramid",
+      "nama_terbaca_di_screenshot": "Pyramid",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": true,
+      "sumber_bentuk": "mesh asli terekstrak dari APK"
+    },
+    {
+      "no": 14,
+      "nama_di_artefak": "Square frustum",
+      "nama_terbaca_di_screenshot": "Square frustum",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 15,
+      "nama_di_artefak": "Quarter prism",
+      "nama_terbaca_di_screenshot": "Quarter prism",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 16,
+      "nama_di_artefak": "Cone",
+      "nama_terbaca_di_screenshot": "Cone",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 17,
+      "nama_di_artefak": "Cone frustum",
+      "nama_terbaca_di_screenshot": "Cone frustum",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 18,
+      "nama_di_artefak": "Hollow Frustum",
+      "nama_terbaca_di_screenshot": "Hollow Frustum",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 19,
+      "nama_di_artefak": "Square board",
+      "nama_terbaca_di_screenshot": "Square board",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 20,
+      "nama_di_artefak": "Right angle triangle",
+      "nama_terbaca_di_screenshot": "Right angle triangle",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 21,
+      "nama_di_artefak": "Equilateral triangle",
+      "nama_terbaca_di_screenshot": "Equilateral triangle",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 22,
+      "nama_di_artefak": "Round rectangle",
+      "nama_terbaca_di_screenshot": "Round",
+      "nama_lengkap_terverifikasi": false,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 23,
+      "nama_di_artefak": "Circle",
+      "nama_terbaca_di_screenshot": "Circle",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 24,
+      "nama_di_artefak": "Quarter disc",
+      "nama_terbaca_di_screenshot": "Quarter disc",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 25,
+      "nama_di_artefak": "Square frame",
+      "nama_terbaca_di_screenshot": "Square frame",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 26,
+      "nama_di_artefak": "Ring",
+      "nama_terbaca_di_screenshot": "Ring",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 27,
+      "nama_di_artefak": "Arched",
+      "nama_terbaca_di_screenshot": "Arched",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 28,
+      "nama_di_artefak": "Gem",
+      "nama_terbaca_di_screenshot": "Gem",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 29,
+      "nama_di_artefak": "Arrowhead",
+      "nama_terbaca_di_screenshot": "Arrowhead",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 30,
+      "nama_di_artefak": "Pentagram",
+      "nama_terbaca_di_screenshot": "Pentagram",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 31,
+      "nama_di_artefak": "Heart",
+      "nama_terbaca_di_screenshot": "Heart",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 32,
+      "nama_di_artefak": "Moon",
+      "nama_terbaca_di_screenshot": "Moon",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 33,
+      "nama_di_artefak": "Four-leaf clover",
+      "nama_terbaca_di_screenshot": "Four-leaf clover",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 34,
+      "nama_di_artefak": "Body",
+      "nama_terbaca_di_screenshot": "Body",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 35,
+      "nama_di_artefak": "Right hand",
+      "nama_terbaca_di_screenshot": "Right hand",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 36,
+      "nama_di_artefak": "Left hand",
+      "nama_terbaca_di_screenshot": "Left hand",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 37,
+      "nama_di_artefak": "Head",
+      "nama_terbaca_di_screenshot": "Head",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 38,
+      "nama_di_artefak": "Picture",
+      "nama_terbaca_di_screenshot": "Picture",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 39,
+      "nama_di_artefak": "GIF",
+      "nama_terbaca_di_screenshot": "GIF",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 40,
+      "nama_di_artefak": "Text",
+      "nama_terbaca_di_screenshot": "Text",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 41,
+      "nama_di_artefak": "Light",
+      "nama_terbaca_di_screenshot": "Light",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 42,
+      "nama_di_artefak": "Cone light",
+      "nama_terbaca_di_screenshot": "Cone light",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 43,
+      "nama_di_artefak": "Cube Light",
+      "nama_terbaca_di_screenshot": "Cube Light",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 44,
+      "nama_di_artefak": "Thin Hollow Cylinder",
+      "nama_terbaca_di_screenshot": "Thin Hollow Cylinder",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 45,
+      "nama_di_artefak": "Thick Hollow Cylinder",
+      "nama_terbaca_di_screenshot": "Thick Hollow Cylinder",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 46,
+      "nama_di_artefak": "Thin Hollow Frustum",
+      "nama_terbaca_di_screenshot": "Thin Hollow Frustum",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 47,
+      "nama_di_artefak": "Thick Hollow Frustum",
+      "nama_terbaca_di_screenshot": "Thick Hollow Frustum",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 48,
+      "nama_di_artefak": "Thin Square Frame",
+      "nama_terbaca_di_screenshot": "Thin Square Frame",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 49,
+      "nama_di_artefak": "Thick Square Frame",
+      "nama_terbaca_di_screenshot": "Thick Square Frame",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 50,
+      "nama_di_artefak": "Thin Ring",
+      "nama_terbaca_di_screenshot": "Thin Ring",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 51,
+      "nama_di_artefak": "Thick Ring",
+      "nama_terbaca_di_screenshot": "Thick Ring",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 52,
+      "nama_di_artefak": "Thin Arch",
+      "nama_terbaca_di_screenshot": "Thin Arch",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 53,
+      "nama_di_artefak": "Thick Arch",
+      "nama_terbaca_di_screenshot": "Thick Arch",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    },
+    {
+      "no": 54,
+      "nama_di_artefak": "Invisible Wall",
+      "nama_terbaca_di_screenshot": "Invisible Wall",
+      "nama_lengkap_terverifikasi": true,
+      "mesh_asli_terekstrak": false,
+      "sumber_bentuk": "gambar ulang dari screenshot panel Uni, mesh asli belum terekstrak"
+    }
+  ]
+}
