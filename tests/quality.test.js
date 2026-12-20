@@ -114,3 +114,27 @@ test('Vehicle repair uses the current AI dimensions and preserves attached modul
     assert.equal(fitVehicle(parts, 'mobil')[2], parts[2])
   }
 })
+
+test('Luna is retained for reference, assembly and visual review', async t => {
+  const calls = []
+  t.mock.method(globalThis,'fetch',async (_,request) => {
+    const job = JSON.parse(request.body)
+    calls.push(job)
+    return Response.json(job.describe ? {description:'Perahu'} :
+      job.review ? {changes:[]} : {parts:[{diy:'Cube'}],model:job.model})
+  })
+  const original = globalThis.document
+  t.after(() => { if (original) globalThis.document = original; else delete globalThis.document })
+  globalThis.document = {createElement:()=>({
+    getContext:()=>({createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),putImageData(){}}),
+    toDataURL:()=> 'data:image/jpeg;base64,/9j/test'
+  })}
+  const {result} = await build({brief:'uji',quality:'Detail',aiModel:'gpt-6-luna',effort:'medium',
+    report(){},preview(){},image:'data:image/jpeg;base64,/9j/test',signal:new AbortController().signal})
+  assert.equal(result.aiModel,'gpt-6-luna')
+  assert.equal(calls.length,3)
+  for (const job of calls) {
+    assert.equal(job.model,'gpt-6-luna')
+    assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort,job.review || job.describe ? 'low' : 'medium')
+  }
+})

@@ -31,7 +31,7 @@ export default function BuildStatus({ status, cancel }) {
     sending: 'Menghubungi server',
     accepted: 'Menunggu respons AI',
     assembling: 'Menyusun model',
-    activity: status.providerStage === 'thinking' ? 'DeepSeek sedang berpikir' : 'Menerima desain dari AI',
+    activity: status.providerStage === 'thinking' ? 'AI sedang berpikir' : 'Menerima desain dari AI',
     plan: 'Membaca rencana build',
     part: stage,
     validate: 'Memeriksa hasil DIY',

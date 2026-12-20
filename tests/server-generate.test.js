@@ -328,3 +328,32 @@ test('Visual review leaves room for corrections and avoids spending its budget o
   assert.equal(options.max_tokens, 16384)
   assert.equal(options.reasoning_effort, 'none')
 })
+
+test('Luna routes only supported reasoning and applies its own token ceiling per request', async () => {
+  const sent = []
+  const handler = createGenerateHandler({
+    env: { KELONTONG_API_KEY:'k' },
+    fetchImpl: async (_,opts) => {
+      sent.push(JSON.parse(opts.body))
+      return Response.json({choices:[{message:{content:JSON.stringify({parts:[{d:'Cube'}]})}}]})
+    },
+  })
+  for (const effort of ['auto','low','medium','high','xhigh','max']) {
+    const res = mockRes()
+    await handler(req({body:{prompt:'kapal',model:'gpt-6-luna',quality:'Cepat',effort}}),res)
+    assert.equal(res.statusCode,200)
+    assert.equal(res.json().model,'gpt-6-luna')
+    const job = sent.at(-1)
+    assert.equal(job.model,'gpt-6-luna')
+    assert.equal(job.max_tokens,128000)
+    assert.equal(job.reasoning_effort,effort === 'auto' ? 'low' : effort)
+    assert.equal(job.thinking,undefined)
+    assert.equal(job.temperature,undefined)
+  }
+  for (const [model,effort] of [['gpt-6-luna','none'],['deepseek-v4.1-flash','xhigh'],['other','low'],['constructor','low']]) {
+    const res = mockRes()
+    await handler(req({body:{prompt:'kapal',model,effort}}),res)
+    assert.equal(res.statusCode,400)
+  }
+  assert.equal(sent.length,6)
+})

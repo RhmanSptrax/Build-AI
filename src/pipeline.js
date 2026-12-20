@@ -7,6 +7,7 @@ import { applyChanges, reviseParts } from '../lib/edits.js'
 
 export async function build({
   brief,
+  aiModel,
   quality,
   effort,
   reviewEnabled = true,
@@ -20,8 +21,9 @@ export async function build({
   scope,
   resume,
 }) {
+  aiModel = resume?.aiModel || aiModel
   const invoke = (job, progress, abort = signal) =>
-    generateWithBackend(brief, progress, abort, { effort, ...job })
+    generateWithBackend(brief, progress, abort, { model: aiModel, effort, ...job })
   const special = (phase) => (e) => report({ type: phase, contactOnly: e.type === 'ping' })
   if ((revise || target) && !resume && base.parts.length > 300) {
     const id = target || scope
@@ -62,6 +64,7 @@ export async function build({
     return {
       result: {
         ...base,
+        aiModel,
         source: 'server',
         parts,
         usage: patch.usage,
@@ -77,7 +80,7 @@ export async function build({
     const patch = await invoke({ revise: true, base: base.parts, quality, effort, image }, special('edit'))
     const update = reviseParts(base.parts, patch, brief)
     return {
-      result: { ...base, ...update, usage: patch.usage, effort, original: undefined, source: 'server' },
+      result: { ...base, ...update, aiModel, usage: patch.usage, effort, original: undefined, source: 'server' },
       note: update.summary,
     }
   }
@@ -91,6 +94,7 @@ export async function build({
     return {
       result: {
         ...base,
+        aiModel,
         parts,
         changed: [target],
         usage,
@@ -172,6 +176,7 @@ export async function build({
             title: 'Draf belum lengkap',
             parts: validateParts(partial),
             source: 'draft',
+            aiModel,
             usage: e.usage,
             quality,
             effort,
@@ -191,6 +196,7 @@ export async function build({
   }
   result = {
     ...result,
+    aiModel: result.aiModel || aiModel,
     previousUsage,
     imageUsage,
     brief,

@@ -2,7 +2,7 @@ import { physicalSize } from '../lib/recipe.js'
 import { serialize, deserialize } from './archive.js'
 import { copyGroups } from './city.js'
 import BuildStatus, { updateStatus } from './BuildStatus.jsx'
-import { effortFor } from '../lib/model.js'
+import { effortFor, DEFAULT_MODEL, modelNames } from '../lib/model.js'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
@@ -632,6 +632,7 @@ export default function App() {
   const chat = useRef(null),
     commands = useRef(null),
     active = useRef(null)
+  const [aiModel, setAiModel] = useState(DEFAULT_MODEL)
   const [effort, setEffort] = useState('auto')
   const [reviewEnabled, setReviewEnabled] = useState(true)
   const [quality, setQuality] = useState('Ultra')
@@ -840,6 +841,7 @@ export default function App() {
     if (!prompt || busy || reading || prompt.length > (target || resume ? 500 : limit)) return
     const brief = prompt
     const mode = resume?.quality || quality
+    const chosen = resume?.aiModel || aiModel
     const fresh = !target && !revise && !resume
     if (fresh) setDraft([])
     setInput('')
@@ -871,7 +873,8 @@ export default function App() {
         source: 'draft',
         parts: partial,
         quality: mode,
-        effort: resume?.effort || effortFor(mode, effort),
+        aiModel: chosen,
+        effort: resume?.effort || effortFor(mode, effort, chosen),
         reviewEnabled,
         reference,
         needsImage: !!image && !reference,
@@ -898,7 +901,8 @@ export default function App() {
       const { result, note } = await build({
         brief,
         quality: mode,
-        effort: resume?.effort || effortFor(mode, effort),
+        aiModel: chosen,
+        effort: resume?.effort || effortFor(mode, effort, chosen),
         reviewEnabled,
         base: target || revise ? model : undefined,
         scope: scopeId,
@@ -1090,7 +1094,7 @@ export default function App() {
                           </details>
                         )}
                         <small>
-                          {source[m.result.source] || 'Arsip'} {m.result.quality}{' '}
+                          {modelNames[m.result.aiModel] || source[m.result.source] || 'Arsip'} {m.result.quality}{' '}
                           {m.result.effort && ' · ' + m.result.effort} · {m.result.parts.length} bagian
                           {m.result.source === 'server' && Number.isSafeInteger(m.result.usage?.output) && (
                             <span className="done">
@@ -1198,6 +1202,8 @@ export default function App() {
                     </label>
                   )}
                   <Options
+                    aiModel={aiModel}
+                    setAiModel={setAiModel}
                     quality={quality}
                     effort={effort}
                     setEffort={setEffort}

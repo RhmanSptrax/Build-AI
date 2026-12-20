@@ -60,7 +60,7 @@ Klik Panduan untuk memulai dari bagian pertama. Klik model untuk memeriksa bagia
 Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON tersedia melalui Riwayat.
 
 ## Studio DIY
-- Auto memakai Cepat tanpa reasoning, Detail dan Ultra dengan Low. Pilihan manual tetap tersedia. Kisaran 18-35, 45-85 dan 75-125 bagian adalah panduan. Aplikasi tidak meminta generasi tambahan untuk memenuhi kuota jumlah.
+- Auto pada DeepSeek memakai Cepat tanpa reasoning, Detail dan Ultra dengan Low. Pilihan manual tetap tersedia. Kisaran 18-35, 45-85 dan 75-125 bagian adalah panduan. Aplikasi tidak meminta generasi tambahan untuk memenuhi kuota jumlah.
 - Gambar JPEG, PNG, WebP hingga 8 MB dikonversi di perangkat menjadi JPEG, sisi panjang maksimal 1280 px. Hanya kirim gambar yang boleh diproses penyedia AI. Gambar asli tidak masuk riwayat aplikasi. Analisis gambar memakai panggilan terpisah dan deskripsi disimpan bersama hasil. JPEG yang sama dikirim saat penyusunan dan sebagai pembanding saat tinjauan visual aktif. Lanjutan tanpa unggahan hanya memakai deskripsi tersimpan.
 - Detail dan Ultra dengan tinjauan aktif mengirim enam sudut render dalam satu JPEG untuk tinjauan tambahan berbiaya token. Ultra bisa meninjau sekali lagi jika koreksi pertama masih menyisakan bagian terlepas. Reasoning yang dipilih berlaku untuk perencanaan, penyusunan awal, revisi dan analisis. Tinjauan otomatis menggunakan keluaran langsung. Penyedia harus menerima image_url. Jika pemeriksaan gagal, hasil awal tetap tersedia.
 - Cek bagian memakai perkiraan kontak kotak berorientasi, bukan simulasi fisika. Pilih bagian dalam Panduan untuk mengeditnya. Versi lama tetap di Chat.
@@ -69,5 +69,5 @@ Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON t
 
 - Satu model dibatasi 300 bagian. Peta dapat memakai grid blok rancangan AI hingga 10.000 bagian gabungan. Jumlah token yang ditampilkan berasal dari respons model saat penyedia menyertakan data penggunaan. Biaya panggilan tambahan tidak termasuk.
 
-### Anggaran DeepSeek
-Permintaan pembuatan dan revisi model menggunakan max_tokens 384000. Ini batas yang diminta, bukan target pemakaian. Analisis gambar dibatasi 4096 token, perubahan satu bagian 8192 dan tinjauan visual 16384. Tinjauan memakai mode tanpa reasoning. Pilihan reasoning untuk penyusunan dipertahankan sepanjang permintaan. Tidak ada panggilan perencanaan terpisah. Penyedia dapat menerapkan batas lain. Batas fungsi Vercel tetap 300 detik per permintaan.
+### Pilihan model dan anggaran
+Pilih DeepSeek V4.1 Flash (awal) atau GPT-6 Luna di formulir. Permintaan pembuatan dan revisi menggunakan max_tokens 384000 untuk DeepSeek dan 128000 untuk Luna. Luna mendukung low, medium, high, xhigh dan max. Auto pada Luna memakai low di semua kualitas. Ini batas yang diminta, bukan target pemakaian. Analisis gambar dibatasi 4096 token, perubahan satu bagian 8192 dan tinjauan visual 16384. Tinjauan memakai low untuk Luna dan tanpa reasoning untuk DeepSeek. Pilihan reasoning untuk penyusunan dipertahankan sepanjang permintaan. Tidak ada panggilan perencanaan terpisah. Penyedia dapat menerapkan batas lain. Batas fungsi Vercel tetap 300 detik per permintaan.
