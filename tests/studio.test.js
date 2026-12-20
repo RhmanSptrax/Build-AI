@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { audit, corrected, groundVehicle } from '../src/geometry.js'
-import { formula } from '../src/formula.js'
 import { cleanJob, taskMessages, parseChanges, applyChanges, taskOptions } from '../lib/tasks.js'
 import { validateParts } from '../lib/build-core.js'
 import { DEFAULT_MODEL } from '../lib/model.js'
@@ -36,14 +35,7 @@ test('References are inline JPEG only, no remote URLs', () => {
   assert.equal(taskMessages('model', job)[1].content[1].image_url.url, job.image)
   assert.throws(() => cleanJob({ review: true, base: parts }))
 })
-test('Quality and fast local F1 vary without matching custom instructions', () => {
-  const sizes = ['Cepat', 'Detail', 'Ultra'].map((quality) => {
-    const model = formula('buatkan mobil F1 detail', quality)
-    assert.ok(!audit(model.parts).some((x) => !x.other))
-    return model.parts.length
-  })
-  assert.ok(sizes[0] < sizes[1] && sizes[1] < sizes[2])
-  assert.equal(formula('Mobil F1 dengan sayap ganda', 'Detail'), null)
+test('Quality controls the server generation budget', () => {
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'low')
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'none')
   assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /240–298/)
@@ -68,7 +60,6 @@ test('Dropped stream resumes once with existing geometry', async (t) => {
   const { result } = await build({
     brief: 'test',
     quality: 'Cepat',
-    cfg: { apiKey: '' },
     signal: new AbortController().signal,
     report() {},
     preview() {},
@@ -86,7 +77,6 @@ test('Manual resume from stored draft previews saved parts before fetch', async 
   const { result } = await build({
     brief: 'test',
     quality: 'Cepat',
-    cfg: { apiKey: '' },
     signal: new AbortController().signal,
     report() {},
     preview(p) {
@@ -108,7 +98,6 @@ test('Initial timeout before geometry retries once without downgrading quality',
   const { result } = await build({
     brief: 'test',
     quality: 'Ultra',
-    cfg: { apiKey: '' },
     signal: new AbortController().signal,
     report() {},
     preview() {},
@@ -127,7 +116,6 @@ test('Image builds reuse a description instead of resending the original', async
     brief: 'test',
     image: 'data:image/jpeg;base64,/9j/test',
     quality: 'Cepat',
-    cfg: { apiKey: '' },
     signal: new AbortController().signal,
     report() {},
     preview() {},
@@ -204,23 +192,57 @@ test('Design rules apply to every generation path without expanding small edits'
   assert.match(instruction({ quality: 'Ultra' }), /200-298/)
   assert.match(instruction({ base: parts }), /maksimal 297 bagian tambahan/)
 })
-test('Personal DeepSeek can skip local models and receives the same modeling rules', async (t) => {
-  let sent
-  t.mock.method(globalThis, 'fetch', async (_, req) => {
-    sent = JSON.parse(req.body)
-    return Response.json({ choices: [{ message: { content: JSON.stringify({ parts }) } }] })
+
+test('Every build including previously preset prompts uses the server', async (t) => {
+  const sent = []
+  t.mock.method(globalThis, 'fetch', async (url, request) => {
+    assert.equal(url, '/api/generate')
+    assert.equal(request.method, 'POST')
+    sent.push(JSON.parse(request.body).prompt)
+    return Response.json({ title: 'Hasil uji server', parts })
   })
-  const { result } = await build({
-    brief: 'motor cbr',
-    forceAI: true,
-    quality: 'Ultra',
-    reviewEnabled: false,
-    cfg: { apiKey: 'test', baseUrl: 'https://example.test', model: DEFAULT_MODEL },
-    signal: new AbortController().signal,
-    report() {},
-    preview() {},
+  const prompts = [
+    'motor cbr',
+    'mobil porsche detail',
+    'buatkan mobil F1 detail',
+    'pesawat',
+    'full map kota',
+    'rumah',
+  ]
+  for (const brief of prompts) {
+    const { result } = await build({
+      brief,
+      quality: 'Ultra',
+      reviewEnabled: false,
+      signal: new AbortController().signal,
+      report() {},
+      preview() {},
+    })
+    assert.equal(result.source, 'server')
+    assert.equal(result.title, 'Hasil uji server')
+  }
+  assert.deepEqual(sent, prompts)
+})
+test('Unavailable AI never substitutes a generated example', async (t) => {
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++
+    if (calls === 1) throw Error('offline')
+    return Response.json({ error: 'Tidak tersedia', code: 'server_key_missing' }, { status: 503 })
   })
-  assert.equal(result.source, 'byok')
-  assert.match(sent.messages[0].content, /ramp cekung berujung runcing/)
-  assert.match(sent.messages[0].content, /Tentukan siluet dulu/)
+  for (const brief of ['rumah', 'mobil F1']) {
+    await assert.rejects(
+      build({
+        brief,
+        quality: 'Ultra',
+        signal: new AbortController().signal,
+        report() {},
+        preview() {
+          assert.fail('unexpected preview')
+        },
+      }),
+      (e) => ['server_key_missing', 'backend_unreachable'].includes(e.code),
+    )
+  }
+  assert.equal(calls, 2)
 })

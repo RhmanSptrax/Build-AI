@@ -6,9 +6,7 @@ import { UNI_TEXTURES } from '../lib/textures.js'
 import { normalizeTiling } from '../lib/tiling.js'
 import { reviseParts, parseChanges, cleanJob, taskMessages, applyChanges } from '../lib/tasks.js'
 import { audit, construction } from '../src/geometry.js'
-import { city, copyGroups } from '../src/city.js'
-import { vehicle } from '../src/vehicles.js'
-import { generateLocal } from '../src/generator.js'
+import { copyGroups } from '../src/city.js'
 import { serialize, deserialize } from '../src/archive.js'
 import { build } from '../src/pipeline.js'
 
@@ -43,8 +41,6 @@ test('All 95 catalog images retain their identity through editing and validation
   ])
   valid(bad)
   assert.equal(bad.texture, 'No texture')
-  for (const prompt of ['rumah atap biru pintu merah', 'mobil merah', 'kapal', 'kota', 'robot', 'menara'])
-    generateLocal(prompt).parts.forEach(valid)
 })
 const house = validateParts([
   { diy: 'Cube', label: 'Lantai', scale: [6, 0.2, 6], pos: [0, 0.1, 0], locked: true },
@@ -84,7 +80,6 @@ test('Revisions send the active build and never regenerate on error', async (t) 
     quality: 'Ultra',
     revise: true,
     base: { parts: house, title: 'Rumah' },
-    cfg: { apiKey: '' },
     report() {},
     signal: new AbortController().signal,
   }
@@ -100,11 +95,17 @@ test('Supports precede upper pieces, near gaps close and duplicate geometry is r
   assert.equal(p[2].label, 'Atap')
   assert.deepEqual(audit(p), [])
 })
-test('Full map is compact, complete and copies detach after edits', () => {
-  const m = city('full map kota', 'Ultra')
-  assert(m.parts.length > 5000)
-  m.parts.forEach(valid)
-  assert.deepEqual(audit(m.parts), [])
+test('Archived groups remain compact and detach after edits', () => {
+  const [tile] = validateParts([{ diy: 'Cube', label: 'Tile' }])
+  const m = {
+    parts: Array.from({ length: 400 }, (_, i) => ({
+      ...tile,
+      id: i + 1,
+      module: 'tile' + i,
+      pos: [i % 20, 0.5, Math.floor(i / 20)],
+      copyOf: i ? 1 : undefined,
+    })),
+  }
   const copies = copyGroups(m.parts)
   assert(copies.size > 80)
   const obj = { messages: [{ result: m }] }
@@ -113,20 +114,6 @@ test('Full map is compact, complete and copies detach after edits', () => {
   const restored = deserialize(saved).messages[0].result.parts
   assert.equal(copyGroups(restored).size, copies.size)
   const id = [...copies.keys()][0]
-  restored[id - 1].pos = [0, 0, 0]
+  restored[id - 1].scale = [2, 1, 1]
   assert(!copyGroups(restored).has(id))
-  assert(!city('kota futuristik dengan sungai', 'Ultra'))
-})
-test('Vehicle presets add grounded detail, specific briefs still go to AI', () => {
-  for (const q of ['motor cbr', 'pesawat', 'mobil porsche detail']) {
-    let last = 0
-    for (const mode of ['Cepat', 'Detail', 'Ultra']) {
-      const { parts } = vehicle(q, mode)
-      assert(parts.length > last)
-      last = parts.length
-      parts.forEach(valid)
-      assert.deepEqual(audit(parts), [])
-    }
-  }
-  assert(!vehicle('motor cbr warna custom dengan box', 'Ultra'))
 })

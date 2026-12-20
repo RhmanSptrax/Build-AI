@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { UNI_BASIC_PALETTE, UNI_BASIC_PALETTE_ROWS, UNI_BASIC_SET, snapColor } from '../lib/palette.js'
 import { validateParts, buildSystemPrompt } from '../lib/build-core.js'
-import { generateLocal } from '../src/generator.js'
 
 test('palet Basic Uni 246 warna 41 baris x 6, unik, urut panel', () => {
   assert.equal(UNI_BASIC_PALETTE_ROWS.length, 41)
@@ -28,10 +27,6 @@ test('semua bagian model hanya memakai warna palet', () => {
     { diy: 'Sphere', label: 'B', pos: [2, 0.5, 0], scale: [1, 1, 1], color: 'bukan-warna', step: 1 },
   ])
   assert.ok(parts.every((p) => UNI_BASIC_SET.has(p.color)))
-  for (const title of ['rumah', 'mobil', 'kapal layar', 'menara jam']) {
-    const { parts: local } = generateLocal(title)
-    assert.ok(local.every((p) => UNI_BASIC_SET.has(p.color)), title)
-  }
 })
 
 test('prompt AI memuat palet dan larangan hex lain', () => {

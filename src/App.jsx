@@ -1,7 +1,7 @@
 import { serialize, deserialize } from './archive.js'
 import { copyGroups } from './city.js'
 import BuildStatus, { updateStatus } from './BuildStatus.jsx'
-import { DEFAULT_MODEL, effortFor } from '../lib/model.js'
+import { effortFor } from '../lib/model.js'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
@@ -12,7 +12,7 @@ import { clipboardImageFile } from '../lib/clipboard-image.js'
 import { FlatView, Options, PartEditor } from './Tools.jsx'
 import { validateParts } from '../lib/build-core.js'
 import { textureLabel } from '../lib/textures.js'
-import { applyChanges } from '../lib/tasks.js'
+import { applyChanges } from '../lib/edits.js'
 import { formatTiling } from '../lib/tiling.js'
 import { AXIS_FACES, axisCubeQuaternion, axisCubeViewport } from '../lib/axis-cube.js'
 
@@ -471,12 +471,9 @@ const ideas = [
 ]
 const format = (values) => values.map((v) => Number(v.toFixed(3))).join(' / ')
 const source = {
-  formula: 'F1 lokal',
   draft: 'Draf',
   manual: 'Edit manual',
-  lokal: 'Contoh lokal',
   server: 'AI server',
-  byok: 'AI pribadi',
 }
 
 function guideRows(parts) {
@@ -617,7 +614,8 @@ export default function App() {
   const [history, setHistory] = useState(loadHistory)
   const [chatId, setChatId] = useState(() => crypto.randomUUID())
   const [warning, setWarning] = useState('')
-  const archive = useRef(null)
+  const archive = useRef(null),
+    importFile = useRef(null)
   const dirty = useRef(false)
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
@@ -626,21 +624,14 @@ export default function App() {
   const request = useRef(null)
   const [tab, setTab] = useState('Chat')
   const [revise, setRevise] = useState(false)
-  const [cfg, setCfg] = useState({
-    baseUrl: 'https://api.kelontongai.id/v1',
-    model: DEFAULT_MODEL,
-    apiKey: '',
-  })
   const [progress, setProgress] = useState(model.parts.length)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
   const [focus, setFocus] = useState(null)
   const chat = useRef(null),
     commands = useRef(null),
-    settings = useRef(null),
     active = useRef(null)
   const [effort, setEffort] = useState('auto')
-  const [forceAI, setForceAI] = useState(false)
   const [reviewEnabled, setReviewEnabled] = useState(true)
   const [quality, setQuality] = useState('Ultra')
   const [image, setImage] = useState(null)
@@ -906,12 +897,10 @@ export default function App() {
         quality: mode,
         effort: resume?.effort || effortFor(mode, effort),
         reviewEnabled,
-        forceAI,
         base: model,
         scope: scopeId,
         revise: revise && !resume && !target,
         image: target ? null : image,
-        cfg,
         signal: controller.signal,
         report,
         preview,
@@ -934,9 +923,7 @@ export default function App() {
               ? controller.signal.reason?.name === 'TimeoutError'
                 ? 'Waktu tunggu habis. Coba lagi.'
                 : 'Pembuatan dibatalkan.'
-              : cfg.apiKey.trim()
-                ? 'Permintaan AI pribadi gagal. Periksa pengaturan AI.'
-                : e.message) + (parts.length ? ' Pratinjau tetap seperti sebelumnya.' : ''),
+              : e.message) + (parts.length ? ' Pratinjau tetap seperti sebelumnya.' : ''),
         },
       ])
     } finally {
@@ -965,14 +952,15 @@ export default function App() {
           <button disabled={busy} onClick={() => archive.current.showModal()}>
             Riwayat
           </button>
-          <button aria-label="Pengaturan AI" onClick={() => settings.current.showModal()}>
-            <span>Pengaturan </span>AI
-          </button>
         </div>
       </header>
       <dialog ref={archive} className="archive">
         <div>
           <h2>Riwayat chat</h2>
+          <button disabled={busy} onClick={() => importFile.current.click()}>
+            Impor JSON
+          </button>
+          <input hidden ref={importFile} type="file" accept=".json,application/json" onChange={importJson} />
           <button onClick={() => archive.current.close()}>Tutup</button>
         </div>
         <p>
@@ -1010,39 +998,6 @@ export default function App() {
             <button onClick={() => removeChat(item)}>Hapus</button>
           </div>
         ))}
-      </dialog>
-      <dialog ref={settings}>
-        <form method="dialog">
-          <h2>AI pribadi</h2>
-          <label>
-            Impor model JSON
-            <input
-              type="file"
-              accept=".json"
-              disabled={busy}
-              onChange={(e) => {
-                settings.current.close()
-                importJson(e)
-              }}
-            />
-          </label>
-          <p>
-            Kosongkan key untuk memakai server situs. Key pribadi hanya aktif selama halaman terbuka dan
-            dikirim langsung ke alamat HTTPS di bawah. Gunakan penyedia tepercaya.
-          </p>
-          {Object.entries({ baseUrl: 'Alamat API', model: 'Model', apiKey: 'API key' }).map(([k, label]) => (
-            <label key={k}>
-              {label}
-              <input
-                type={k === 'apiKey' ? 'password' : 'text'}
-                autoComplete="off"
-                value={cfg[k]}
-                onChange={(e) => setCfg({ ...cfg, [k]: e.target.value })}
-              />
-            </label>
-          ))}
-          <button className="primary">Selesai</button>
-        </form>
       </dialog>
       <dialog ref={editor} onClose={() => setEditing(null)}>
         <button onClick={() => editor.current.close()}>Tutup</button>
@@ -1132,9 +1087,9 @@ export default function App() {
                           </details>
                         )}
                         <small>
-                          {source[m.result.source]} {m.result.quality}{' '}
+                          {source[m.result.source] || 'Arsip'} {m.result.quality}{' '}
                           {m.result.effort && ' · ' + m.result.effort} · {m.result.parts.length} bagian
-                          {m.seconds && !['lokal', 'draft'].includes(m.result.source) && (
+                          {m.seconds && m.result.source === 'server' && (
                             <span className="done">100% selesai · {m.seconds} dtk</span>
                           )}
                         </small>
@@ -1201,16 +1156,6 @@ export default function App() {
                           ? ' · ' + (parts[scopeId - 1]?.module || '#' + scopeId)
                           : ' · pilih blok di peta'
                         : ''}
-                    </label>
-                  )}
-                  {!revise && !image && (
-                    <label className="review-choice">
-                      <input
-                        type="checkbox"
-                        checked={forceAI}
-                        onChange={(e) => setForceAI(e.target.checked)}
-                      />
-                      Selalu gunakan AI · lewati model lokal
                     </label>
                   )}
                   <Options

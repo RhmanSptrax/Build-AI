@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { OBB } from 'three/examples/jsm/math/OBB.js'
 import { makeDiyMesh } from './diy.js'
-import { applyChanges } from '../lib/tasks.js'
+import { applyChanges } from '../lib/edits.js'
 
 const cache = new Map()
 function geometry(name) {

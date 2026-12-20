@@ -1,18 +1,13 @@
-import { vehicle } from './vehicles.js'
-import { generateWithAI, generateWithBackend, generateLocal, validateParts } from './generator.js'
-import { city } from './city.js'
+import { generateWithBackend, validateParts } from './generator.js'
 import { construction, audit, render, corrected, groundVehicle } from './geometry.js'
-import { applyChanges, reviseParts } from '../lib/tasks.js'
-import { formula } from './formula.js'
+import { applyChanges, reviseParts } from '../lib/edits.js'
 
 export async function build({
   brief,
   quality,
   effort,
-  forceAI = false,
   reviewEnabled = true,
   image,
-  cfg,
   signal,
   report,
   preview,
@@ -22,12 +17,7 @@ export async function build({
   scope,
   resume,
 }) {
-  const personal = !!cfg.apiKey.trim()
-  if (personal && new URL(cfg.baseUrl).protocol !== 'https:') throw Error('Gunakan HTTPS.')
-  const invoke = (job, progress, abort = signal) =>
-    personal
-      ? generateWithAI(brief, cfg, progress, abort, job)
-      : generateWithBackend(brief, progress, abort, job)
+  const invoke = (job, progress, abort = signal) => generateWithBackend(brief, progress, abort, job)
   const special = (phase) => (e) => report({ type: phase, contactOnly: e.type === 'ping' })
   if ((revise || target) && !resume && base.parts.length > 300) {
     const id = target || scope
@@ -66,7 +56,13 @@ export async function build({
       copyOf: p.copyOf > start + rows.length ? p.copyOf + delta : p.copyOf,
     }))
     return {
-      result: { ...base, parts, changed: local.changed.map((n) => n + start), original: undefined },
+      result: {
+        ...base,
+        source: 'server',
+        parts,
+        changed: local.changed.map((n) => n + start),
+        original: undefined,
+      },
       note: (selected.module || selected.label) + ' · ' + local.summary,
     }
   }
@@ -75,7 +71,7 @@ export async function build({
     const patch = await invoke({ revise: true, base: base.parts, quality, effort, image }, special('edit'))
     const update = reviseParts(base.parts, patch, brief)
     return {
-      result: { ...base, ...update, original: undefined, source: personal ? 'byok' : 'server' },
+      result: { ...base, ...update, original: undefined, source: 'server' },
       note: update.summary,
     }
   }
@@ -92,7 +88,7 @@ export async function build({
         parts,
         changed: [target],
         original: undefined,
-        source: personal ? 'byok' : 'server',
+        source: 'server',
       },
       note: 'Hanya bagian #' + target + ' yang direvisi.',
     }
@@ -105,100 +101,77 @@ export async function build({
     if (!reference) throw Error('Gambar tidak terbaca.')
     report({ type: 'reference', reference })
   }
-  let result =
-    !forceAI &&
-    !image &&
-    !resume &&
-    (city(brief, quality) || vehicle(brief, quality) || formula(brief, quality))
+  let result
   let note = ''
   let partial = resume?.parts || []
   const show = (parts, complete) => preview(parts, complete, reference)
   if (resume) show(partial)
-  if (result) {
-    note =
-      result.source === 'formula'
-        ? 'Rancangan F1 lokal.'
-        : result.parts[0].module
-          ? 'Peta modular lokal. Gunakan Grup & Salin di panduan.'
-          : 'Rancangan kendaraan lokal.'
-  } else {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const prefix = partial.slice()
-      const progress = (e) => {
-        if (e.type === 'part' && e.part) {
-          if (partial.length >= 300) throw Error('Batas 300 bagian tercapai.')
-          partial = [...partial, { ...e.part, id: partial.length + 1 }]
-          show(partial)
-        }
-        report({
-          ...e,
-          ...(e.count !== undefined
-            ? { count: partial.length, total: e.total ? prefix.length + e.total : null }
-            : {}),
-        })
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const prefix = partial.slice()
+    const progress = (e) => {
+      if (e.type === 'part' && e.part) {
+        if (partial.length >= 300) throw Error('Batas 300 bagian tercapai.')
+        partial = [...partial, { ...e.part, id: partial.length + 1 }]
+        show(partial)
       }
-      try {
-        result = await invoke(
-          { quality, effort, reference, base: prefix.length ? prefix : undefined },
-          progress,
-        )
-        if (prefix.length) {
-          const keys = new Set()
-          const parts = [...prefix, ...result.parts].filter((p) => {
-            const key = JSON.stringify([p.diy, p.pos, p.scale, p.rot])
-            if (keys.has(key)) return false
-            keys.add(key)
-            return true
-          })
-          result.parts = validateParts(parts)
-          note = 'Dilanjutkan dari ' + prefix.length + ' bagian tersimpan.'
-        }
-        break
-      } catch (e) {
-        signal.throwIfAborted()
-        if (
-          !partial.length &&
-          attempt === 0 &&
-          ['provider_timeout', 'invalid_model', 'empty_output'].includes(e.code) &&
-          quality !== 'Cepat'
-        ) {
-          // A single smaller retry only after a timed-out provider request.
-          report({ type: 'retry' })
-          note = 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
-          effort = 'low'
+      report({
+        ...e,
+        ...(e.count !== undefined
+          ? { count: partial.length, total: e.total ? prefix.length + e.total : null }
+          : {}),
+      })
+    }
+    try {
+      result = await invoke(
+        { quality, effort, reference, base: prefix.length ? prefix : undefined },
+        progress,
+      )
+      if (prefix.length) {
+        const keys = new Set()
+        const parts = [...prefix, ...result.parts].filter((p) => {
+          const key = JSON.stringify([p.diy, p.pos, p.scale, p.rot])
+          if (keys.has(key)) return false
+          keys.add(key)
+          return true
+        })
+        result.parts = validateParts(parts)
+        note = 'Dilanjutkan dari ' + prefix.length + ' bagian tersimpan.'
+      }
+      break
+    } catch (e) {
+      signal.throwIfAborted()
+      if (
+        !partial.length &&
+        attempt === 0 &&
+        ['provider_timeout', 'invalid_model', 'empty_output'].includes(e.code) &&
+        quality !== 'Cepat'
+      ) {
+        // A single smaller retry only after a timed-out provider request.
+        report({ type: 'retry' })
+        note = 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
+        effort = 'low'
+        continue
+      }
+      if (partial.length) {
+        if (attempt === 0 && partial.length < 300 && e.code !== 'rate_limited') {
+          report({ type: 'resume' })
           continue
         }
-        if (partial.length) {
-          if (attempt === 0 && partial.length < 300 && e.code !== 'rate_limited') {
-            report({ type: 'resume' })
-            continue
-          }
-          return {
-            result: {
-              title: 'Draf belum lengkap',
-              parts: validateParts(partial),
-              source: 'draft',
-              quality,
-              effort,
-              brief,
-              reference,
-              needsImage: !!image && !reference,
-            },
-            note: 'Koneksi atau generasi terputus. Bagian yang sudah diterima tetap tersedia.',
-          }
+        return {
+          result: {
+            title: 'Draf belum lengkap',
+            parts: validateParts(partial),
+            source: 'draft',
+            quality,
+            effort,
+            brief,
+            reference,
+            needsImage: !!image && !reference,
+          },
+          note: 'Koneksi atau generasi terputus. Bagian yang sudah diterima tetap tersedia.',
         }
-        if (
-          !forceAI &&
-          !personal &&
-          !image &&
-          ['server_key_missing', 'backend_unavailable', 'backend_unreachable'].includes(e.code)
-        ) {
-          result = generateLocal(brief)
-          note = 'AI belum tersedia. Contoh lokal hanya mengikuti sebagian permintaan.'
-          break
-        }
-        throw e
       }
+      throw e
     }
   }
   result = {
@@ -206,7 +179,7 @@ export async function build({
     brief,
     quality,
     reference,
-    effort: !personal && result.source === 'server' ? effort : undefined,
+    effort,
   }
   signal.throwIfAborted()
   const grounded = groundVehicle(result.parts, [brief, result.title, reference].join(' '))
@@ -218,7 +191,7 @@ export async function build({
   const building = /rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(brief)
   if (building && !result.parts[0].module) result.parts = construction(result.parts)
   show(result.parts, result)
-  if (reviewEnabled && quality !== 'Cepat' && result.source !== 'lokal') {
+  if (reviewEnabled && quality !== 'Cepat') {
     report({ type: 'review', count: result.parts.length, total: result.parts.length, label: null })
     try {
       const issues = audit(result.parts)
