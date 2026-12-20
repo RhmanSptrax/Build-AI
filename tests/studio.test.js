@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { audit, corrected } from '../src/geometry.js'
+import { audit, corrected, groundVehicle } from '../src/geometry.js'
 import { formula } from '../src/formula.js'
 import { cleanJob, taskMessages, parseChanges, applyChanges, taskOptions } from '../lib/tasks.js'
 import { validateParts } from '../lib/build-core.js'
@@ -135,4 +135,11 @@ test('Image builds reuse a description instead of resending the original', async
   assert.equal(calls[1].reference, 'Mobil merah')
   assert.equal(calls[1].image, undefined)
   assert.equal(result.reference, 'Mobil merah')
+})
+test('Floating vehicle is grounded as a unit, preserving intentional flight',()=>{
+ const floating=validateParts([cube(0,1.1),cube(0,2.1)])
+ const landed=groundVehicle(floating,'Mobil balap F1')
+ assert.deepEqual(landed.map(p=>p.pos[1]),[.5,1.5])
+ assert.equal(audit(landed).length,0)
+ assert.equal(groundVehicle(floating,'mobil terbang'),floating)
 })

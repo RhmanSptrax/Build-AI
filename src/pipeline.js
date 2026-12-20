@@ -1,5 +1,5 @@
 import { generateWithAI, generateWithBackend, generateLocal, validateParts } from './generator.js'
-import { audit, render, corrected } from './geometry.js'
+import { audit, render, corrected, groundVehicle } from './geometry.js'
 import { applyChanges } from '../lib/tasks.js'
 import { formula } from './formula.js'
 
@@ -109,6 +109,12 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
   }
   result = { ...result, brief, quality, reference }
   signal.throwIfAborted()
+  const grounded=groundVehicle(result.parts,[brief,result.title,reference].join(' '))
+  if(grounded!==result.parts){
+    note+=' Posisi kendaraan disesuaikan ke tanah.'
+    result.original=result.parts
+    result.parts=grounded
+  }
   show(result.parts, result)
   if (quality !== 'Cepat' && result.source !== 'lokal') {
     report({ type: 'review', count: result.parts.length, total: result.parts.length, label: null })
@@ -125,7 +131,7 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
       const revised = corrected(result.parts, changes)
       const count = revised.filter((p, i) => JSON.stringify(p) !== JSON.stringify(result.parts[i])).length
       if (count) {
-        result.original = result.parts
+        result.original ??= result.parts
         result.parts = revised
       }
       note +=

@@ -755,7 +755,7 @@ export default function App() {
                             onClick={() =>
                               record(
                                 { ...m.result, parts: m.result.original, original: undefined },
-                                'Versi sebelum koreksi AI',
+                                'Versi sebelum koreksi',
                               )
                             }
                           >

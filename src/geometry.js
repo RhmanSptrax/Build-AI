@@ -182,3 +182,13 @@ export async function reference(file) {
   bitmap.close()
   return canvas.toDataURL('image/jpeg', 0.78)
 }
+
+// Translate the whole rigid assembly, never individual wheels or body panels.
+export function groundVehicle(parts,description){
+  if (!parts.length || !/\b(?:mobil|truk|bus|car|motor|f1|formula|sepeda|truck|kart)\b/i.test(description)
+      || /melayang|terbang|udara|hover|flight|flying|lompat|di atas|elevasi|offset|jump/i.test(description))return parts
+  const min=Math.min(...parts.map(p=>shape(p).bounds.min.y))
+  if(!Number.isFinite(min) || min<=.04)return parts
+  const lowered=parts.map(p=>({...p,pos:[p.pos[0],Number((p.pos[1]-min).toFixed(5)),p.pos[2]]}))
+  return audit(lowered).length<audit(parts).length ? lowered:parts
+}
