@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { OBB } from 'three/examples/jsm/math/OBB.js'
 import { makeDiyMesh } from './diy.js'
+import { physicalSize } from '../lib/recipe.js'
 import { applyChanges } from '../lib/edits.js'
 
 const cache = new Map()
@@ -83,9 +84,16 @@ function contacts(parts) {
   }
   return { shapes, connected, issues, links }
 }
+function supported({ connected, links }) {
+  // Preserve the ground-only set for ordering and anchor assignment.
+  const reachable = new Set(connected)
+  for (const i of reachable) for (const j of links[i]) reachable.add(j)
+  return reachable
+}
 export function audit(parts) {
-  const { shapes, connected, issues, links } = contacts(parts)
-  for (const i of connected) for (const j of links[i]) connected.add(j)
+  const graph = contacts(parts)
+  const { shapes, issues } = graph
+  const connected = supported(graph)
   parts.forEach((p, i) => {
     if (!connected.has(i) && shapes[i].bounds.max.y >= -0.04)
       issues.unshift({ id: p.id, reason: 'Mungkin melayang' })
@@ -101,7 +109,7 @@ export function corrected(parts, changes) {
     (p, i) =>
       p === parts[i] ||
       (p.scale.every((v, k) => v >= parts[i].scale[k] * 0.5 && v <= parts[i].scale[k] * 2) &&
-        p.pos.every((v, k) => Math.abs(v - parts[i].pos[k]) <= Math.max(1, ...parts[i].scale))),
+        p.pos.every((v, k) => Math.abs(v - parts[i].pos[k]) <= Math.max(1, ...physicalSize(parts[i])))),
   )
   return safe &&
     score(after) <= score(before) &&
@@ -231,20 +239,23 @@ export function construction(input) {
     })
     .map((p, i) => ({ ...p, id: i + 1 }))
   let graph = contacts(parts)
+  let reachable = supported(graph)
   const visited = new Set()
-  for (let i = 0; i < parts.length; i++) {
+  const bottomUp = parts.map((_, i) => i).sort((a, b) =>
+    graph.shapes[a].bounds.min.y - graph.shapes[b].bounds.min.y)
+  for (const i of bottomUp) {
     if (visited.has(i)) continue
     const island = new Set([i])
     for (const j of island) {
       visited.add(j)
       for (const k of graph.links[j]) island.add(k)
     }
-    if ([...island].some((j) => graph.connected.has(j) || parts[j].locked)) continue
+    if ([...island].some((j) => reachable.has(j) || parts[j].locked)) continue
     let gap = Infinity
     for (const j of island) {
       const { min, max } = graph.shapes[j].bounds
       gap = Math.min(gap, min.y)
-      for (const k of graph.connected) {
+      for (const k of reachable) {
         const b = graph.shapes[k].bounds
         if (b.max.y <= min.y && min.x < b.max.x && max.x > b.min.x && min.z < b.max.z && max.z > b.min.z)
           gap = Math.min(gap, min.y - b.max.y)
@@ -254,9 +265,12 @@ export function construction(input) {
     const trial = parts.map((p, j) =>
       island.has(j) ? { ...p, pos: [p.pos[0], +(p.pos[1] - gap).toFixed(5), p.pos[2]] } : p,
     )
-    if (audit(trial).length < audit(parts).length) {
+    const candidate = contacts(trial)
+    const next = supported(candidate)
+    if (next.has(i) && candidate.issues.length <= graph.issues.length) {
       parts = trial
-      graph = contacts(parts)
+      graph = candidate
+      reachable = next
     }
   }
   const { connected, links, shapes } = graph

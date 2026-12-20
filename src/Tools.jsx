@@ -1,3 +1,4 @@
+import { maxScale } from '../lib/recipe.js'
 import { effortNames, effortFor } from '../lib/model.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { render, reference } from './geometry.js'
@@ -269,7 +270,7 @@ export function PartEditor({ part, save, ask }) {
                   type="number"
                   step="any"
                   min={key === 'scale' ? 0.05 : key === 'pos' ? -60 : -360}
-                  max={key === 'scale' ? 30 : key === 'pos' ? 60 : 360}
+                  max={key === 'scale' ? maxScale(draft.diy, i) : key === 'pos' ? 60 : 360}
                   value={v}
                   onChange={(e) =>
                     setDraft({ ...draft, [key]: draft[key].map((x, j) => (i === j ? e.target.value : x)) })

@@ -1,3 +1,4 @@
+import { physicalSize } from '../lib/recipe.js'
 import { serialize, deserialize } from './archive.js'
 import { copyGroups } from './city.js'
 import BuildStatus, { updateStatus } from './BuildStatus.jsx'
@@ -195,7 +196,7 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
         controls.target.set(...action.pos)
         camera.position
           .copy(controls.target)
-          .addScaledVector(direction, Math.max(1.5, Math.hypot(...action.scale) * 2))
+          .addScaledVector(direction, Math.max(1.5, Math.hypot(...physicalSize(action)) * 2))
         controls.update()
       } else if (typeof action === 'number') {
         camera.position.sub(controls.target).multiplyScalar(action).add(controls.target)

@@ -181,7 +181,7 @@ function halfUTableGeo() {
 }
 const cache = new Map()
 export function diyGeometry(name) {
-  if (!cache.has(name)) cache.set(name, buildGeometry(name))
+  if (!cache.has(name)) cache.set(name, buildGeometry(name).center())
   return cache.get(name)
 }
 const texLoader = new THREE.TextureLoader()
