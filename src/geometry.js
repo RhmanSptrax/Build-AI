@@ -130,6 +130,84 @@ export function alignPairs(parts, brief) {
   }
   return changes.length ? corrected(parts, changes) : parts
 }
+
+// Work only with geometry in this response. A repeated module can be on
+// the ground yet disconnected from the rest of a vehicle.
+export function fitVehicle(parts, description) {
+  if (!/\b(mobil|sedan|car|truk|truck|kendaraan|suv|f1)\b/i.test(description) ||
+      /asimetris|asymmetr|offset|terpisah|melayang|exploded|koleksi|garasi|parkir|\b(map|peta|kota)\b/i.test(description))
+    return parts
+  const graph = contacts(parts)
+  const core = new Set()
+  for (let i = 0; i < parts.length; i++) {
+    const b = graph.shapes[i].bounds
+    if (Math.abs(parts[i].pos[0]) < .001 && b.min.x < 0 && b.max.x > 0 && graph.links[i].length)
+      core.add(i)
+  }
+  if (!core.size) return parts
+  for (const i of core) for (const j of graph.links[i]) core.add(j)
+  const visited = new Set(core)
+  const shifts = new Map()
+  for (let i = 0; i < parts.length; i++) {
+    if (visited.has(i)) continue
+    const group = new Set([i])
+    for (const j of group) {
+      visited.add(j)
+      for (const k of graph.links[j]) group.add(k)
+    }
+    const ids = [...group]
+    if (ids.some(j => parts[j].locked)) continue
+    // A grid starting on the wrong side produces a translated copy of
+    // an existing assembly. Recover the opposite side only if every
+    // member has a matching original and the destination is empty.
+    let shift
+    for (const j of ids) {
+      const p = parts[j]
+      const same = [...core].filter(k => {
+        const q = parts[k]
+        return p.diy === q.diy && p.label === q.label && p.color === q.color &&
+          p.scale.every((v, d) => v === q.scale[d]) &&
+          p.pos[1] === q.pos[1] && p.pos[2] === q.pos[2] &&
+          p.pos[0] * q.pos[0] > 0 && Math.abs(p.pos[0]) > Math.abs(q.pos[0])
+      })
+      if (same.length !== 1) { shift = null; break }
+      const x = -parts[same[0]].pos[0]
+      const dx = x - p.pos[0]
+      if (Math.abs(p.pos[0] + 3 * x) > .01 ||
+          (shift && Math.abs(dx - shift[0]) > .01) ||
+          parts.some(q => q.diy === p.diy && Math.hypot(q.pos[0] - x, q.pos[1] - p.pos[1], q.pos[2] - p.pos[2]) < .01)) {
+        shift = null
+        break
+      }
+      shift = [dx, 0, 0]
+    }
+    // Close only small, single-axis gaps. Move connected details together.
+    if (!shift) {
+      let best = .12
+      for (const j of ids) for (const k of core) {
+        const a = graph.shapes[j].bounds, b = graph.shapes[k].bounds
+        const delta = ['x', 'y', 'z'].map(axis =>
+          b.min[axis] > a.max[axis] ? b.min[axis] - a.max[axis] :
+          b.max[axis] < a.min[axis] ? b.max[axis] - a.min[axis] : 0)
+        const gap = Math.hypot(...delta)
+        if (gap < best && delta.filter(Boolean).length === 1) {
+          best = gap
+          shift = delta.map(v => v + Math.sign(v) * .008)
+        }
+      }
+    }
+    if (shift) for (const j of ids) shifts.set(j, shift)
+  }
+  if (!shifts.size) return parts
+  const trial = parts.map((p, i) => shifts.has(i)
+    ? { ...p, pos: p.pos.map((v, k) => +(v + shifts.get(i)[k]).toFixed(6)) } : p)
+  const next = contacts(trial)
+  const joined = new Set(core)
+  for (const i of joined) for (const j of next.links[i]) joined.add(j)
+  if ([...shifts.keys()].some(i => !joined.has(i))) return parts
+  const old = new Set(audit(parts).map(v => JSON.stringify(v)))
+  return audit(trial).every(v => old.has(JSON.stringify(v))) ? trial : parts
+}
 export function corrected(parts, changes) {
   if (!changes.length) return parts
   const before = audit(parts)

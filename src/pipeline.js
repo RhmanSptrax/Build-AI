@@ -1,6 +1,6 @@
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
-import { construction, audit, render, corrected, groundVehicle, alignPairs } from './geometry.js'
+import { construction, audit, render, corrected, groundVehicle, alignPairs, fitVehicle } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
 
 export async function build({
@@ -203,6 +203,12 @@ export async function build({
     result.original = result.parts
     result.parts = aligned
     note += ' Posisi pasangan kiri dan kanan diselaraskan.'
+  }
+  const fitted = fitVehicle(result.parts, description)
+  if (fitted !== result.parts) {
+    result.original ??= result.parts
+    result.parts = fitted
+    note += ' Sambungan kendaraan dirapatkan.'
   }
   const grounded = groundVehicle(result.parts, description)
   if (grounded !== result.parts) {

@@ -5,7 +5,7 @@ import { tracker } from '../lib/live.js'
 import { DEFAULT_MODEL } from '../lib/model.js'
 import { cleanJob, taskMessages, taskOptions } from '../lib/tasks.js'
 import { measuredPlan } from '../lib/planner.js'
-import { alignPairs, audit, corrected } from '../src/geometry.js'
+import { alignPairs, audit, corrected, fitVehicle } from '../src/geometry.js'
 import { build } from '../src/pipeline.js'
 
 test('Auto and four explicit choices for all three quality levels', () => {
@@ -92,5 +92,25 @@ test('Only Ultra retries visual review after a safe but incomplete repair', asyn
     assert.equal(reviews, expected)
     assert.equal(audit(result.parts).length, 2 - expected)
     if (expected === 2) assert.equal(result.followupUsage.output, 10)
+  }
+})
+
+test('Vehicle repair uses the current AI dimensions and preserves attached modules and locks', () => {
+  for (const x of [.73, 1.1]) {
+    const parts = validateParts([
+      { diy: 'Cube', label: 'Body', pos: [0, .5, 0], scale: [2 * x, .5, 3] },
+      { diy: 'Cube', label: 'Side', pos: [x, .2, 0], scale: [.25, .4, .3] },
+      { diy: 'Cube', label: 'Side', pos: [3 * x, .2, 0], scale: [.25, .4, .3] },
+      { diy: 'Cube', label: 'Trim', pos: [x + .13, .62, 1], scale: [.1, .1, .1] },
+    ])
+    const fixed = fitVehicle(parts, 'mobil')
+    assert.deepEqual(fixed[2].pos, [-x, .2, 0])
+    assert.ok(fixed[3].pos[0] < x + .05)
+    assert.deepEqual(audit(fixed), [])
+    assert.equal(fixed.length, parts.length)
+    assert.equal(fitVehicle(fixed, 'mobil'), fixed)
+    assert.equal(fitVehicle(parts, 'mobil terpisah'), parts)
+    parts[2].locked = true
+    assert.equal(fitVehicle(parts, 'mobil')[2], parts[2])
   }
 })
