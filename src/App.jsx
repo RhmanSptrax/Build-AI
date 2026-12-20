@@ -1113,6 +1113,7 @@ export default function App() {
                           )}
                           {m.result.source === 'server' &&
                             [
+                              ['Analisis gambar', m.result.imageUsage],
                               ['Percobaan awal', m.result.previousUsage],
                               ['Tinjauan', m.result.reviewUsage],
                               ['Tinjauan kedua', m.result.followupUsage],

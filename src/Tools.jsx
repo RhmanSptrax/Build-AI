@@ -107,11 +107,14 @@ export function Options({
           Tinjau render dengan AI · {quality === 'Ultra' ? 'maks. 2 kali' : '1 kali'} · ekstra token
         </label>
       )}
-      {effortFor(quality, effort) !== 'none' && (
-        <small>
-          Penyusunan geometri memakai reasoning {effortFor(quality, effort).toUpperCase()}. Waktu dan token bisa bertambah.
-        </small>
-      )}
+      <small>
+        {{
+          none: 'Langsung menyusun bentuk dan sambungan utama.',
+          low: 'LOW memeriksa ukuran dan titik sambung utama.',
+          high: 'HIGH memeriksa proporsi dan sudut tiap kelompok dari beberapa sisi. Bisa lebih lama.',
+          max: 'MAX membandingkan susunan DIY, kontur dan warna. Waktu dan token bisa meningkat.',
+        }[effortFor(quality, effort)]}
+      </small>
       <small>
         {image
           ? 'Gambar dikirim saat analisis, penyusunan dan tinjauan aktif. Riwayat hanya menyimpan analisis.'

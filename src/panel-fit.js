@@ -182,3 +182,55 @@ export function separateSlats(parts) {
   }
   return fixes.size ? parts.map(p => fixes.get(p.id) || p) : parts
 }
+
+// A triangular tip may only touch the empty half of its neighbour's box.
+// Sample the visible profile in the common XY plane on both mirrored sides.
+export function ornamentChanges(parts, pairs) {
+  const triangular = new Set(['Right angle triangle','Wedge','Corner wedge'])
+  if (!pairs.some(([p]) => triangular.has(p.diy))) return []
+  const frames = parts.map(frame)
+  const changes = []
+  for (const pair of pairs) {
+    if (!triangular.has(pair[0].diy) || pair.some(p => p.locked || p.module) ||
+        !/\b(ujung|hiasan|ornamen|tip|trim|aksen)\b/i.test(pair[0].label)) continue
+    const edits = []
+    for (const p of pair) {
+      const a = frames[p.id-1], sign = Math.sign(p.pos[0])
+      if (Math.abs(a.basis[2].z) < .999) break
+      const supports = frames.filter(b => b !== a && triangular.has(b.part.diy) &&
+        b.part.color === p.color && Math.abs(b.part.pos[2]-p.pos[2]) < .001 &&
+        Math.abs(b.basis[2].z) > .999 && b.part.pos[0]*sign > 0 &&
+        Math.abs(b.part.pos[0]) < Math.abs(p.pos[0]) && a.box.intersectsBox(b.box))
+      if (supports.length !== 1) break
+      const b = supports[0]
+      const start = Math.max(a.box.min.y,b.box.min.y)
+      const height = Math.min(a.box.max.y,b.box.max.y)-start
+      if (height < .01) break
+      function separation(tip) {
+        let gap = Infinity
+        const reach = Math.abs(p.pos[0])+tip.size[0]+tip.size[1]
+        for (let i=0;i<17;i++) {
+          const y = start+height*(i+.5)/17
+          const hit = (shape,x,d) => new T.Raycaster(new T.Vector3(x,y,p.pos[2]),
+            new T.Vector3(d,0,0)).intersectObject(shape.mesh,false)[0]
+          const outer = hit(b,sign*reach,-sign)
+          const inner = hit(tip,-sign*reach,sign)
+          if (outer && inner) gap = Math.min(gap,sign*(inner.point.x-outer.point.x))
+        }
+        return gap
+      }
+      let distance = separation(a)
+      if (!(distance > .001 && Number.isFinite(distance))) break
+      const flipped = degrees(a.mesh.quaternion.clone().multiply(
+        new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI)))
+      const alternative = separation(frame({...p,rot:flipped}))
+      const flip = alternative > 0 && alternative < distance
+      if (flip) distance = alternative
+      if (distance > Math.min(.15,a.size[0]*.75)) break
+      edits.push({id:p.id,pos:[rounded(p.pos[0]-sign*(distance+.002)),p.pos[1],p.pos[2]],
+        ...(flip ? {rot:flipped} : {})})
+    }
+    if (edits.length === 2) changes.push(...edits)
+  }
+  return changes
+}

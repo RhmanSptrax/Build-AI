@@ -100,10 +100,12 @@ export async function build({
       note: 'Hanya bagian #' + target + ' yang direvisi.',
     }
   }
+  let imageUsage = resume?.imageUsage
   let reference = resume?.reference
   if (image && !reference) {
     report({ type: 'describe' })
     const info = await invoke({ image, describe: true }, special('describe'))
+    imageUsage = info.usage
     reference = info.description
     if (!reference) throw Error('Gambar tidak terbaca.')
     report({ type: 'reference', reference })
@@ -174,6 +176,7 @@ export async function build({
             effort,
             brief,
             reference,
+            imageUsage,
             needsImage: !!image && !reference,
           },
           note:
@@ -188,6 +191,7 @@ export async function build({
   result = {
     ...result,
     previousUsage,
+    imageUsage,
     brief,
     quality,
     reference,

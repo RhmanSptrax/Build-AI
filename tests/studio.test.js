@@ -110,7 +110,7 @@ test('Image builds receive the original alongside the visual description', async
   t.mock.method(globalThis, 'fetch', async (_, req) => {
     const body = JSON.parse(req.body)
     calls.push(body)
-    return Response.json(body.describe ? { description: 'Mobil merah' } : { parts })
+    return Response.json(body.describe ? { description: 'Mobil merah', usage: {output: 321} } : { parts })
   })
   const { result } = await build({
     brief: 'test',
@@ -123,6 +123,7 @@ test('Image builds receive the original alongside the visual description', async
   assert.equal(calls[1].reference, 'Mobil merah')
   assert.equal(calls[1].image, calls[0].image)
   assert.equal(result.image, undefined)
+  assert.equal(result.imageUsage.output,321)
   assert.equal(result.reference, 'Mobil merah')
 })
 test('Floating vehicle is grounded as a unit, preserving intentional flight', () => {

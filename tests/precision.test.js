@@ -128,3 +128,30 @@ test('Wheel arches clear the tire only when radius and center really fit', () =>
   out[2].pos[1] -= .12
   assert.ok(inspection(out).some(w => w.id === 3 && w.other === 2))
 })
+
+test('An underbody cover seats below the measured sump and respects ground clearance', () => {
+  const parts = parse(
+    {d:'Cube',l:'Bak engkol',p:[0,.42,-.12],size:[.38,.22,.52]},
+    {d:'Cube',l:'Bak oli',p:[0,.28,-.12],size:[.3,.1,.34]},
+    {d:'Cube',l:'Belly pan',p:[0,.36,-.02],size:[.36,.1,.48]}
+  )
+  const out = fitPanels(parts,'Ultra','motor')
+  near(out[2].pos[1],.183)
+  assert.ok(!inspection(out).some(w=>w.other))
+  parts[2].locked = true
+  assert.deepEqual(fitPanels(parts,'Ultra','motor')[2],parts[2])
+})
+
+test('Mirrored triangular ornaments seat against the sloped faces, not the empty box corners', () => {
+  const parts = parse(
+    {d:'Cube',l:'Alas',p:[0,.34,0],size:[.72,.68,.13]},
+    {d:'Corner wedge',l:'Ornamen kiri',p:[-.36,.76,0],size:[.22,.18,.11],mirror:'x'},
+    {d:'Wedge',l:'Ujung kiri',p:[-.54,.83,0],size:[.18,.12,.1],r:[0,0,14],mirror:'x'}
+  )
+  const out = fitPanels(parts,'Cepat')
+  assert.ok(out[3].pos[0] > -.43 && out[3].pos[0] < -.4)
+  near(out[3].pos[0],-out[4].pos[0])
+  assert.deepEqual(fitPanels(out,'Cepat'),out)
+  parts[3].locked = true
+  assert.deepEqual(fitPanels(parts,'Cepat'),parts)
+})

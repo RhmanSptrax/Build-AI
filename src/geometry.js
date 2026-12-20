@@ -1,5 +1,5 @@
 import { closeGroups } from './contact-fit.js'
-import { panelChanges, separateSlats } from './panel-fit.js'
+import { panelChanges, separateSlats, ornamentChanges } from './panel-fit.js'
 import * as T from 'three'
 import { OBB } from 'three/examples/jsm/math/OBB.js'
 import { makeDiyMesh } from './diy.js'
@@ -288,19 +288,39 @@ export function fitVehicle(parts, description) {
 }
 // A lower aero panel belongs under its lip. Only resolve a measured
 // penetration where the two flat profiles share the same end of the body.
+const underEngine = /belly pan|fairing bawah|pelindung bawah mesin/i
+const lowerTrim = /diffuser|splitter/i
 function fitLowerTrim(parts) {
   const changes = []
   for (const issue of audit(parts)) {
     if (!issue.other) continue
     const pair = [parts[issue.id - 1], parts[issue.other - 1]]
-    const trim = pair.find(p => /diffuser|splitter/i.test(p.label))
-    const lip = pair.find(p => /bibir bumper|bumper lip/i.test(p.label))
+    const trim = pair.find(p => lowerTrim.test(p.label) || underEngine.test(p.label))
+    const engine = trim && underEngine.test(trim.label)
+    const support = engine ? /bak engkol|blok mesin|engine block|crankcase/i : /bibir bumper|bumper lip/i
+    const lip = pair.find(p => support.test(p.label))
     if (!trim || !lip || trim === lip || trim.locked ||
         pair.some(p => p.rot.some(Boolean) || !['Cube','Square board'].includes(p.diy))) continue
     const [w,h,d] = physicalSize(trim)
     const [width,height,depth] = physicalSize(lip)
     const [x,y,z] = trim.pos
     const low = lip.pos[1] - height/2 - h/2 + Math.min(.003,h*.1)
+    if (engine) {
+      let seat = low
+      for (const sump of parts) {
+        if (!/bak oli|oil pan|sump/i.test(sump.label) || sump.rot.some(Boolean)) continue
+        const [sw,sh,sd] = physicalSize(sump)
+        const [sx,sy,sz] = sump.pos
+        if (Math.abs(x-sx) < (w+sw)/2 && Math.abs(z-sz) < (d+sd)/2 &&
+            sy+sh/2 >= low+h/2-.003 && sy < lip.pos[1])
+          seat = Math.min(seat,sy-sh/2-h/2+.003)
+      }
+      if (seat >= h/2 && y > seat && y <= lip.pos[1] && y-seat <= h+height/2 &&
+          Math.abs(x-lip.pos[0]) < width/4 && Math.abs(z-lip.pos[2]) < depth/4 &&
+          w < width*1.5 && d < depth*1.5)
+        changes.push({ id: trim.id, pos: [x,+seat.toFixed(6),z] })
+      continue
+    }
     if (low < h/2 || y <= low || y-low > h+height/2 ||
         Math.abs(x-lip.pos[0])+w/2 > width/2 || z*lip.pos[2] <= 0 || d > depth) continue
     const offset = Math.sign(z) * (z-lip.pos[2]) + (d-depth)/2
@@ -347,8 +367,10 @@ function tighten(parts, quality) {
 export function fitPanels(parts, quality, description = '') {
   if (!parts.length || parts.length > 300 ||
       /terpisah|exploded|melayang|bercelah|celah sengaja|\b(map|peta|kota|city)\b/i.test(description)) return parts
-  let fitted = parts.some(p => /diffuser|splitter/i.test(p.label))
+  let fitted = parts.some(p => lowerTrim.test(p.label) || underEngine.test(p.label))
     ? fitLowerTrim(parts) : parts
+  const ornaments = ornamentChanges(fitted, pairs(fitted))
+  if (ornaments.length) fitted = corrected(fitted, ornaments)
   const spaced = separateSlats(fitted)
   if (spaced !== fitted) {
     const old = new Set(audit(fitted).map(issue => JSON.stringify(issue)))
