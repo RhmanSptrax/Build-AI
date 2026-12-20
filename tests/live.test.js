@@ -75,7 +75,7 @@ test('End to end events exclude reasoning and validate parts before completion',
   )
   const events = []
   const result = await generateWithBackend('test', (e) => events.push(e.type))
-  assert.deepEqual(events, ['accepted', 'activity', 'activity', 'plan', 'part', 'part', 'validate'])
+  assert.deepEqual(events, ['accepted', 'assembling', 'activity', 'activity', 'plan', 'part', 'part', 'validate'])
   assert.equal(result.parts.length, 2)
 })
 test('Incomplete output never marks success', async () => {

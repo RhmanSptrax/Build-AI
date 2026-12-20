@@ -7,9 +7,9 @@ import { build } from '../src/pipeline.js'
 
 test('Simple wording does not shrink the Ultra budget or DIY diversity', () => {
   const system = taskMessages('mobil merah kecil sederhana dengan empat roda hitam', { quality: 'Ultra', effort: 'max' })[0].content
-  assert.match(system, /240–298/)
+  assert.match(system, /75-125/)
   assert.match(system, /sederhana, kecil, atau biasa menggambarkan objeknya, bukan menurunkan target/)
-  assert.match(system, /minimal 10 jenis DIY/)
+  assert.match(system, /Minimal 10 jenis DIY/)
   assert.match(system, /kaca depan belakang dan samping kiri kanan/)
 })
 

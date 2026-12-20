@@ -36,9 +36,9 @@ test('References are inline JPEG only, no remote URLs', () => {
   assert.throws(() => cleanJob({ review: true, base: parts }))
 })
 test('Quality controls the server generation budget', () => {
-  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'high')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'low')
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'none')
-  assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /240–298/)
+  assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /75-125/)
 })
 test('Compact output streams validated geometry', () => {
   const events = []
@@ -139,9 +139,9 @@ test('DeepSeek quality and reasoning are independent', () => {
   for (const effort of ['low', 'high', 'max', 'none']) {
     const job = cleanJob({ quality: 'Ultra', effort })
     assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, effort)
-    assert.match(taskMessages('roda', job)[0].content, /240–298/)
+    assert.match(taskMessages('roda', job)[0].content, /75-125/)
   }
-  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'max')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'low')
   assert.throws(() => cleanJob({ effort: 'unsupported' }))
 })
 test('Repeated detail positions match between streaming and finished build', async () => {
@@ -183,14 +183,14 @@ test('Design rules apply to every generation path without expanding small edits'
     { base: parts },
   ]) {
     const s = instruction(job)
-    assert.match(s, /Simetri dikerjakan berpasangan/)
-    assert.match(s, /Tiling mengikuti bahan/)
-    assert.doesNotMatch(s, /200-298|240–298|Isi detail sampai/)
+    assert.match(s, /FOKUS MODEL UTAMA|pemeriksa model/)
+    assert.match(s, /tiling/i)
+    assert.doesNotMatch(s, /240-298|Isi detail sampai/)
   }
-  assert.match(instruction({ describe: true }), /Skala meter/)
-  assert.match(instruction({ quality: 'Detail' }), /200–230/)
-  assert.match(instruction({ quality: 'Ultra' }), /200-298/)
-  assert.match(instruction({ base: parts }), /maksimal 297 bagian tambahan/)
+  assert.match(instruction({ describe: true }), /Analisis gambar/)
+  assert.match(instruction({ quality: 'Detail' }), /45-85/)
+  assert.match(instruction({ quality: 'Ultra' }), /75-125/)
+  assert.match(instruction({ base: parts }), /sisa kapasitas 297/)
 })
 
 test('Every build including previously preset prompts uses the server', async (t) => {

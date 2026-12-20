@@ -113,8 +113,7 @@ test('generate valid: nama DIY di luar katalog dibuang backend', async () => {
   assert.match(instruction, /ramp cekung berujung runcing/)
   assert.doesNotMatch(instruction, /KELONTONG_API_KEY|npm test|push commit/)
   assert.equal(JSON.parse(seen.opts.body).model, 'deepseek-v4.1-flash')
-  assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'none')
-  assert.deepEqual(JSON.parse(seen.opts.body).thinking, { type: 'disabled' })
+  assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'low')
   assert.ok(!('temperature' in JSON.parse(seen.opts.body)))
   assert.equal(seen.opts.headers.Authorization, 'Bearer k')
   const body = res.json()
@@ -178,23 +177,15 @@ test('prompt kosong dan kepanjangan ditolak sebelum provider', async () => {
   assert.equal(called, 0)
 })
 
-test('DeepSeek reserves 384K for geometry and limits planning separately', async () => {
-  for (const [effort, cap] of [
-    ['none', 0],
-    ['low', 1024],
-    ['high', 1536],
-    ['max', 2048],
-  ]) {
+test('One direct generation call, no separate planning loop', async () => {
+  for (const effort of ['none', 'low', 'high', 'max']) {
     const sent = []
     const handler = createGenerateHandler({
       env: { KELONTONG_API_KEY: 'k' },
       fetchImpl: async (_, opts) => {
         const body = JSON.parse(opts.body)
         sent.push(body)
-        const content =
-          body.max_tokens === 384000
-            ? JSON.stringify({ parts: [[1, 'Panel', 0, 1, 0, 1, 2, 1, 6]] })
-            : 'Kabin melengkung'
+        const content = JSON.stringify({ parts: [{ d: 'Cube', l: 'Panel', p: [0, 1, 0], s: [1, 2, 1], c: '#1b1b1b', t: 1, n: 'Panel' }] })
         return Response.json({
           choices: [{ message: { content, reasoning_content: 'PRIVATE' } }],
           usage: { completion_tokens: 52 },
@@ -204,58 +195,17 @@ test('DeepSeek reserves 384K for geometry and limits planning separately', async
     const res = mockRes()
     await handler(req({ body: { prompt: 'Rumah', quality: 'Ultra', effort } }), res)
     assert.equal(res.statusCode, 200)
-    assert.equal(sent.length, cap ? 2 : 1)
-    if (cap) {
-      assert.equal(sent[0].reasoning_effort, 'none')
-      assert.equal(sent[0].thinking.type, 'disabled')
-      assert.equal(sent[0].max_tokens, cap)
-      assert.match(sent[1].messages[1].content, /Kabin melengkung/)
-      assert.equal(res.json().planning.usage.output, 52)
-    }
-    assert.equal(sent.at(-1).max_tokens, 384000)
-    assert.equal(sent.at(-1).reasoning_effort, effort)
-    if (!cap) assert.equal(sent.at(-1).thinking.type, 'disabled')
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].max_tokens, 65536)
+    assert.equal(sent[0].reasoning_effort, effort)
+    if (effort === 'none') assert.equal(sent[0].thinking.type, 'disabled')
+    assert.equal(res.json().planning, undefined)
     assert(!JSON.stringify(sent).includes('PRIVATE'))
     assert(!res.body.includes('PRIVATE'))
   }
 })
-test('Exhausted planning budget proceeds to streaming geometry without a second planning loop', async () => {
-  let n = 0
-  const handler = createGenerateHandler({
-    env: { KELONTONG_API_KEY: 'k' },
-    fetchImpl: async (_, opts) => {
-      const b = JSON.parse(opts.body)
-      n++
-      if (n === 1)
-        return Response.json({
-          choices: [{ finish_reason: 'length', message: { content: 'incomplete' } }],
-          usage: { completion_tokens: 1024 },
-        })
-      assert.equal(b.stream, true)
-      assert(!JSON.stringify(b).includes('incomplete'))
-      const content = JSON.stringify({ parts: [[1, 'Panel', 0, 1, 0, 1, 2, 1, 6]] })
-      return new Response(
-        'data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\ndata: [DONE]\n\n',
-        { headers: { 'Content-Type': 'text/event-stream' } },
-      )
-    },
-  })
-  const events = []
-  const res = {
-    setHeader() {},
-    write(s) {
-      events.push(JSON.parse(s))
-    },
-    end() {},
-  }
-  await handler(req({ body: { prompt: 'Rumah', effort: 'low', stream: true } }), res)
-  assert.equal(n, 2)
-  assert.equal(events.at(-1).result.planning.state, 'limited')
-  assert.equal(events.at(-1).result.parts.length, 1)
-  assert(events.some((e) => e.type === 'part'))
-})
 
-test('Plan runs without reasoning and stalled thinking stops before direct assembly', async () => {
+test('Stalled thinking stops before direct assembly at low reasoning', async () => {
   const calls = [], events = []
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
@@ -263,17 +213,19 @@ test('Plan runs without reasoning and stalled thinking stops before direct assem
     fetchImpl: async (_, { body, signal }) => {
       const options = JSON.parse(body)
       calls.push(options.reasoning_effort)
-      if (calls.length === 1) return Response.json({ choices: [{ message: { content: 'Kabin landai' } }] })
       assert.equal(options.stream, true)
-      if (calls.length === 2)
+      if (calls.length === 1)
         return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
-      const content = JSON.stringify({ parts: [[2, 'Ban', 1, .4, 0, .8, .3, .8, 6, [0, 0, 90]], ['mirror', 0, 'x']] })
+      const content = JSON.stringify({ parts: [
+        { d: 'Cylinder', l: 'Ban kiri', p: [-1, .4, 0], s: [.8, .3, .8], r: [0, 0, 90], c: '#1b1b1b', t: 1, n: 'Roda' },
+        { d: 'Cylinder', l: 'Ban kanan', p: [1, .4, 0], s: [.8, .3, .8], r: [0, 0, 90], c: '#1b1b1b', t: 1, n: 'Roda' },
+      ] })
       return Response.json({ choices: [{ message: { content } }] })
     },
   })
   const res = { setHeader() {}, write(s) { events.push(JSON.parse(s)) }, end() {} }
-  await handler(req({ body: { prompt: 'mobil merah', quality: 'Detail', effort: 'auto', stream: true } }), res)
-  assert.deepEqual(calls, ['none', 'high', 'none'])
+  await handler(req({ body: { prompt: 'mobil merah', quality: 'Detail', effort: 'high', stream: true } }), res)
+  assert.deepEqual(calls, ['high', 'low'])
   assert(events.some(e => e.type === 'direct'))
   assert.equal(events.at(-1).result.parts.length, 2)
   assert.equal(events.at(-1).result.directFallback, true)
@@ -286,7 +238,6 @@ test('Once the model starts, a slow stream never restarts or duplicates parts', 
     env: { KELONTONG_API_KEY: 'k' },
     thinkingMs: { max: 30 },
     fetchImpl: async (_, { signal, body }) => {
-      if (!JSON.parse(body).stream) return Response.json({ choices: [{ message: { content: 'Plan' } }] })
       calls++
       const stream = new ReadableStream({
         async start(controller) {

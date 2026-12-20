@@ -31,9 +31,7 @@ export default function BuildStatus({ status, cancel }) {
     edit: 'Merevisi bagian terpilih',
     sending: 'Menghubungi server',
     accepted: 'Menunggu respons AI',
-    planning: 'Perencanaan ' + status.effort?.toUpperCase() + ' · maksimal ' + status.seconds + ' dtk',
-    assembling:
-      status.planState === 'ready' ? 'Rencana siap · menyusun model' : 'Langsung menyusun dari deskripsi',
+    assembling: 'Menyusun model',
     activity: status.providerStage === 'thinking' ? 'DeepSeek sedang berpikir' : 'Menerima desain dari AI',
     plan: 'Membaca rencana build',
     part: stage,

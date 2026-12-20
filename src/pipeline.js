@@ -187,15 +187,12 @@ export async function build({
   result = {
     ...result,
     previousUsage,
-    planning: result.planning || previousPlan,
     brief,
     quality,
     reference,
     effort,
   }
   if (result.directFallback) note += ' Batas waktu reasoning tercapai. Penyusunan dilanjutkan langsung.'
-  if (result.planning && result.planning.state !== 'ready')
-    note += ' Perencanaan ukuran tidak selesai. AI langsung menyusun dari deskripsi.'
   signal.throwIfAborted()
   // Quality gate: Detail and Ultra promise a part budget. A result far
   // below it (a boxy 17-part Ultra car) is regenerated once, then
@@ -204,7 +201,7 @@ export async function build({
   const explicitSmall =
     /\b\d+\s*(bagian|part)\b|sedikit bagian|minimalis|sesederhana mungkin/i.test(brief) ||
     /\b(map|peta|kota|city)\b/i.test(brief)
-  const targetParts = quality === 'Ultra' ? 200 : quality === 'Detail' ? 140 : 0
+  const targetParts = quality === 'Ultra' ? 90 : quality === 'Detail' ? 55 : 0
   const stats = (list) => ({
     count: list.length,
     kinds: new Set(list.map((p) => p.diy)).size,
@@ -216,7 +213,7 @@ export async function build({
   }
   if (targetParts && !explicitSmall && !result.grid && result.parts.length >= 8) {
     try {
-      if (result.parts.length < targetParts * 0.65 || stats(result.parts).kinds < 8) {
+      if (result.parts.length < targetParts * 0.65 || stats(result.parts).kinds < 6) {
         report({ type: 'enrich', count: result.parts.length, total: targetParts })
         const fresh = await invoke(
           {

@@ -109,7 +109,7 @@ export function Options({
       )}
       {effortFor(quality, effort) !== 'none' && (
         <small>
-          Rencana ukuran dibuat cepat tanpa reasoning. Penyusunan geometri memakai {effortFor(quality, effort).toUpperCase()}. Waktu dan token bisa bertambah.
+          Penyusunan geometri memakai reasoning {effortFor(quality, effort).toUpperCase()}. Waktu dan token bisa bertambah.
         </small>
       )}
       <small>

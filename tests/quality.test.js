@@ -9,13 +9,13 @@ import { alignPairs, audit, corrected, fitVehicle } from '../src/geometry.js'
 import { build } from '../src/pipeline.js'
 
 test('Auto and four explicit choices for all three quality levels', () => {
-  for (const [quality, auto] of Object.entries({ Cepat: 'none', Detail: 'high', Ultra: 'max' })) {
+  for (const [quality, auto] of Object.entries({ Cepat: 'none', Detail: 'low', Ultra: 'low' })) {
     for (const effort of ['auto', 'none', 'low', 'high', 'max']) {
       const job = cleanJob({ quality, effort })
       assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, effort === 'auto' ? auto : effort)
       const system = taskMessages('mobil merah', job)[0].content
       assert.doesNotMatch(system, /"car"/)
-      assert.match(system, /attach/)
+      assert.match(system, /FOKUS MODEL UTAMA/)
     }
     for (const brief of ['mobil F1', 'mobil polisi', 'mobil 10 bagian', 'mobil balap'])
       assert.doesNotMatch(taskMessages(brief, { quality })[0].content, /"car"/)
