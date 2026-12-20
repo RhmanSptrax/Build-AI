@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { DIY_CATALOG, DIY_DISPLAY_CATALOG, DIY_SET } from '../lib/diy-catalog.js'
+import { textureByName } from '../lib/textures.js'
 
 // Katalog 54 DIY tinggal di lib/diy-catalog.js, dipakai bersama backend.
 // Mesh asli terekstrak dari APK hanya Cube, Cylinder, Sphere, Pyramid.
@@ -194,10 +195,28 @@ export function diyGeometry(name) {
   if (!cache.has(name)) cache.set(name, buildGeometry(name))
   return cache.get(name)
 }
-export function makeDiyMesh(name, color = '#ffffff') {
+const texLoader = new THREE.TextureLoader()
+const texCache = new Map()
+function loadTexture(textureName) {
+  const entry = textureByName(textureName)
+  if (!entry || entry.name === 'No texture') return null
+  if (!texCache.has(entry.slug)) {
+    const tex = texLoader.load('/' + entry.file)
+    tex.colorSpace = THREE.SRGBColorSpace
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+    tex.anisotropy = 8
+    texCache.set(entry.slug, tex)
+  }
+  return texCache.get(entry.slug)
+}
+export function makeDiyMesh(name, color = '#ffffff', textureName = 'No texture') {
+  const map = loadTexture(textureName)
   const mat = new THREE.MeshStandardMaterial({
-    color, roughness: 0.65, metalness: 0.02, side: THREE.DoubleSide,
-    transparent: name === 'Invisible Wall', opacity: name === 'Invisible Wall' ? 0.45 : 1,
+    color, map, roughness: textureName === 'Glowing' ? 0.35 : 0.65,
+    metalness: ['Gold','Silver','Alloy','Aluminum foil'].includes(textureName) ? 0.55 : 0.02,
+    emissive: textureName === 'Glowing' ? '#7d0d05' : '#000000',
+    side: THREE.DoubleSide,
+    transparent: name === 'Invisible Wall' || textureName === 'Translucent', opacity: name === 'Invisible Wall' ? 0.45 : textureName === 'Translucent' ? 0.55 : 1,
   })
   if (name === 'Picture') return iconPlane('🖼')
   if (name === 'GIF') return iconPlane('▶')

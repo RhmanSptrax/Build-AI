@@ -616,6 +616,10 @@ dialog input {
 .editor>div>.palette{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;max-height:240px;overflow-y:auto;margin:6px 0 12px;padding:8px;background:#5b6068;border-radius:12px}
 .palette button{aspect-ratio:1;border:2px solid transparent;border-radius:7px;padding:0;cursor:pointer}
 .palette button.sel{border-color:#ffd23e;outline:2px solid #fff}
+.editor>div>.textures{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:300px;overflow-y:auto;margin:6px 0 12px;padding:10px;background:#5b6068;border-radius:12px}
+.textures button{border:2px solid transparent;border-radius:10px;padding:4px;background:transparent;color:#fff;cursor:pointer;font-size:11px;line-height:1.25}
+.textures button img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block}
+.textures button.sel{border-color:#ffd23e;outline:2px solid #fff}
 .guide button{padding:7px;margin:2px}
 @media(max-width:760px){aside{height:clamp(490px,68dvh,680px)}.head button{font-size:11px;padding:7px}}
 .review-choice{display:flex;align-items:center;gap:4px;margin:6px 0}

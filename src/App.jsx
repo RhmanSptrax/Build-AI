@@ -164,7 +164,7 @@ function Scene({ commands, parts, progress, selectedId, onSelect }) {
     }
     parts.forEach((p, i) => {
       if (group.children[i]) return
-      const mesh = makeDiyMesh(p.diy, p.color)
+      const mesh = makeDiyMesh(p.diy, p.color, p.texture)
       mesh.position.set(...p.pos)
       mesh.scale.set(...p.scale)
       mesh.rotation.set(...p.rot.map((d) => (d * Math.PI) / 180))
@@ -317,7 +317,7 @@ const source = {
 function download(model) {
   const rows = model.parts.map((p) =>
     [
-      p.id + '. ' + p.label + ' — ' + p.diy + ' ' + p.color,
+      p.id + '. ' + p.label + ' — ' + p.diy + ' ' + p.color + (p.texture && p.texture !== 'No texture' ? ' · tekstur ' + p.texture : ''),
       'Tahap ' + p.step + ' • ' + p.stepName,
       'Posisi ' + format(p.pos) + ' | Skala ' + format(p.scale) + ' | Rotasi ' + format(p.rot),
     ].join('\n'),
@@ -971,7 +971,7 @@ export default function App() {
                           <br />
                           Rotasi (°)　{format(p.rot)}
                           <br />
-                          <i style={{ background: p.color }} /> {p.color}
+                          <i style={{ background: p.color }} /> {p.color}{p.texture && p.texture !== 'No texture' ? ' · ' + p.texture : ''}
                         </section>
                       )}
                     </button>

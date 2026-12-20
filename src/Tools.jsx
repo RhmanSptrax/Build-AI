@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { render, reference } from './geometry.js'
 import { DIY_CATALOG } from './diy.js'
 import { UNI_BASIC_PALETTE } from '../lib/palette.js'
+import { UNI_TEXTURES } from '../lib/textures.js'
 
 export function FlatView({ parts, progress, selected, commands }) {
   const [angle, setAngle] = useState(0.76)
@@ -151,6 +152,24 @@ export function PartEditor({ part, save, ask }) {
               style={{ background: c }}
               onClick={() => setDraft({ ...draft, color: c })}
             />
+          ))}
+        </div>
+      </div>
+      <div>
+        Tekstur Uni · {draft.texture || 'No texture'}
+        <div className="textures">
+          {UNI_TEXTURES.map((t) => (
+            <button
+              type="button"
+              key={t.slug}
+              title={t.name}
+              aria-label={'Tekstur ' + t.name}
+              className={(draft.texture || 'No texture') === t.name ? 'sel' : ''}
+              onClick={() => setDraft({ ...draft, texture: t.name })}
+            >
+              <img src={'/' + t.file} alt="" loading="lazy" />
+              <span>{t.name}</span>
+            </button>
           ))}
         </div>
       </div>
