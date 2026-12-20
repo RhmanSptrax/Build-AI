@@ -153,7 +153,7 @@ test('DeepSeek quality and reasoning are independent', () => {
     assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, effort)
     assert.match(taskMessages('roda', job)[0].content, /75–125/)
   }
-  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'high')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'low')
   assert.throws(() => cleanJob({ effort: 'unsupported' }))
 })
 test('Repeated detail positions match between streaming and finished build', async () => {

@@ -375,7 +375,7 @@ export default function App() {
     active = useRef(null)
   const [effort, setEffort] = useState('auto')
   const [reviewEnabled, setReviewEnabled] = useState(true)
-  const [quality, setQuality] = useState('Detail')
+  const [quality, setQuality] = useState('Ultra')
   const [image, setImage] = useState(null)
   const [reading, setReading] = useState(false)
   const [draft, setDraft] = useState([])

@@ -49,7 +49,7 @@ Klik Panduan untuk memulai dari bagian pertama. Klik model untuk memeriksa bagia
 Revisi menggunakan deskripsi sebelumnya, bukan salinan geometri. Batas gabungan 500 karakter. Setiap kunjungan dimulai dengan chat kosong. Riwayat dan hasil build tersimpan di localStorage browser yang sama dan dapat dihapus melalui Riwayat. Tidak ada sinkronisasi akun. Contoh lokal mencakup delapan pola dan hanya mengenali sebagian instruksi.
 
 ## Studio DIY
-- Auto memakai Cepat 18–35 bagian (none), Detail 45–85 (low) dan Ultra 75–125 (high). Reasoning DeepSeek bisa diubah secara terpisah hingga max. Komponen identik dapat memakai q untuk daftar posisi tambahan. Angka merupakan panduan. Permintaan eksplisit diutamakan.
+- Default Ultra dengan reasoning LOW dan tinjauan AI aktif. Auto memakai Cepat 18–35 bagian (none), Detail 45–85 (low) dan Ultra 75–125 (low). Reasoning DeepSeek bisa diubah secara terpisah hingga max. Komponen identik dapat memakai q untuk daftar posisi tambahan. Angka merupakan panduan. Permintaan eksplisit diutamakan.
 - Gambar JPEG, PNG, WebP hingga 8 MB dikonversi di perangkat menjadi JPEG, sisi panjang maksimal 896 px. Hanya kirim gambar yang boleh diproses penyedia AI. Gambar asli tidak masuk riwayat aplikasi. Analisis gambar memakai panggilan terpisah dan deskripsi disimpan bersama hasil.
 - Detail dan Ultra dengan tinjauan aktif mengirim dua sudut render dalam satu JPEG untuk tinjauan tambahan berbiaya token. Pemeriksaan dan revisi tunggal menggunakan reasoning rendah. Penyedia harus menerima image_url. Jika pemeriksaan gagal, hasil awal tetap tersedia.
 - Cek bagian memakai perkiraan kontak kotak berorientasi, bukan simulasi fisika. Pilih bagian dalam Panduan untuk mengeditnya. Versi lama tetap di Chat.
