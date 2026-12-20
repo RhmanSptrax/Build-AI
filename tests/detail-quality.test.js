@@ -73,7 +73,7 @@ test('House prompt carries measured gable roof recipe and full catalogs', async 
   for (const name of DIY_CATALOG) assert.ok(system.includes(name), name)
   for (const hex of UNI_BASIC_PALETTE) assert.ok(system.includes(hex), hex)
   for (const name of UNI_TEXTURE_NAMES) assert.ok(system.includes(name), name)
-  assert.match(system, /bidang atap kiri/)
+  assert.match(system, /Bidang atap kiri/)
   assert.match(system, /tidak bersilang melewati bubungan/)
   assert.match(system, /Gable depan dan belakang Regular prism/)
   assert.match(system, /balok kayu gelap/)
