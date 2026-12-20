@@ -1,0 +1,130 @@
+import { generateWithAI, generateWithBackend, generateLocal, validateParts } from './generator.js'
+import { audit, render, corrected } from './geometry.js'
+import { applyChanges } from '../lib/tasks.js'
+import { formula } from './formula.js'
+
+export async function build({ brief, quality, image, cfg, signal, report, preview, base, target, resume }) {
+  const personal = !!cfg.apiKey.trim()
+  if (personal && new URL(cfg.baseUrl).protocol !== 'https:') throw Error('Gunakan HTTPS.')
+  const invoke = (job, progress, abort = signal) =>
+    personal
+      ? generateWithAI(brief, cfg, progress, abort, job)
+      : generateWithBackend(brief, progress, abort, job)
+  const special = (phase) => (e) => report({ type: phase, contactOnly: e.type === 'ping' })
+  if (target) {
+    report({ type: 'edit' })
+    const { changes } = await invoke({ target, base: base.parts, quality }, special('edit'))
+    const parts = applyChanges(base.parts, changes, target)
+    if (JSON.stringify(parts[target - 1]) === JSON.stringify(base.parts[target - 1]))
+      throw Error('Bagian belum berubah. Perjelas warna, ukuran atau posisinya.')
+    return {
+      result: { ...base, parts, source: personal ? 'byok' : 'server' },
+      note: 'Hanya bagian #' + target + ' yang direvisi.',
+    }
+  }
+  let result = !image && !resume && formula(brief, quality)
+  let note = ''
+  let partial = resume?.parts || []
+  if (resume) show(partial)
+  const show = (parts) => preview(parts)
+  if (result) {
+    note = 'Rancangan F1 lokal.'
+    show(result.parts)
+  } else {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const prefix = partial.slice()
+      const progress = (e) => {
+        if (e.type === 'part' && e.part) {
+          partial = [...partial, { ...e.part, id: partial.length + 1 }]
+          if (partial.length > 300) throw Error('Batas 300 bagian tercapai.')
+          show(partial)
+        }
+        report({
+          ...e,
+          ...(e.count !== undefined
+            ? { count: partial.length, total: e.total ? prefix.length + e.total : null }
+            : {}),
+        })
+      }
+      try {
+        result = await invoke({ quality, image, base: prefix.length ? prefix : undefined }, progress)
+        if (prefix.length) {
+          const keys = new Set()
+          const parts = [...prefix, ...result.parts].filter((p) => {
+            const key = JSON.stringify([p.diy, p.pos, p.scale, p.rot])
+            if (keys.has(key)) return false
+            keys.add(key)
+            return true
+          })
+          result.parts = validateParts(parts)
+          note = 'Dilanjutkan dari ' + prefix.length + ' bagian tersimpan.'
+        }
+        break
+      } catch (e) {
+        signal.throwIfAborted()
+        if (partial.length) {
+          if (attempt === 0 && partial.length < 300 && e.code !== 'rate_limited') {
+            report({ type: 'resume' })
+            continue
+          }
+          return {
+            result: {
+              title: 'Draf belum lengkap',
+              parts: validateParts(partial),
+              source: 'draft',
+              quality,
+              brief,
+              needsImage: !!image,
+            },
+            note: 'Koneksi atau generasi terputus. Bagian yang sudah diterima tetap tersedia.',
+          }
+        }
+        if (
+          !personal &&
+          !image &&
+          ['server_key_missing', 'backend_unavailable', 'backend_unreachable'].includes(e.code)
+        ) {
+          result = generateLocal(brief)
+          note = 'AI belum tersedia. Contoh lokal hanya mengikuti sebagian permintaan.'
+          break
+        }
+        throw e
+      }
+    }
+  }
+  result = { ...result, brief, quality }
+  signal.throwIfAborted()
+  show(result.parts)
+  if (quality !== 'Cepat' && result.source !== 'lokal') {
+    report({ type: 'review', count: result.parts.length, total: result.parts.length, label: null })
+    try {
+      const issues = audit(result.parts)
+        .slice(0, 25)
+        .map((x) => '#' + x.id + ' ' + x.reason)
+        .join(', ')
+      const screenshot = render(result.parts).toDataURL('image/jpeg', 0.82)
+      const { changes } = await invoke(
+        { quality, review: true, image: screenshot, base: result.parts, issues },
+        special('review'),
+      )
+      const revised = corrected(result.parts, changes)
+      const count = revised.filter((p, i) => JSON.stringify(p) !== JSON.stringify(result.parts[i])).length
+      if (count) {
+        result.original = result.parts
+        result.parts = revised
+      }
+      note +=
+        ' ' +
+        (count
+          ? 'AI memperbaiki ' + count + ' bagian setelah memeriksa render.'
+          : changes.length
+            ? 'Koreksi AI dilewati karena berisiko mengubah struktur.'
+            : 'Render diperiksa AI tanpa perubahan.')
+    } catch {
+      note += signal.aborted
+        ? ' Pemeriksaan dihentikan. Model tetap disimpan.'
+        : ' Pemeriksaan visual AI tidak tersedia. Model tetap disimpan.'
+    }
+  }
+  return { result, note: note.trim() }
+}

@@ -1,0 +1,78 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { audit, corrected } from '../src/geometry.js'
+import { formula } from '../src/formula.js'
+import { cleanJob, taskMessages, parseChanges, applyChanges, taskOptions } from '../lib/tasks.js'
+import { validateParts } from '../lib/build-core.js'
+import { DEFAULT_MODEL } from '../lib/model.js'
+import { build } from '../src/pipeline.js'
+import { tracker } from '../lib/live.js'
+
+const cube = (x, y) => ({ diy: 'Cube', pos: [x, y, 0] })
+const parts = validateParts([cube(0, 0.5), cube(0, 1.5), cube(1, 1.5)])
+test('Contact chains, hanging groups, deep intersections and rotations', () => {
+  assert.deepEqual(audit(parts), [])
+  assert.equal(audit(validateParts([cube(0, 3), cube(0, 4)])).length, 2)
+  assert.equal(audit(validateParts([cube(0, 0.5), cube(0.1, 0.5)]))[0].other, 1)
+  assert.equal(audit(validateParts([{ ...cube(0, 1), scale: [2, 1, 1], rot: [0, 0, 90] }])).length, 0)
+  assert.equal(corrected(parts, [{ id: 3, pos: [21, 1, 0] }]), parts)
+  assert.equal(corrected(parts, [{ id: 3, pos: [1.3, 2.1, 0] }]), parts)
+  assert.equal(corrected(parts, [{ id: 1, color: '#ffaa22' }])[0].color, '#ffaa22')
+})
+test('Target edit locks every other part and rejects invalid geometry', () => {
+  const changes = parseChanges(
+    '{"changes":[{"id":2,"scale":[2,1,1],"diy":"Sphere"},{"id":3,"color":"#123456"}]}',
+    { base: parts, target: 2 },
+  ).changes
+  const after = applyChanges(parts, changes, 2)
+  assert.equal(after[1].diy, 'Sphere')
+  assert.equal(after[2], parts[2])
+  assert.equal(after[0], parts[0])
+  assert.throws(() => cleanJob({ base: parts, target: 4 }))
+})
+test('References are inline JPEG only, no remote URLs', () => {
+  assert.throws(() => cleanJob({ image: 'https://example.org/image.jpg' }))
+  const job = cleanJob({ image: 'data:image/jpeg;base64,/9j/AAA=' })
+  assert.equal(taskMessages('model', job)[1].content[1].image_url.url, job.image)
+  assert.throws(() => cleanJob({ review: true, base: parts }))
+})
+test('Quality and fast local F1 vary without matching custom instructions', () => {
+  const sizes = ['Cepat', 'Detail', 'Ultra'].map((quality) => {
+    const model = formula('buatkan mobil F1 detail', quality)
+    assert.ok(!audit(model.parts).some((x) => !x.other))
+    return model.parts.length
+  })
+  assert.ok(sizes[0] < sizes[1] && sizes[1] < sizes[2])
+  assert.equal(formula('Mobil F1 dengan sayap ganda', 'Detail'), null)
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'max')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'low')
+  assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /75–125/)
+})
+test('Compact output streams validated geometry', () => {
+  const events = []
+  tracker((e) => events.push(e))('{"parts":[{"d":"Cube","l":"Bodi","p":[1,2,3],"s":[2,1,2],"t":1}]}')
+  assert.deepEqual(events.at(-1).part.pos, [1, 2, 3])
+})
+test('Dropped stream resumes once with existing geometry', async (t) => {
+  let n = 0
+  t.mock.method(globalThis, 'fetch', async (_, req) => {
+    n++
+    if (n === 2) {
+      assert.equal(JSON.parse(req.body).base.length, 1)
+      return Response.json({ title: 'Test', parts: parts.slice(1) })
+    }
+    return new Response(JSON.stringify({ type: 'part', part: parts[0], count: 1 }), {
+      headers: { 'Content-Type': 'application/x-ndjson' },
+    })
+  })
+  const { result } = await build({
+    brief: 'test',
+    quality: 'Cepat',
+    cfg: { apiKey: '' },
+    signal: new AbortController().signal,
+    report() {},
+    preview() {},
+  })
+  assert.deepEqual(result.parts, parts)
+  assert.equal(n, 2)
+})

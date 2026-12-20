@@ -1,0 +1,184 @@
+import * as T from 'three'
+import { OBB } from 'three/examples/jsm/math/OBB.js'
+import { makeDiyMesh } from './diy.js'
+import { applyChanges } from '../lib/tasks.js'
+
+const cache = new Map()
+function geometry(name) {
+  if (!cache.has(name)) {
+    const mesh = makeDiyMesh(name)
+    mesh.geometry.computeBoundingBox()
+    cache.set(name, mesh.geometry)
+    mesh.material.map?.dispose()
+    mesh.material.dispose()
+  }
+  return cache.get(name)
+}
+function shape(p) {
+  const g = geometry(p.diy)
+  const rot = new T.Quaternion().setFromEuler(new T.Euler(...p.rot.map(T.MathUtils.degToRad)))
+  const matrix = new T.Matrix4().compose(new T.Vector3(...p.pos), rot, new T.Vector3(...p.scale))
+  const center = g.boundingBox.getCenter(new T.Vector3()).applyMatrix4(matrix)
+  const size = g.boundingBox
+    .getSize(new T.Vector3())
+    .multiply(new T.Vector3(...p.scale))
+    .multiplyScalar(0.5)
+  const axes = new T.Matrix3().setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(rot))
+  const bounds = g.boundingBox.clone().applyMatrix4(matrix)
+  return {
+    matrix,
+    g,
+    bounds,
+    outer: new OBB(center, size.clone().addScalar(0.018), axes),
+    inner: new OBB(center, size.multiplyScalar(0.79), axes),
+  }
+}
+// Estimate penetration along both local frames. Ignore small attachments,
+// thin trims and concentric wheel details that intentionally share space.
+function substantial(a, b) {
+  if (!a.inner.intersectsOBB(b.inner)) return false
+  const axes = (obb) => [0, 1, 2].map((i) => new T.Vector3().setFromMatrix3Column(obb.rotation, i))
+  const A = axes(a.outer),
+    B = axes(b.outer)
+  const gap = a.outer.center.clone().sub(b.outer.center)
+  const extent = (u, frame, box) =>
+    frame.reduce((v, axis, i) => v + Math.abs(axis.dot(u)) * (box.halfSize.getComponent(i) - 0.018), 0)
+  for (const u of [...A, ...B]) {
+    const x = extent(u, A, a.outer),
+      y = extent(u, B, b.outer)
+    if (Math.min(2 * x, 2 * y, x + y - Math.abs(gap.dot(u))) < 0.85 * Math.max(x, y)) return false
+  }
+  return true
+}
+export function audit(parts) {
+  const shapes = parts.map(shape)
+  const links = parts.map(() => [])
+  const issues = []
+  const connected = new Set()
+  for (let i = 0; i < parts.length; i++) {
+    const a = shapes[i]
+    if (a.bounds.min.y <= 0.04 && a.bounds.max.y >= -0.04) connected.add(i)
+    if (a.bounds.max.y < -0.04) issues.push({ id: i + 1, reason: 'Di bawah tanah' })
+    for (let j = 0; j < i; j++) {
+      const b = shapes[j]
+      if (!a.outer.intersectsOBB(b.outer)) continue
+      links[i].push(j)
+      links[j].push(i)
+      if (substantial(a, b))
+        issues.push({ id: i + 1, other: j + 1, reason: 'Mungkin bertumpuk dengan #' + (j + 1) })
+    }
+  }
+  for (const i of connected) for (const j of links[i]) connected.add(j)
+  parts.forEach((p, i) => {
+    if (!connected.has(i) && shapes[i].bounds.max.y >= -0.04)
+      issues.unshift({ id: p.id, reason: 'Mungkin melayang' })
+  })
+  return issues
+}
+export function corrected(parts, changes) {
+  const before = audit(parts)
+  const proposed = applyChanges(parts, changes)
+  const after = audit(proposed)
+  const score = (list) => list.reduce((n, x) => n + (x.other ? 1 : 5), 0)
+  const safe = proposed.every(
+    (p, i) =>
+      p === parts[i] ||
+      (p.scale.every((v, k) => v >= parts[i].scale[k] * 0.5 && v <= parts[i].scale[k] * 2) &&
+        p.pos.every((v, k) => Math.abs(v - parts[i].pos[k]) <= Math.max(1, ...parts[i].scale))),
+  )
+  return safe &&
+    score(after) <= score(before) &&
+    after.filter((x) => !x.other).length <= before.filter((x) => !x.other).length
+    ? proposed
+    : parts
+}
+
+// Orthographic depth-buffer renderer for visual checks and devices without WebGL.
+export function render(parts, views = [0, 0.76], width = 380, selected = null) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width * views.length
+  canvas.height = width
+  const ctx = canvas.getContext('2d')
+  const shapes = parts.map(shape)
+  const box = new T.Box3()
+  shapes.forEach((s) => box.union(s.bounds))
+  const center = box.getCenter(new T.Vector3())
+  const scale = (width * 0.92) / Math.max(0.01, box.getSize(new T.Vector3()).length())
+  views.forEach((angle, index) => {
+    const depth = new Float32Array(width * width).fill(-Infinity)
+    const image = ctx.createImageData(width, width)
+    const bytes = image.data
+    for (let i = 0; i < bytes.length; i += 4) {
+      bytes[i] = 231
+      bytes[i + 1] = 238
+      bytes[i + 2] = 248
+      bytes[i + 3] = 255
+    }
+    const view = new T.Matrix4()
+      .makeRotationX(angle ? 0.34 : 0)
+      .multiply(new T.Matrix4().makeRotationY(-angle))
+      .multiply(new T.Matrix4().makeTranslation(-center.x, -center.y, -center.z))
+    shapes.forEach(({ matrix, g }, i) => {
+      const m = view.clone().multiply(matrix)
+      const rgb = new T.Color(parts[i].id === selected ? '#7344fc' : parts[i].color).convertLinearToSRGB()
+      const attr = g.getAttribute('position')
+      const points = []
+      for (let j = 0; j < attr.count; j++) {
+        const v = new T.Vector3().fromBufferAttribute(attr, j).applyMatrix4(m)
+        points.push([width / 2 + v.x * scale, width / 2 - v.y * scale, v.z * scale])
+      }
+      const id = (j) => (g.index ? g.index.getX(j) : j)
+      for (let j = 0; j < (g.index?.count ?? attr.count); j += 3) {
+        const [x, y, z] = points[id(j)],
+          [x1, y1, z1] = points[id(j + 1)],
+          [x2, y2, z2] = points[id(j + 2)]
+        const a = x1 - x,
+          b = y1 - y,
+          c = z1 - z,
+          d = x2 - x,
+          e = y2 - y,
+          f = z2 - z
+        const det = a * e - b * d
+        if (Math.abs(det) < 0.00001) continue
+        const nx = b * f - c * e,
+          ny = c * d - a * f
+        const light =
+          205 + (50 * Math.sign(det) * (-0.4 * nx - 0.72 * ny + 0.45 * det)) / Math.hypot(nx, ny, det)
+        const maxX = Math.min(width - 1, Math.max(x, x1, x2)),
+          maxY = Math.min(width - 1, Math.max(y, y1, y2))
+        const minX = Math.max(0, Math.ceil(Math.min(x, x1, x2)))
+        for (let py = Math.max(0, Math.ceil(Math.min(y, y1, y2))); py <= maxY; py++) {
+          for (let px = minX; px <= maxX; px++) {
+            const u = ((px - x) * e - (py - y) * d) / det,
+              v = ((py - y) * a - (px - x) * b) / det
+            if (u < 0 || v < 0 || u + v > 1) continue
+            const at = py * width + px,
+              h = z + u * c + v * f
+            if (h <= depth[at]) continue
+            depth[at] = h
+            bytes[at * 4] = rgb.r * light
+            bytes[at * 4 + 1] = rgb.g * light
+            bytes[at * 4 + 2] = rgb.b * light
+          }
+        }
+      }
+    })
+    ctx.putImageData(image, index * width, 0)
+  })
+  return canvas
+}
+export async function reference(file) {
+  if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024)
+    throw Error('Pilih JPG, PNG atau WebP hingga 8 MB.')
+  const bitmap = await createImageBitmap(file)
+  const canvas = document.createElement('canvas')
+  const ratio = Math.min(1, 896 / Math.max(bitmap.width, bitmap.height))
+  canvas.width = Math.max(1, Math.round(bitmap.width * ratio))
+  canvas.height = Math.max(1, Math.round(bitmap.height * ratio))
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  return canvas.toDataURL('image/jpeg', 0.78)
+}

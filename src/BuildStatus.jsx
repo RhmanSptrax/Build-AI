@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 
 export function updateStatus(previous, event) {
   const now = Date.now()
-  if (event.type === 'ping') return { ...previous, contact: now }
+  if (event.type === 'ping' || event.contactOnly) return { ...previous, contact: now }
   const next = { ...previous, contact: now, activity: now }
   if (event.type === 'activity' && previous.phase === 'part') return next
   return { ...next, ...event, phase: event.type }
@@ -19,6 +19,9 @@ export default function BuildStatus({ status, cancel }) {
   const idle = Math.floor((clock - activity) / 1000)
   const percent = total ? Math.min(99, Math.floor((count * 100) / total)) : null
   const title = {
+    review: 'AI memeriksa render',
+    resume: 'Melanjutkan bagian tersimpan',
+    edit: 'Merevisi bagian terpilih',
     sending: 'Menghubungi server',
     accepted: 'Menunggu respons AI',
     activity: 'AI sedang menyiapkan desain',

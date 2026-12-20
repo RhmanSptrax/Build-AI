@@ -47,3 +47,12 @@ Proyek ini terpisah dari Script AI.
 ## Panduan interaktif
 Klik Panduan untuk memulai dari bagian pertama. Klik model untuk memeriksa bagian, atau pilih baris untuk kembali ke titik tersebut. Unduh TXT menyimpan seluruh urutan. Skala mengalikan bentuk dasar DIY, misalnya Square board memiliki ketebalan awal 0,1 m.
 Revisi menggunakan deskripsi sebelumnya, bukan salinan geometri. Batas gabungan 500 karakter. Setiap kunjungan dimulai dengan chat kosong. Riwayat dan hasil build tersimpan di localStorage browser yang sama dan dapat dihapus melalui Riwayat. Tidak ada sinkronisasi akun. Contoh lokal mencakup delapan pola dan hanya mengenali sebagian instruksi.
+
+## Studio DIY
+- Cepat menargetkan 12–30 bagian dengan reasoning rendah. Detail dan Ultra menggunakan max untuk pembuatan DeepSeek, dengan target 35–70 dan 75–125. Angka merupakan panduan. Permintaan eksplisit diutamakan.
+- Gambar JPEG, PNG, WebP hingga 8 MB dikonversi di perangkat menjadi JPEG, sisi panjang maksimal 896 px. Hanya kirim gambar yang boleh diproses penyedia AI. Gambar asli tidak masuk riwayat aplikasi.
+- Detail dan Ultra mengirim dua sudut render dalam satu JPEG untuk tinjauan tambahan berbiaya token. Pemeriksaan dan revisi tunggal menggunakan reasoning rendah. Penyedia harus menerima image_url. Jika pemeriksaan gagal, hasil awal tetap tersedia.
+- Cek bagian memakai perkiraan kontak kotak berorientasi, bukan simulasi fisika. Pilih bagian dalam Panduan untuk mengeditnya. Versi lama tetap di Chat.
+- Permintaan F1 sederhana memakai susunan lokal instan, 32/71/105 bagian sesuai mode. Deskripsi khusus atau gambar menggunakan generator.
+- Aliran NDJSON membawa tiap komponen yang lolos validasi. Draf disimpan berkala di browser. Jika koneksi gagal sesudah bagian diterima, klien mencoba melanjutkan sekali dan menyimpan draf bila masih gagal. Lanjutan memerlukan panggilan AI baru. Mengunggah kembali gambar diperlukan setelah reload.
+- Server menargetkan Vercel Fluid compute dengan batas fungsi 300 detik per panggilan. Klien tidak memasang timer pemutusan. Permintaan pertama, tinjauan dan lanjutan masing-masing memakai kuota API.

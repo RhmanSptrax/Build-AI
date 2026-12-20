@@ -1,5 +1,5 @@
 import { lines, readProvider } from '../lib/live.js'
-import { generationOptions } from '../lib/model.js'
+import {taskMessages,taskOptions,parseChanges} from '../lib/tasks.js'
 import { buildSystemPrompt, validateParts } from '../lib/build-core.js'
 
 export { validateParts }
@@ -180,13 +180,13 @@ export function generateLocal(prompt) {
 
 // Jalur utama untuk semua pengunjung: backend Vercel /api/generate.
 // Key pemilik situs ada di env server, pengunjung tidak perlu key.
-export async function generateWithBackend(prompt, report, signal = AbortSignal.timeout(180000)) {
+export async function generateWithBackend(prompt, report, signal, job={}) {
   let res
   try {
     res = await fetch('/api/generate', {
       method: 'POST', signal,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, stream: Boolean(report) }),
+      body: JSON.stringify({ ...job,prompt, stream: Boolean(report) }),
     })
   } catch {
     const e = new Error('Backend /api/generate tidak bisa dihubungi.')
@@ -211,6 +211,7 @@ export async function generateWithBackend(prompt, report, signal = AbortSignal.t
     e.status = res.status
     throw e
   }
+  if(job.review||job.target) return data
   const parts = validateParts(data.parts)
   if (!parts) {
     const e = new Error('Backend mengembalikan bagian DIY yang tidak valid.')
@@ -222,15 +223,14 @@ export async function generateWithBackend(prompt, report, signal = AbortSignal.t
 
 // Opsional BYOK: pengunjung memakai key sendiri dari Pengaturan AI,
 // langsung dari browser ke penyedia, tidak lewat backend situs.
-export async function generateWithAI(prompt, { baseUrl, apiKey, model }, report, signal = AbortSignal.timeout(180000)) {
+export async function generateWithAI(prompt, { baseUrl, apiKey, model }, report, signal, job={}) {
   const url = baseUrl.replace(/\/$/, '') + '/chat/completions'
   const res = await fetch(url, {
     method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
-    body: JSON.stringify({ model, stream:Boolean(report), ...generationOptions(model), messages: [
-      { role: 'system', content: buildSystemPrompt() }, { role: 'user', content: prompt }] }),
+    body: JSON.stringify({ model, stream:Boolean(report), ...taskOptions(model,job),messages:taskMessages(prompt,job) }),
   })
-  if (!res.ok) throw new Error('API ' + res.status + ': ' + (await res.text()).slice(0, 200))
-  const parsed=await readProvider(res,report || (()=>{}))
-  return { ...parsed, source: 'byok' }
+  if (!res.ok) throw Error('API '+res.status)
+  const parsed=await readProvider(res, report || (()=>{}), job.review||job.target ? text=>parseChanges(text,job) : undefined)
+  return { ...parsed, source:'byok' }
 }

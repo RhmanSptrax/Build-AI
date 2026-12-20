@@ -585,3 +585,20 @@ dialog input {
 .build-status button{padding:6px 10px;font-size:12px;flex:none}
 .build-status .slow{color:#924514}
 .done{display:block;color:#147355;font-weight:600;margin-top:4px}
+.options{margin:6px 0;flex-wrap:wrap}
+.options label,.options select{border:1px solid var(--line);padding:6px 10px;border-radius:10px;font-weight:600;color:#503abe;font-size:12px;cursor:pointer}
+.options input{position:absolute;width:1px;height:1px;opacity:0}
+.options label:focus-within{outline:2px solid var(--accent)}
+.options img{width:34px;height:30px;object-fit:contain;vertical-align:middle}
+.composer>small{font-size:11px;display:block}
+.flat{height:100%;display:grid;place-items:center;overflow:hidden;cursor:pointer}
+.flat canvas{position:absolute;height:100%;max-width:100%;object-fit:contain}
+.flat:after{content:'Tampilan ringan · Ketuk untuk memutar';position:absolute;top:6px;left:10px;font-size:11px}
+.view:has(.flat)>small{display:none}
+.head button{flex:none}
+.checks button,.editor select{display:block;margin:6px 0}
+.editor>div>div{display:flex;gap:8px}
+.editor label{margin:5px 0 12px}
+.editor input[type=color]{height:38px;padding:3px}
+.guide button{padding:7px;margin:2px}
+@media(max-width:760px){aside{height:clamp(490px,68dvh,680px)}.head button{font-size:11px;padding:7px}}

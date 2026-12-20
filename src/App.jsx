@@ -4,7 +4,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
 import { DIY_CATALOG, MESH_ASLI, makeDiyMesh } from './diy.js'
-import { generateLocal, generateWithAI, generateWithBackend } from './generator.js'
+import { build } from './pipeline.js'
+import { audit } from './geometry.js'
+import { FlatView, Options, PartEditor } from './Tools.jsx'
+import { applyChanges } from '../lib/tasks.js'
 
 function releaseMesh(mesh) {
   mesh.material.map?.dispose()
@@ -151,14 +154,20 @@ function Scene({ commands, parts, progress, selectedId, onSelect }) {
   useEffect(() => {
     const { group } = stateRef.current
     if (!group) return
-    group.children.forEach(releaseMesh)
-    group.clear()
+    const append =
+      group.children.length <= parts.length &&
+      group.children.every((m, i) => m.userData.original === parts[i])
+    if (!append) {
+      group.children.forEach(releaseMesh)
+      group.clear()
+    }
     parts.forEach((p, i) => {
+      if (group.children[i]) return
       const mesh = makeDiyMesh(p.diy, p.color)
       mesh.position.set(...p.pos)
       mesh.scale.set(...p.scale)
       mesh.rotation.set(...p.rot.map((d) => (d * Math.PI) / 180))
-      mesh.userData = { opacity: mesh.material.opacity, partId: p.id, index: i, baseY: p.pos[1] }
+      mesh.userData = { original: p, opacity: mesh.material.opacity, partId: p.id, index: i, baseY: p.pos[1] }
       group.add(mesh)
     })
     const sphere = new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere())
@@ -192,7 +201,7 @@ function Scene({ commands, parts, progress, selectedId, onSelect }) {
 
   return (
     <div ref={mountRef} className="scene">
-      {failed && <p>WebGL tidak tersedia. Buka Panduan untuk melihat semua ukuran.</p>}
+      {failed && <FlatView commands={commands} parts={parts} progress={progress} selected={selectedId} />}
     </div>
   )
 }
@@ -265,7 +274,14 @@ const ideas = [
   'Robot lucu',
 ]
 const format = (values) => values.map((v) => Number(v.toFixed(3))).join(' / ')
-const source = { lokal: 'Contoh lokal', server: 'AI server', byok: 'AI pribadi' }
+const source = {
+  formula: 'F1 lokal',
+  draft: 'Draf',
+  manual: 'Edit manual',
+  lokal: 'Contoh lokal',
+  server: 'AI server',
+  byok: 'AI pribadi',
+}
 
 function download(model) {
   const rows = model.parts.map((p) =>
@@ -357,8 +373,20 @@ export default function App() {
     commands = useRef(null),
     settings = useRef(null),
     active = useRef(null)
-  const parts = model.parts
-  const index = Math.max(0, Math.ceil(progress) - 1)
+  const [quality, setQuality] = useState('Detail')
+  const [image, setImage] = useState(null)
+  const [reading, setReading] = useState(false)
+  const [draft, setDraft] = useState([])
+  const [editing, setEditing] = useState(null)
+  const editor = useRef(null),
+    checks = useRef(null)
+  const parts = draft.length ? draft : model.parts
+  const issues = useMemo(() => (busy ? [] : audit(parts)), [parts, busy])
+  const showing = draft.length ? parts.length : progress
+  useEffect(() => {
+    if (editing) editor.current.showModal()
+  }, [editing])
+  const index = Math.min(parts.length - 1, Math.max(0, Math.ceil(showing) - 1))
   const current = parts[index]
   const selected = focus || (tab === 'Panduan' && progress > 0 ? current.id : null)
   const counts = useMemo(() => parts.reduce((c, p) => ({ ...c, [p.diy]: (c[p.diy] || 0) + 1 }), {}), [parts])
@@ -409,6 +437,7 @@ export default function App() {
 
   function switchChat(item) {
     if (busy) return
+    setImage(null)
     const thread = item?.messages || []
     setChatId(item?.id || crypto.randomUUID())
     setMessages(thread)
@@ -434,6 +463,7 @@ export default function App() {
     setProgress(Math.max(0, Math.min(parts.length, n)))
   }
   function inspect(id) {
+    if (busy) return
     seek(Math.max(id, Math.ceil(progress)))
     setFocus(id)
     setTab('Panduan')
@@ -445,49 +475,76 @@ export default function App() {
     setPlaying(false)
     setRevise(false)
   }
-  async function send(value = input) {
-    const prompt = value.trim()
-    if (!prompt || busy || prompt.length > limit) return
-    const brief = context + prompt
+  function record(result, text) {
+    dirty.current = true
+    open(result)
+    setTab('Chat')
+    setMessages((m) => [...m, { text, result }])
+  }
+  async function send(value = input, target = null, resume = null) {
+    const prompt = value.trim() || (image ? 'Buat model DIY sesuai gambar referensi.' : '')
+    if (!prompt || busy || reading || prompt.length > (target || resume ? 500 : limit)) return
+    const brief = target || resume ? prompt : context + prompt
+    const mode = resume?.quality || quality
     setInput('')
+    setPlaying(false)
+    setTab('Chat')
+    setFocus(null)
     dirty.current = true
     const controller = new AbortController()
     request.current = controller
     const start = Date.now()
     setStatus({ start, contact: start, activity: start, phase: 'sending' })
     const report = (event) => setStatus((prev) => updateStatus(prev, event))
-    const timer = setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 180000)
     setBusy(true)
-    setMessages((m) => [...m, { text: (revise ? 'Revisi · ' : '') + prompt, user: true }])
-    try {
-      let result,
-        note = ''
-      if (cfg.apiKey.trim()) {
-        if (new URL(cfg.baseUrl).protocol !== 'https:') throw Error('Gunakan alamat HTTPS untuk key pribadi.')
-        result = await generateWithAI(brief, cfg, report, controller.signal)
-      } else {
-        try {
-          result = await generateWithBackend(brief, report, controller.signal)
-        } catch (e) {
-          if (
-            controller.signal.aborted ||
-            !['server_key_missing', 'backend_unavailable', 'backend_unreachable'].includes(e.code)
-          )
-            throw e
-          note = 'AI belum menghasilkan model. Contoh lokal hanya mengikuti sebagian permintaan.'
-          try {
-            result = generateLocal(brief)
-          } catch (err) {
-            throw Error('AI belum tersedia. ' + err.message)
-          }
-        }
+    const user = {
+      text:
+        (target ? 'Revisi #' + target + ' · ' : resume ? 'Lanjutkan · ' : revise ? 'Revisi · ' : '') + prompt,
+      user: true,
+    }
+    setMessages((m) => [...m, user])
+    let last = 0
+    const preview = (partial) => {
+      setDraft(partial)
+      if (Date.now() - last < 1200 && partial.length !== 1) return
+      last = Date.now()
+      const checkpoint = {
+        title: 'Draf belum lengkap',
+        brief,
+        source: 'draft',
+        parts: partial,
+        quality: mode,
+        needsImage: !!image,
       }
-      controller.signal.throwIfAborted()
-      result = { ...result, brief }
+      try {
+        localStorage.setItem(
+          prefix + chatId,
+          JSON.stringify({
+            id: chatId,
+            updated: last,
+            messages: [...messages, user, { text: 'Draf otomatis', result: checkpoint }],
+          }),
+        )
+      } catch {}
+    }
+    try {
+      const { result, note } = await build({
+        brief,
+        quality: mode,
+        base: model,
+        image: target ? null : image,
+        cfg,
+        signal: controller.signal,
+        report,
+        preview,
+        target,
+        resume,
+      })
       open(result)
+      if (!target) setImage(null)
       setMessages((m) => [...m, { text: note, result, seconds: Math.ceil((Date.now() - start) / 1000) }])
     } catch (e) {
-      setInput(prompt)
+      setInput(target ? '' : prompt)
       setMessages((m) => [
         ...m,
         {
@@ -503,7 +560,7 @@ export default function App() {
         },
       ])
     } finally {
-      clearTimeout(timer)
+      setDraft([])
       request.current = null
       setBusy(false)
     }
@@ -577,6 +634,47 @@ export default function App() {
           <button className="primary">Selesai</button>
         </form>
       </dialog>
+      <dialog ref={editor} onClose={() => setEditing(null)}>
+        <button onClick={() => editor.current.close()}>Tutup</button>
+        {editing && (
+          <PartEditor
+            part={editing}
+            save={(patch) => {
+              const parts = applyChanges(model.parts, [patch], editing.id)
+              editor.current.close()
+              record(
+                { ...model, parts, original: undefined, source: 'manual' },
+                'Perubahan #' + editing.id + ' · ' + editing.label,
+              )
+            }}
+            ask={(value) => {
+              editor.current.close()
+              send(value, editing.id)
+            }}
+          />
+        )}
+      </dialog>
+      <dialog ref={checks} className="checks">
+        <button onClick={() => checks.current.close()}>Tutup</button>
+        <h2>Pemeriksaan bagian</h2>
+        <p>
+          Perkiraan berdasarkan kotak batas dan sambungan ke tanah. Beberapa sambungan memang sengaja
+          bertumpuk.
+        </p>
+        {!issues.length && <p>Tidak ada peringatan.</p>}
+        {issues.slice(0, 100).map((x) => (
+          <button
+            key={x.id + '-' + x.reason}
+            onClick={() => {
+              checks.current.close()
+              inspect(x.id)
+            }}
+          >
+            #{x.id} {parts[x.id - 1]?.label} · {x.reason}
+          </button>
+        ))}
+        {issues.length > 100 && <p>100 peringatan pertama dari {issues.length}</p>}
+      </dialog>
       <main className={parts.length ? '' : 'welcome'}>
         <aside>
           {warning && (
@@ -586,7 +684,7 @@ export default function App() {
           )}
           <nav>
             {(parts.length ? ['Chat', 'Panduan', 'Katalog'] : ['Chat', 'Katalog']).map((t) => (
-              <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
+              <button disabled={busy} key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
                 {t}
               </button>
             ))}
@@ -620,12 +718,39 @@ export default function App() {
                       <div className="result">
                         <strong>{m.result.title}</strong>
                         <small>
-                          {source[m.result.source]} · {m.result.parts.length} bagian
-                          {m.seconds && m.result.source !== 'lokal' && (
+                          {source[m.result.source]} {m.result.quality} · {m.result.parts.length} bagian
+                          {m.seconds && !['lokal', 'draft'].includes(m.result.source) && (
                             <span className="done">100% selesai · {m.seconds} dtk</span>
                           )}
                         </small>
+                        {m.result.source === 'draft' && (
+                          <>
+                            {m.result.needsImage && !image && (
+                              <small>Pasang kembali gambar untuk melanjutkan.</small>
+                            )}
+                            <button
+                              disabled={busy || reading || (m.result.needsImage && !image)}
+                              onClick={() => send(m.result.brief, null, m.result)}
+                            >
+                              Lanjutkan draf
+                            </button>
+                          </>
+                        )}
+                        {m.result.original && (
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              record(
+                                { ...m.result, parts: m.result.original, original: undefined },
+                                'Versi sebelum koreksi AI',
+                              )
+                            }
+                          >
+                            Pulihkan versi awal
+                          </button>
+                        )}
                         <button
+                          disabled={busy}
                           onClick={() => {
                             open(m.result)
                             seekFirst()
@@ -638,49 +763,62 @@ export default function App() {
                   </div>
                 ))}
               </div>
-              <form
-                className="composer"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  send()
-                }}
-              >
-                {parts.length > 0 && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={revise}
-                      disabled={busy || model.brief.length > 425}
-                      onChange={(e) => setRevise(e.target.checked)}
-                    />{' '}
-                    Revisi dari deskripsi sebelumnya
-                  </label>
-                )}
-                <textarea
-                  aria-label="Deskripsi build"
-                  rows="3"
-                  value={input}
-                  disabled={busy}
-                  placeholder={
-                    revise ? 'Misalnya, ubah warna atap jadi biru…' : 'Misalnya, rumah modern dua lantai…'
-                  }
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                      e.preventDefault()
-                      send()
-                    }
+              {!busy && (
+                <form
+                  className="composer"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    send()
                   }}
-                />
-                <div>
-                  <small>
-                    {input.length} / {limit}
-                  </small>
-                  <button className="primary" disabled={busy || !input.trim() || input.length > limit}>
-                    Kirim ↑
-                  </button>
-                </div>
-              </form>
+                >
+                  {parts.length > 0 && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={revise}
+                        disabled={busy || model.brief.length > 425}
+                        onChange={(e) => setRevise(e.target.checked)}
+                      />{' '}
+                      Revisi dari deskripsi sebelumnya
+                    </label>
+                  )}
+                  <Options
+                    quality={quality}
+                    setQuality={setQuality}
+                    image={image}
+                    setImage={setImage}
+                    setReading={setReading}
+                    busy={busy || reading}
+                  />
+                  <textarea
+                    aria-label="Deskripsi build"
+                    rows="3"
+                    value={input}
+                    disabled={busy}
+                    placeholder={
+                      revise ? 'Misalnya, ubah warna atap jadi biru…' : 'Misalnya, rumah modern dua lantai…'
+                    }
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault()
+                        send()
+                      }
+                    }}
+                  />
+                  <div>
+                    <small>
+                      {input.length} / {limit}
+                    </small>
+                    <button
+                      className="primary"
+                      disabled={busy || reading || (!input.trim() && !image) || input.length > limit}
+                    >
+                      Kirim ↑
+                    </button>
+                  </div>
+                </form>
+              )}
             </>
           )}
           {tab === 'Panduan' && (
@@ -690,6 +828,9 @@ export default function App() {
                   Mulai dari awal
                 </button>
                 <button onClick={() => download(model)}>Unduh TXT</button>
+                <button disabled={!selected} onClick={() => setEditing(parts[selected - 1])}>
+                  Edit #{selected || '–'}
+                </button>
                 <p>Urutan X / Y / Z · Y ke atas. Pilih bagian untuk melihatnya di model.</p>
               </div>
               <div className="list">
@@ -735,18 +876,22 @@ export default function App() {
           <article>
             <div className="head">
               <div>
-                <h2>{model.title}</h2>
+                <h2>{draft.length ? 'Sedang dirakit' : model.title}</h2>
                 <small>
                   {parts.length} bagian · {steps.length} tahap · {Object.keys(counts).length} jenis DIY
                 </small>
               </div>
-              <b>{source[model.source]}</b>
+              {busy ? (
+                <b>Langsung</b>
+              ) : (
+                <button onClick={() => checks.current.showModal()}>Cek bagian · {issues.length}</button>
+              )}
             </div>
             <div className="view">
               <Scene
                 commands={commands}
                 parts={parts}
-                progress={progress}
+                progress={showing}
                 selectedId={selected}
                 onSelect={inspect}
               />
@@ -769,58 +914,60 @@ export default function App() {
               </div>
               <small>Seret untuk memutar · Klik bagian untuk detail</small>
             </div>
-            <div className="playback">
-              <div>
-                <strong>{progress ? current.step + ' · ' + current.stepName : 'Siap merakit'}</strong>
-                <small>
-                  {Math.ceil(progress)} / {parts.length}
-                </small>
+            {!busy && (
+              <div className="playback">
+                <div>
+                  <strong>{progress ? current.step + ' · ' + current.stepName : 'Siap merakit'}</strong>
+                  <small>
+                    {Math.ceil(progress)} / {parts.length}
+                  </small>
+                </div>
+                <input
+                  aria-label="Bagian terlihat"
+                  type="range"
+                  min="0"
+                  max={parts.length}
+                  value={Math.ceil(progress)}
+                  onChange={(e) => seek(+e.target.value)}
+                />
+                <div>
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      if (progress >= parts.length) setProgress(0)
+                      setFocus(null)
+                      setPlaying(!playing)
+                    }}
+                  >
+                    {playing ? 'Ⅱ Jeda' : '▶ Putar'}
+                  </button>
+                  <button
+                    aria-label="Bagian sebelumnya"
+                    disabled={!progress}
+                    onClick={() => seek(Math.ceil(progress) - 1)}
+                  >
+                    ‹
+                  </button>
+                  <button
+                    aria-label="Bagian berikutnya"
+                    disabled={progress >= parts.length}
+                    onClick={() => seek(Math.floor(progress) + 1)}
+                  >
+                    ›
+                  </button>
+                  <select aria-label="Kecepatan" value={speed} onChange={(e) => setSpeed(+e.target.value)}>
+                    {[0.25, 0.5, 1, 2, 4].map((v) => (
+                      <option key={v} value={v}>
+                        {v}×
+                      </option>
+                    ))}
+                  </select>
+                  <button className="go" onClick={tab === 'Panduan' ? () => seek(parts.length) : seekFirst}>
+                    {tab === 'Panduan' ? 'Hasil akhir' : 'Panduan →'}
+                  </button>
+                </div>
               </div>
-              <input
-                aria-label="Bagian terlihat"
-                type="range"
-                min="0"
-                max={parts.length}
-                value={Math.ceil(progress)}
-                onChange={(e) => seek(+e.target.value)}
-              />
-              <div>
-                <button
-                  className="primary"
-                  onClick={() => {
-                    if (progress >= parts.length) setProgress(0)
-                    setFocus(null)
-                    setPlaying(!playing)
-                  }}
-                >
-                  {playing ? 'Ⅱ Jeda' : '▶ Putar'}
-                </button>
-                <button
-                  aria-label="Bagian sebelumnya"
-                  disabled={!progress}
-                  onClick={() => seek(Math.ceil(progress) - 1)}
-                >
-                  ‹
-                </button>
-                <button
-                  aria-label="Bagian berikutnya"
-                  disabled={progress >= parts.length}
-                  onClick={() => seek(Math.floor(progress) + 1)}
-                >
-                  ›
-                </button>
-                <select aria-label="Kecepatan" value={speed} onChange={(e) => setSpeed(+e.target.value)}>
-                  {[0.25, 0.5, 1, 2, 4].map((v) => (
-                    <option key={v} value={v}>
-                      {v}×
-                    </option>
-                  ))}
-                </select>
-                <button className="go" onClick={tab === 'Panduan' ? () => seek(parts.length) : seekFirst}>
-                  {tab === 'Panduan' ? 'Hasil akhir' : 'Panduan →'}
-                </button>
-              </div>
-            </div>
+            )}
           </article>
         )}
       </main>
