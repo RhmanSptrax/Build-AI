@@ -488,7 +488,7 @@ export async function reference(file) {
     throw Error('Gambar harus JPG, PNG, WebP, GIF, atau BMP hingga 8 MB.')
   const bitmap = await createImageBitmap(file)
   const canvas = document.createElement('canvas')
-  const ratio = Math.min(1, 896 / Math.max(bitmap.width, bitmap.height))
+  const ratio = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height))
   canvas.width = Math.max(1, Math.round(bitmap.width * ratio))
   canvas.height = Math.max(1, Math.round(bitmap.height * ratio))
   const ctx = canvas.getContext('2d')
@@ -496,7 +496,11 @@ export async function reference(file) {
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
-  return canvas.toDataURL('image/jpeg', 0.78)
+  for (const quality of [.9,.8,.68,.5,.35]) {
+    const jpeg = canvas.toDataURL('image/jpeg', quality)
+    if (jpeg.length <= 900000) return jpeg
+  }
+  throw Error('Gambar terlalu kompleks. Coba potong area objek utama.')
 }
 
 // Translate the whole rigid assembly, never individual wheels or body panels.

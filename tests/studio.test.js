@@ -105,7 +105,7 @@ test('Initial timeout before geometry retries once without downgrading quality',
   assert.equal(result.quality, 'Ultra')
   assert.deepEqual(modes, ['Ultra', 'Ultra'])
 })
-test('Image builds reuse a description instead of resending the original', async (t) => {
+test('Image builds receive the original alongside the visual description', async (t) => {
   const calls = []
   t.mock.method(globalThis, 'fetch', async (_, req) => {
     const body = JSON.parse(req.body)
@@ -121,7 +121,8 @@ test('Image builds reuse a description instead of resending the original', async
     preview() {},
   })
   assert.equal(calls[1].reference, 'Mobil merah')
-  assert.equal(calls[1].image, undefined)
+  assert.equal(calls[1].image, calls[0].image)
+  assert.equal(result.image, undefined)
   assert.equal(result.reference, 'Mobil merah')
 })
 test('Floating vehicle is grounded as a unit, preserving intentional flight', () => {
@@ -248,4 +249,31 @@ test('Unavailable AI never substitutes a generated example', async (t) => {
     )
   }
   assert.equal(calls, 2)
+})
+
+test('Subject guidance follows the request and visual description independently of reasoning', () => {
+  for (const quality of ['Cepat','Detail','Ultra']) {
+    const systems = ['none','low','high','max'].map(effort =>
+      taskMessages('ikuti gambar', { quality, effort, reference:'motor sport' })[0].content)
+    assert.equal(new Set(systems).size,4)
+    for (const system of systems) {
+      assert.match(system,/kedua roda di X=0/)
+      assert.doesNotMatch(system,/kaca depan belakang dan samping/)
+    }
+    assert.match(taskMessages('pedang',{quality})[0].content,/model pajangan/)
+    assert.match(taskMessages('kursi',{quality})[0].content,/sandaran/)
+    assert.doesNotMatch(taskMessages('gedung kantor',{quality})[0].content,/Rumah Tudor/)
+  }
+})
+
+test('Visual review receives render then source, rejects invalid sources, and retains longer proportions', () => {
+  const image = 'data:image/jpeg;base64,/9j/AAA='
+  const sourceImage = 'data:image/jpeg;base64,/9j/BBB='
+  const job = cleanJob({ image,sourceImage,review:true,base:parts,reference:'a'.repeat(1100) })
+  const messages = taskMessages('bangunan',job)
+  assert.deepEqual(messages[1].content.slice(1).map(x=>x.image_url.url),[image,sourceImage])
+  assert.match(messages[0].content,/gambar kedua/)
+  assert.equal(job.reference.length,1100)
+  assert.throws(()=>cleanJob({ image,sourceImage }))
+  assert.throws(()=>cleanJob({ image,sourceImage:'https://example.org/x.jpg',review:true,base:parts }))
 })

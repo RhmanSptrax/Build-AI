@@ -114,7 +114,7 @@ export function Options({
       )}
       <small>
         {image
-          ? 'Gambar dikirim ke AI. Riwayat hanya menyimpan analisis.'
+          ? 'Gambar dikirim saat analisis, penyusunan dan tinjauan aktif. Riwayat hanya menyimpan analisis.'
           : (quality === 'Cepat'
               ? 'Ringkas · tanpa tinjauan AI'
               : quality === 'Ultra'

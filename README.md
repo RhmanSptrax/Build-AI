@@ -30,6 +30,9 @@ Jalan lokal dengan backend: `npx vercel dev` (isi env di `.env.local`,
 lihat `.env.example`). `npm run dev` saja hanya frontend, backend
 tidak tersedia untuk menghasilkan model.
 
+## Kualitas dan penalaran
+Cepat memprioritaskan siluet dan titik sambung. Detail menyelaraskan tepi serta kedalaman. Ultra memeriksa transisi permukaan dari beberapa arah. Pilihan reasoning berlaku terpisah. LOW menekankan ukuran dan titik sambung utama, HIGH memeriksa tiap kelompok dari beberapa tampak, MAX membandingkan susunan dan memeriksa kembali proporsi, warna serta orientasi. Penyedia menentukan pemakaian token aktual.
+
 ## Geometri terukur
 - Rencana dapat memuat ukuran XYZ serta pusat dan bentang kelompok. Server menghitung batas min/max untuk membantu menentukan bidang kontak.
 - AI mengirim size sebagai ukuran lokal dalam meter. Aplikasi menghitung pengali dari mesh DIY. Data lama dengan s atau scale tetap memakai pengali. ends menghubungkan dua titik, sedangkan curve dan segments membagi lengkungan Bezier menjadi panel katalog yang tetap bisa diedit.
@@ -52,7 +55,7 @@ Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON t
 
 ## Studio DIY
 - Auto memakai Cepat tanpa reasoning, Detail dan Ultra dengan Low. Pilihan manual tetap tersedia. Kisaran 18-35, 45-85 dan 75-125 bagian adalah panduan. Aplikasi tidak meminta generasi tambahan untuk memenuhi kuota jumlah.
-- Gambar JPEG, PNG, WebP hingga 8 MB dikonversi di perangkat menjadi JPEG, sisi panjang maksimal 896 px. Hanya kirim gambar yang boleh diproses penyedia AI. Gambar asli tidak masuk riwayat aplikasi. Analisis gambar memakai panggilan terpisah dan deskripsi disimpan bersama hasil.
+- Gambar JPEG, PNG, WebP hingga 8 MB dikonversi di perangkat menjadi JPEG, sisi panjang maksimal 1280 px. Hanya kirim gambar yang boleh diproses penyedia AI. Gambar asli tidak masuk riwayat aplikasi. Analisis gambar memakai panggilan terpisah dan deskripsi disimpan bersama hasil. JPEG yang sama dikirim saat penyusunan dan sebagai pembanding saat tinjauan visual aktif. Lanjutan tanpa unggahan hanya memakai deskripsi tersimpan.
 - Detail dan Ultra dengan tinjauan aktif mengirim enam sudut render dalam satu JPEG untuk tinjauan tambahan berbiaya token. Ultra bisa meninjau sekali lagi jika koreksi pertama masih menyisakan bagian terlepas. Reasoning yang dipilih berlaku untuk perencanaan, penyusunan awal, revisi dan analisis. Tinjauan otomatis menggunakan keluaran langsung. Penyedia harus menerima image_url. Jika pemeriksaan gagal, hasil awal tetap tersedia.
 - Cek bagian memakai perkiraan kontak kotak berorientasi, bukan simulasi fisika. Pilih bagian dalam Panduan untuk mengeditnya. Versi lama tetap di Chat.
 - Aliran NDJSON membawa tiap komponen yang lolos validasi. Draf disimpan berkala di browser. Jika koneksi gagal sesudah bagian diterima, klien mencoba melanjutkan sekali dan menyimpan draf bila masih gagal. Lanjutan memerlukan panggilan AI baru. Mengunggah kembali gambar diperlukan setelah reload.

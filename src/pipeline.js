@@ -130,7 +130,7 @@ export async function build({
     }
     try {
       result = await invoke(
-        { quality, effort, retry: attempt > 0, reference, base: prefix.length ? prefix : undefined },
+        { quality, effort, image, retry: attempt > 0, reference, base: prefix.length ? prefix : undefined },
         progress,
       )
       if (prefix.length) {
@@ -263,7 +263,7 @@ export async function build({
         288,
       ).toDataURL('image/jpeg', 0.82)
       const { changes, usage } = await invoke(
-        { quality, reference, review: true, image: screenshot, base: result.parts, issues },
+        { quality, reference, review: true, sourceImage: image, image: screenshot, base: result.parts, issues },
         special('review'),
       )
       result[usageKey] = usage || {}
