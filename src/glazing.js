@@ -232,3 +232,29 @@ export function formulaProfiles(parts, brief) {
   }
   return changes.size ? parts.map(p=>changes.get(p)||p) : parts
 }
+
+// A wheel's local Y is its axle. Correct an unambiguous front-facing
+// wheel set as a unit, including concentric hubs, without moving axles.
+export function orientAxles(parts, brief) {
+  if (!/\b(f1|formula|mobil|sedan|motor|motorcycle|car|truck|truk|sepeda)\b/i.test(brief) ||
+      /terpisah|exploded|asimetris|asymmetr|terbang|melayang|koleksi|parkir|garasi|\bmap\b/i.test(brief) ||
+      parts.some(p=>p.locked || p.module)) return parts
+  const wrong = parts.filter(p =>
+    /^(roda|ban|wheel|tyre|tire)\b/i.test(p.label) &&
+    ['Cylinder','Tube','Ring','Thick Ring'].includes(p.diy) &&
+    Math.abs(Math.abs(p.rot[0])-90)<.01 && !p.rot[1] && !p.rot[2] &&
+    Math.abs(physicalSize(p)[0]-physicalSize(p)[2]) < .001)
+  if (![2,4].includes(wrong.length) || new Set(wrong.map(p=>p.pos[2])).size !== 2) return parts
+  if (wrong.length === 2 && wrong.some(p=>Math.abs(p.pos[0])>.01)) return parts
+  if (wrong.length === 4 && !wrong.every(p=>wrong.some(q=>
+    p !== q && p.pos[0]*q.pos[0]<0 && Math.abs(p.pos[0]+q.pos[0])<.01 &&
+    Math.abs(p.pos[1]-q.pos[1])<.01 && p.pos[2] === q.pos[2]))) return parts
+  const result = parts.map(p=>{
+    const wheel = wrong.find(w => w === p || (/^(hub|velg|pelek|rim|poros)\b/i.test(p.label) &&
+      Math.hypot(w.pos[1]-p.pos[1],w.pos[2]-p.pos[2]) < .005 &&
+      Math.abs(w.pos[0]-p.pos[0]) <= physicalSize(w)[1]))
+    if (!wheel || !/Cylinder|Circle|Tube|Ring/i.test(p.diy)) return p
+    return { ...p, rot:[0,0,90] }
+  })
+  return result
+}

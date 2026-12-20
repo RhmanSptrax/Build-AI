@@ -1,5 +1,5 @@
 import { fitDeck } from './panel-fit.js'
-import { joinGlazing, orientProfiles, formulaProfiles } from './glazing.js'
+import { joinGlazing, orientProfiles, formulaProfiles, orientAxles } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
 import { construction, audit, inspection, looseParts, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs } from './geometry.js'
@@ -219,6 +219,12 @@ export async function build({
     result.original ??= result.parts
     result.parts = aligned
     note += ' Pasangan kiri dan kanan diselaraskan.'
+  }
+  const axles = orientAxles(result.parts, description)
+  if (axles !== result.parts && inspection(axles).length <= inspection(result.parts).length) {
+    result.original ??= result.parts
+    result.parts = validateParts(axles)
+    note += ' Arah poros roda diselaraskan.'
   }
   const profiles = formulaProfiles(orientProfiles(result.parts, description), description)
   const previousWarnings = profiles === result.parts ? null : new Set(inspection(result.parts).map(w => JSON.stringify(w)))

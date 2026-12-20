@@ -1,5 +1,5 @@
 import { fitDeck } from '../src/panel-fit.js'
-import { orientProfiles, formulaProfiles } from '../src/glazing.js'
+import { orientProfiles, formulaProfiles, orientAxles } from '../src/glazing.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Euler, Vector3, MathUtils } from 'three'
@@ -264,4 +264,21 @@ test('Open-wheel floor clears the road and nose runs from body to front wing', (
   near(point(out[2],length/2,-h/2,0).distanceTo(new Vector3(0,.148,2.05)),0)
   assert.equal(formulaProfiles(out,'F1'),out)
   assert.equal(formulaProfiles(p,'mobil biasa'),p)
+})
+
+test('Axle orientation follows both wheel pairs and their hubs, preserving intentional layouts', () => {
+  const rows = [1,-1].map(z=>({d:'Ring',l:'Roda',p:[.9,.35,z],size:[.7,.26,.7],r:[90,0,0],mirror:'x'}))
+  const p = parse(...rows,{d:'Circle',l:'Hub',p:[.9,.35,1],size:[.25,.06,.25],r:[90,0,0]})
+  const out = orientAxles(p,'F1')
+  assert.ok(out.every(part=>part.rot[2]===90 && part.rot[0]===0))
+  assert.equal(orientAxles(p,'mobil terpisah'),p)
+  assert.equal(orientAxles(out,'mobil'),out)
+})
+
+test('A slender strut with a Y placeholder retains its supplied cross section', () => {
+  const row={d:'Cube',l:'Tiang sayap',size:[.08,1,.12],ends:[[0,.2,0],[0,.8,.8]]}
+  const [a,b] = parse(row,{...row,along:'x'})
+  assert.deepEqual(physicalSize(a),[.08,1,.12])
+  near(point(a,0,.5,0).distanceTo(new Vector3(0,.8,.8)),0)
+  assert.deepEqual(physicalSize(b),[1,1,.12])
 })
