@@ -45,7 +45,7 @@ test('Quality and fast local F1 vary without matching custom instructions', () =
   assert.ok(sizes[0] < sizes[1] && sizes[1] < sizes[2])
   assert.equal(formula('Mobil F1 dengan sayap ganda', 'Detail'), null)
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'max')
-  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'low')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'none')
   assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /75–125/)
 })
 test('Compact output streams validated geometry', () => {

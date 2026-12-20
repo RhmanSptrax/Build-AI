@@ -69,10 +69,10 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
         break
       } catch (e) {
         signal.throwIfAborted()
-        if (!partial.length && attempt === 0 && e.code === 'provider_timeout' && quality !== 'Cepat') {
+        if (!partial.length && attempt === 0 && ['provider_timeout','invalid_model','empty_output'].includes(e.code) && quality !== 'Cepat') {
           // A single smaller retry only after a timed-out provider request.
           report({ type: 'retry' })
-          note = 'Permintaan awal habis waktu. Hasil memakai mode Cepat.'
+          note = 'Permintaan awal belum menghasilkan model. Hasil memakai mode Cepat.'
           quality = 'Cepat'
           continue
         }
