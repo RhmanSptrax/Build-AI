@@ -139,3 +139,26 @@ test('Reasoning stays selected on retry, usage is never estimated and limit sign
     { code: 'output_limit' },
   )
 })
+
+test('Declared total disambiguates the final repeat in both preview and saved result', () => {
+  for (const n of [11, 12]) {
+    const data = JSON.stringify({ totalParts: 12, parts: [first, ['repeat', 0, n, 1, 0, 0]] })
+    const events = [],
+      append = tracker((e) => events.push(e))
+    for (const c of data) append(c)
+    const { parts } = parseModelReply(data)
+    assert.equal(parts.length, 12)
+    assert.deepEqual(
+      events.slice(1).map((e) => e.part),
+      parts,
+    )
+  }
+  const data = JSON.stringify({
+    totalParts: 12,
+    parts: [first, ['repeat', 0, 11, 1, 0, 0], [1, 'Atap', 0, 4, 0, 12, 1, 1, 3]],
+  })
+  assert.equal(parseModelReply(data).parts.at(-1).label, 'Atap')
+  const events = []
+  tracker((e) => events.push(e))(data)
+  assert.equal(events.at(-1).count, 12)
+})
