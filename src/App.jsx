@@ -1107,6 +1107,21 @@ export default function App() {
                                 : 'token tidak dilaporkan'}
                             </span>
                           )}
+                          {m.result.source === 'server' &&
+                            [
+                              ['Percobaan awal', m.result.previousUsage],
+                              ['Tinjauan', m.result.reviewUsage],
+                            ].map(
+                              ([name, u]) =>
+                                u && (
+                                  <span className="done" key={name}>
+                                    {name} ·{' '}
+                                    {Number.isSafeInteger(u.output)
+                                      ? u.output.toLocaleString('id-ID') + ' token output'
+                                      : 'token tidak dilaporkan'}
+                                  </span>
+                                ),
+                            )}
                           {m.seconds && m.result.source === 'server' && (
                             <span className="done">100% selesai · {m.seconds} dtk</span>
                           )}

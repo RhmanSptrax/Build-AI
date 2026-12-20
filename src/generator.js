@@ -19,7 +19,12 @@ export async function generateWithBackend(prompt, report, signal, job = {}) {
   if (res.ok && res.headers.get('content-type')?.includes('application/x-ndjson')) {
     for await (const line of lines(res.body)) {
       const event = JSON.parse(line)
-      if (event.type === 'error') throw Object.assign(Error(event.error), { code: event.code })
+      if (event.type === 'error')
+        throw Object.assign(Error(event.error), {
+          code: event.code,
+          usage: event.usage,
+          planning: event.planning,
+        })
       if (event.type === 'result') {
         data = event.result
         break

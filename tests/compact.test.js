@@ -162,3 +162,20 @@ test('Declared total disambiguates the final repeat in both preview and saved re
   tracker((e) => events.push(e))(data)
   assert.equal(events.at(-1).count, 12)
 })
+
+test('Shorthand decimals and trailing commas recover without changing quoted labels', () => {
+  const text = '{"parts":[[1,"a,.2",-.5,.5,1,1,1,1,6,],],}'
+  const parts = parseModelReply(text).parts
+  assert.equal(parts[0].label, 'a,.2')
+  assert.deepEqual(parts[0].pos, [-0.5, 0.5, 1])
+  const events = []
+  tracker((e) => events.push(e))(text)
+  assert.deepEqual(events.at(-1).part, parts[0])
+})
+test('Invalid model preserves measured output usage for the retry report', async () => {
+  const data = { choices: [{ message: { content: '{}' } }], usage: { completion_tokens: 102 } }
+  await assert.rejects(
+    readProvider(Response.json(data), () => {}),
+    (e) => e.usage?.output === 102,
+  )
+})

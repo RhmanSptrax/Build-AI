@@ -107,7 +107,7 @@ export async function build({
     if (!reference) throw Error('Gambar tidak terbaca.')
     report({ type: 'reference', reference })
   }
-  let result
+  let result, previousUsage, previousPlan
   let note = ''
   let partial = resume?.parts || []
   const show = (parts, complete) => preview(parts, complete, reference)
@@ -146,6 +146,8 @@ export async function build({
       break
     } catch (e) {
       signal.throwIfAborted()
+      previousUsage = e.usage || {}
+      previousPlan = e.planning
       if (
         !partial.length &&
         attempt === 0 &&
@@ -184,6 +186,8 @@ export async function build({
   }
   result = {
     ...result,
+    previousUsage,
+    planning: result.planning || previousPlan,
     brief,
     quality,
     reference,
@@ -213,10 +217,11 @@ export async function build({
         [0, 0.76, Math.PI / 2, Math.PI, -Math.PI / 2, [0, Math.PI / 2]],
         288,
       ).toDataURL('image/jpeg', 0.82)
-      const { changes } = await invoke(
+      const { changes, usage } = await invoke(
         { quality, reference, review: true, image: screenshot, base: result.parts, issues },
         special('review'),
       )
+      result.reviewUsage = usage || {}
       const revised = corrected(result.parts, changes)
       const count = revised.filter((p, i) => JSON.stringify(p) !== JSON.stringify(result.parts[i])).length
       if (count) {
@@ -230,7 +235,8 @@ export async function build({
           : changes.length
             ? 'Koreksi AI dilewati karena berisiko mengubah struktur.'
             : 'Render diperiksa AI tanpa perubahan.')
-    } catch {
+    } catch (e) {
+      result.reviewUsage = e.usage || {}
       note += signal.aborted
         ? ' Pemeriksaan dihentikan. Model tetap disimpan.'
         : ' Pemeriksaan visual AI tidak tersedia. Model tetap disimpan.'
