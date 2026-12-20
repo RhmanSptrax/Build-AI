@@ -54,6 +54,7 @@ export async function generateWithBackend(prompt, report, signal, job = {}) {
     title: String(data.title || 'Model AI').slice(0, 60),
     parts,
     source: 'server',
+    ...(data.directFallback ? { directFallback: true } : {}),
     ...(data.planning ? { planning: data.planning } : {}),
     ...(data.grid ? { grid: data.grid } : {}),
     ...(data.usage ? { usage: data.usage } : {}),

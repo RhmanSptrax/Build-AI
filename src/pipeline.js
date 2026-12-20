@@ -193,6 +193,7 @@ export async function build({
     reference,
     effort,
   }
+  if (result.directFallback) note += ' Batas waktu reasoning tercapai. Penyusunan dilanjutkan langsung.'
   if (result.planning && result.planning.state !== 'ready')
     note += ' Perencanaan ukuran tidak selesai. AI langsung menyusun dari deskripsi.'
   signal.throwIfAborted()

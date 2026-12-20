@@ -202,7 +202,7 @@ test('DeepSeek reserves 384K for geometry and limits planning separately', async
       },
     })
     const res = mockRes()
-    await handler(req({ body: { prompt: 'Mobil merah', quality: 'Ultra', effort } }), res)
+    await handler(req({ body: { prompt: 'Rumah', quality: 'Ultra', effort } }), res)
     assert.equal(res.statusCode, 200)
     assert.equal(sent.length, cap ? 2 : 1)
     if (cap) {
@@ -247,9 +247,61 @@ test('Exhausted planning budget proceeds to streaming geometry without a second 
     },
     end() {},
   }
-  await handler(req({ body: { prompt: 'Mobil merah', effort: 'low', stream: true } }), res)
+  await handler(req({ body: { prompt: 'Rumah', effort: 'low', stream: true } }), res)
   assert.equal(n, 2)
   assert.equal(events.at(-1).result.planning.state, 'limited')
   assert.equal(events.at(-1).result.parts.length, 1)
   assert(events.some((e) => e.type === 'part'))
+})
+
+test('One-pass passenger plan keeps the selected effort and stops stalled thinking before direct assembly', async () => {
+  const calls = [], events = []
+  const handler = createGenerateHandler({
+    env: { KELONTONG_API_KEY: 'k' },
+    thinkingMs: { high: 10 },
+    fetchImpl: async (_, { body, signal }) => {
+      const options = JSON.parse(body)
+      calls.push(options.reasoning_effort)
+      assert.equal(options.stream, true)
+      if (calls.length === 1)
+        return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+      const content = JSON.stringify({ parts: [['car', { length: 4.5, width: 1.8, height: 1.45, paint: 7 }]] })
+      return Response.json({ choices: [{ message: { content } }] })
+    },
+  })
+  const res = { setHeader() {}, write(s) { events.push(JSON.parse(s)) }, end() {} }
+  await handler(req({ body: { prompt: 'mobil merah', quality: 'Detail', effort: 'auto', stream: true } }), res)
+  assert.deepEqual(calls, ['high', 'none'])
+  assert(events.some(e => e.type === 'direct'))
+  assert.equal(events.at(-1).result.parts.length, 200)
+  assert.equal(events.at(-1).result.directFallback, true)
+})
+
+test('Once the model starts, a slow stream never restarts or duplicates parts', async () => {
+  let calls = 0
+  const events = []
+  const handler = createGenerateHandler({
+    env: { KELONTONG_API_KEY: 'k' },
+    thinkingMs: { max: 30 },
+    fetchImpl: async (_, { signal }) => {
+      calls++
+      const stream = new ReadableStream({
+        async start(controller) {
+          const delta = content => controller.enqueue(new TextEncoder().encode(
+            'data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n'))
+          delta('{"parts":[')
+          await new Promise(resolve => setTimeout(resolve, 65))
+          if (signal.aborted) return controller.error(signal.reason)
+          delta('[1,"Panel",0,1,0,1,2,1,6]]}')
+          controller.close()
+        },
+      })
+      return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
+    },
+  })
+  const res = { setHeader() {}, write(s) { events.push(JSON.parse(s)) }, end() {} }
+  await handler(req({ body: { prompt: 'mobil merah', quality: 'Ultra', stream: true } }), res)
+  assert.equal(calls, 1)
+  assert.equal(events.filter(e => e.type === 'part').length, 1)
+  assert.equal(events.at(-1).result.parts.length, 1)
 })
