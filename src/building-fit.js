@@ -55,7 +55,7 @@ export function fitBuilding(parts, description = '') {
   const roofLabel = /atap|roof|genteng/i
   const planes = out
     .filter((p) => {
-      if (!roofLabel.test(p.label) || p.locked) return false
+      if (!roofLabel.test(p.label) || /mobil|garasi/i.test(p.label) || p.locked) return false
       if (!['Square board', 'Cube', 'Round rectangle'].includes(p.diy)) return false
       const s = physicalSize(p)
       return Math.max(...s) >= 2 && Math.min(...s) <= 0.3 && Math.abs(p.rot[2]) >= 8 && Math.abs(p.rot[2]) <= 75
@@ -115,7 +115,7 @@ export function fitBuilding(parts, description = '') {
         const x = Math.min(maxX - 0.5, Math.max(minX + 0.5, p.pos[0]))
         const roofAtX = ridgeY - Math.abs(x - centerX) * Math.tan(rad)
         if (/tutup|cap/i.test(p.label)) {
-          const base = { ...p, pos: [round(x), round(roofAtX + 0.95), round(p.pos[2])], rot: [0, 0, 0] }
+          const base = { ...p, pos: [round(x), round(roofAtX + 0.9), round(p.pos[2])], rot: [0, 0, 0] }
           replace(p, sized(base, [0.85, 0.14, 0.85]))
         } else if (/puncak|frustum|atas/i.test(p.label)) {
           const base = { ...p, pos: [round(x), round(roofAtX + 0.72), round(p.pos[2])], rot: [0, 0, 0] }
@@ -131,7 +131,7 @@ export function fitBuilding(parts, description = '') {
       } else if (/lis atap/i.test(p.label) && Math.abs(p.pos[0] - centerX) < eaveHalf * 0.6) {
         out[p.id - 1] = null
         changed = true
-      } else if (roofLabel.test(p.label)) {
+      } else if (roofLabel.test(p.label) && !/mobil|garasi/i.test(p.label)) {
         // Tile rows / extra roof strips: same finish as the slopes, and
         // drop strips that stick past the ridge or the eaves.
         if (p.pos[1] > ridgeY + 0.05 || Math.abs(p.pos[0] - centerX) > eaveHalf + 0.1) {
@@ -167,7 +167,9 @@ export function fitBuilding(parts, description = '') {
       : { ...template, diy: 'Square board', label: 'Pintu utama depan', color: '#5f4632',
           texture: 'No texture', textureSlug: 'no-texture', locked: undefined,
           step: 3, stepName: 'Pintu dan jendela' }
-    if (luminance(doorBase.color) > 70 && !/pintu (putih|merah|biru|hijau|kuning)/i.test(description)) {
+    const doorRgb = parseInt(doorBase.color.slice(1), 16)
+    if ((luminance(doorBase.color) > 60 || (doorRgb & 255) > ((doorRgb >> 8) & 255)) &&
+        !/pintu (putih|merah|biru|hijau|kuning|ungu|pink)/i.test(description)) {
       doorBase.color = '#694426'; doorBase.texture = 'No texture'; doorBase.textureSlug = 'no-texture'
     }
     const door = sized({ ...doorBase,
@@ -196,6 +198,10 @@ export function fitBuilding(parts, description = '') {
       [1.26, 0.16, 0.16])
     if (lintels[0]) replace(lintels[0], lintel(lintels[0]))
     else if (out.filter(Boolean).length < 300) { out.push(lintel()); changed = true }
+    for (const extra of lintels.slice(1)) { out[extra.id - 1] = null; changed = true }
+    for (const extra of frames.filter((f) => f !== leftFrame && f !== rightFrame)) {
+      out[extra.id - 1] = null; changed = true
+    }
 
     const handles = out.filter((p) => p && doorLabel.test(p.label) && /handle|gagang/i.test(p.label) && !/mobil|garasi/i.test(p.label) && !p.locked)
     const handle = (from) => sized({ ...(from || doorBase), diy: 'Cube', label: 'Gagang pintu depan',
@@ -204,6 +210,7 @@ export function fitBuilding(parts, description = '') {
       [0.18, 0.05, 0.06])
     if (handles[0]) replace(handles[0], handle(handles[0]))
     else if (out.filter(Boolean).length < 300) { out.push(handle()); changed = true }
+    for (const extra of handles.slice(1)) { out[extra.id - 1] = null; changed = true }
 
     for (const p of out.slice()) {
       if (!p || p.locked) continue
