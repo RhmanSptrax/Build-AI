@@ -109,7 +109,7 @@ export function Options({
       )}
       {effortFor(quality, effort) !== 'none' && (
         <small>
-          Build baru memakai {effortFor(quality, effort).toUpperCase()} untuk rencana ukuran dan penyusunan geometri. Waktu dan token bisa bertambah.
+          Rencana ukuran dibuat cepat tanpa reasoning. Penyusunan geometri memakai {effortFor(quality, effort).toUpperCase()}. Waktu dan token bisa bertambah.
         </small>
       )}
       <small>

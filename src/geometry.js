@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { OBB } from 'three/examples/jsm/math/OBB.js'
 import { makeDiyMesh } from './diy.js'
-import { physicalSize } from '../lib/recipe.js'
+import { physicalSize, mirroredPart } from '../lib/recipe.js'
 import { applyChanges } from '../lib/edits.js'
 
 const cache = new Map()
@@ -37,6 +37,9 @@ function shape(p) {
 // Estimate penetration along both local frames. Ignore small attachments,
 // thin trims and concentric wheel details that intentionally share space.
 function substantial(a, b) {
+  // Concentric details (hub inside tyre, lamp inside housing) share
+  // space on purpose; only offset overlaps are suspicious.
+  if (a.outer.center.distanceTo(b.outer.center) <= 0.03) return false
   if (!a.inner.intersectsOBB(b.inner)) return false
   const axes = (obb) => [0, 1, 2].map((i) => new T.Vector3().setFromMatrix3Column(obb.rotation, i))
   const A = axes(a.outer),
@@ -129,6 +132,60 @@ export function alignPairs(parts, brief) {
     changes.push({ id: a.id, pos: [x, y, z] }, { id: b.id, pos: [-x, y, z] })
   }
   return changes.length ? corrected(parts, changes) : parts
+}
+
+// Direction words must match where the part actually sits: front is
+// +Z, back -Z, left -X, right +X. Copy commands often duplicate a
+// label onto the opposite side.
+export function relabelDirections(parts, brief = '') {
+  if (/\b(map|peta|kota)\b/i.test(brief) || parts.length < 4) return parts
+  const xs = parts.map((p) => p.pos[0]), zs = parts.map((p) => p.pos[2])
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2
+  const cz = (Math.min(...zs) + Math.max(...zs)) / 2
+  const spanZ = Math.max(...zs) - Math.min(...zs)
+  let changed = false
+  const out = parts.map((p) => {
+    let label = p.label
+    if (spanZ > 0.5) {
+      if (/\bdepan\b/i.test(label) && p.pos[2] < cz - spanZ * 0.08)
+        label = label.replace(/\bdepan\b/i, 'belakang')
+      else if (/\bbelakang\b/i.test(label) && p.pos[2] > cz + spanZ * 0.08)
+        label = label.replace(/\bbelakang\b/i, 'depan')
+    }
+    if (/\bkiri\b/i.test(label) && p.pos[0] > cx + 0.05)
+      label = label.replace(/\bkiri\b/i, 'kanan')
+    else if (/\bkanan\b/i.test(label) && p.pos[0] < cx - 0.05)
+      label = label.replace(/\bkanan\b/i, 'kiri')
+    if (label === p.label) return p
+    changed = true
+    return { ...p, label }
+  })
+  return changed ? out : parts
+}
+
+// Complete an explicitly named left/right pair that the model only
+// built on one side (side window, lamp, mirror, wheel). Only for
+// parts that are paired by nature, and only into empty space.
+const pairedNouns = /(kaca|jendela|lampu|spion|roda|ban|velg|pintu|fender|sein|handle|gagang|kursi)/i
+export function completePairs(parts, brief = '') {
+  if (/asimetris|asymmetr|tidak simetris|offset|terpisah|\b(map|peta|kota)\b/i.test(brief))
+    return parts
+  const key = (p) => p.diy + ':' + p.label.toLowerCase().replace(/\b(kiri|kanan)\b/g, '').trim()
+  const keys = new Set(parts.filter((p) => /\b(kiri|kanan)\b/i.test(p.label)).map(key))
+  const counts = new Map()
+  for (const p of parts) if (/\b(kiri|kanan)\b/i.test(p.label)) counts.set(key(p), (counts.get(key(p)) || 0) + 1)
+  const additions = []
+  for (const p of parts) {
+    if (parts.length + additions.length >= 300) break
+    if (!/\b(kiri|kanan)\b/i.test(p.label) || !pairedNouns.test(p.label)) continue
+    if (counts.get(key(p)) !== 1 || Math.abs(p.pos[0]) < 0.05 || p.locked) continue
+    const copy = mirroredPart(p, 0, 0)
+    const occupied = [...parts, ...additions].some(
+      (q) => Math.hypot(q.pos[0] - copy.pos[0], q.pos[1] - copy.pos[1], q.pos[2] - copy.pos[2]) < 0.03,
+    )
+    if (!occupied) additions.push({ ...copy, id: parts.length + additions.length + 1, locked: undefined })
+  }
+  return additions.length ? [...parts, ...additions] : parts
 }
 
 // Work only with geometry in this response. A repeated module can be on

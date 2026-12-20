@@ -182,8 +182,8 @@ test('DeepSeek reserves 384K for geometry and limits planning separately', async
   for (const [effort, cap] of [
     ['none', 0],
     ['low', 1024],
-    ['high', 2048],
-    ['max', 4096],
+    ['high', 1536],
+    ['max', 2048],
   ]) {
     const sent = []
     const handler = createGenerateHandler({
@@ -206,7 +206,8 @@ test('DeepSeek reserves 384K for geometry and limits planning separately', async
     assert.equal(res.statusCode, 200)
     assert.equal(sent.length, cap ? 2 : 1)
     if (cap) {
-      assert.equal(sent[0].reasoning_effort, effort)
+      assert.equal(sent[0].reasoning_effort, 'none')
+      assert.equal(sent[0].thinking.type, 'disabled')
       assert.equal(sent[0].max_tokens, cap)
       assert.match(sent[1].messages[1].content, /Kabin melengkung/)
       assert.equal(res.json().planning.usage.output, 52)
@@ -254,7 +255,7 @@ test('Exhausted planning budget proceeds to streaming geometry without a second 
   assert(events.some((e) => e.type === 'part'))
 })
 
-test('Measured plan keeps the selected effort and stops stalled thinking before direct assembly', async () => {
+test('Plan runs without reasoning and stalled thinking stops before direct assembly', async () => {
   const calls = [], events = []
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
@@ -272,7 +273,7 @@ test('Measured plan keeps the selected effort and stops stalled thinking before 
   })
   const res = { setHeader() {}, write(s) { events.push(JSON.parse(s)) }, end() {} }
   await handler(req({ body: { prompt: 'mobil merah', quality: 'Detail', effort: 'auto', stream: true } }), res)
-  assert.deepEqual(calls, ['high', 'high', 'none'])
+  assert.deepEqual(calls, ['none', 'high', 'none'])
   assert(events.some(e => e.type === 'direct'))
   assert.equal(events.at(-1).result.parts.length, 2)
   assert.equal(events.at(-1).result.directFallback, true)

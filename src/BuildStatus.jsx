@@ -23,6 +23,7 @@ export default function BuildStatus({ status, cancel }) {
   const title = {
     direct: 'Batas waktu reasoning tercapai, menyusun langsung',
     retry: 'Mencoba lagi dengan kualitas yang sama',
+    enrich: 'Menambah lapisan detail sesuai mode kualitas',
     describe: 'Membaca gambar',
     reference: 'Referensi siap',
     review: status.pass === 2 ? 'AI memeriksa ulang sambungan' : 'AI memeriksa enam sudut',
