@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { render, reference } from './geometry.js'
 import { DIY_CATALOG } from './diy.js'
 import { UNI_BASIC_PALETTE } from '../lib/palette.js'
-import { UNI_TEXTURES } from '../lib/textures.js'
+import { UNI_TEXTURES, textureLabel } from '../lib/textures.js'
 import { TILING_MODES, TILING_RANGES, normalizeTiling } from '../lib/tiling.js'
 
 export function FlatView({ parts, progress, selected, commands }) {
@@ -125,7 +125,9 @@ function TilingSlider({ label, field, draft, setDraft }) {
   // bukan mepet kiri seperti skala lurus 0.10-20.00.
   const log = range.min > 0
   const sliderValue = log
-    ? Math.round((Math.log((Number(value) || range.default) / range.min) / Math.log(range.max / range.min)) * 1000)
+    ? Math.round(
+        (Math.log((Number(value) || range.default) / range.min) / Math.log(range.max / range.min)) * 1000,
+      )
     : value
   const fromSlider = (v) =>
     log ? Math.round(range.min * Math.pow(range.max / range.min, v / 1000) * 100) / 100 : Number(v)
@@ -180,7 +182,7 @@ export function PartEditor({ part, save, ask }) {
         </select>
       </label>
       <div>
-        Warna Basic Uni · {draft.color}
+        Warna Basic · {draft.color}
         <div className="palette">
           {UNI_BASIC_PALETTE.map((c) => (
             <button
@@ -196,7 +198,7 @@ export function PartEditor({ part, save, ask }) {
         </div>
       </div>
       <div>
-        Tekstur Uni · {draft.texture || 'No texture'}
+        Tekstur · {textureLabel(draft) || 'No texture'}
         <div className="textures">
           {UNI_TEXTURES.map((t) => (
             <button
@@ -204,11 +206,16 @@ export function PartEditor({ part, save, ask }) {
               key={t.slug}
               title={t.name}
               aria-label={'Tekstur ' + t.name}
-              className={(draft.texture || 'No texture') === t.name ? 'sel' : ''}
-              onClick={() => setDraft({ ...draft, texture: t.name })}
+              className={
+                (textureLabel(draft) || 'No texture') ===
+                textureLabel({ texture: t.name, textureSlug: t.slug })
+                  ? 'sel'
+                  : ''
+              }
+              onClick={() => setDraft({ ...draft, texture: t.name, textureSlug: t.slug })}
             >
               <img src={'/' + t.file} alt="" loading="lazy" />
-              <span>{t.name}</span>
+              <span>{textureLabel({ texture: t.name, textureSlug: t.slug })}</span>
             </button>
           ))}
         </div>

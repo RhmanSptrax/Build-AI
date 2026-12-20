@@ -1,3 +1,4 @@
+import {snapColor} from '../lib/palette.js'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { DIY_CATALOG, DIY_DISPLAY_CATALOG, DIY_SET } from '../lib/diy-catalog.js'
@@ -178,19 +179,6 @@ function halfUTableGeo() {
   s.closePath()
   return extrude(s, 0.92)
 }
-function iconPlane(label) {
-  const c = document.createElement('canvas'); c.width = c.height = 256
-  const x = c.getContext('2d')
-  x.fillStyle = '#ffffff'; x.fillRect(0, 0, 256, 256)
-  x.strokeStyle = '#334155'; x.lineWidth = 10; x.strokeRect(14, 14, 228, 228)
-  x.fillStyle = '#334155'; x.font = 'bold 92px sans-serif'
-  x.textAlign = 'center'; x.textBaseline = 'middle'
-  x.fillText(label, 128, 134)
-  const tex = new THREE.CanvasTexture(c)
-  return new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.1),
-    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }))
-}
-
 const cache = new Map()
 export function diyGeometry(name) {
   if (!cache.has(name)) cache.set(name, buildGeometry(name))
@@ -198,11 +186,11 @@ export function diyGeometry(name) {
 }
 const texLoader = new THREE.TextureLoader()
 const texCache = new Map()
-function loadTexture(textureName) {
-  const entry = textureByName(textureName)
+function loadTexture(textureName,slug) {
+  const entry = textureByName(textureName,slug)
   if (!entry || entry.name === 'No texture') return null
   if (!texCache.has(entry.slug)) {
-    const tex = texLoader.load('/' + entry.file)
+    const tex = texLoader.load('/' + entry.file,()=>window.dispatchEvent(new Event('texture-ready')))
     tex.colorSpace = THREE.SRGBColorSpace
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping
     tex.anisotropy = 8
@@ -234,8 +222,9 @@ function autoUvGeometry(geometry, scale, tilingValue) {
   return g
 }
 export function makeDiyMesh(name, color = '#ffffff', textureName = 'No texture', tiling = null, scale = [1, 1, 1]) {
+  color=snapColor(color)
   const t = normalizeTiling(tiling || {})
-  const base = loadTexture(textureName)
+  const base = loadTexture(textureName,tiling?.textureSlug)
   // Clone supaya repeat/offset tiap bagian tidak menimpa bagian lain
   // yang memakai tekstur sama.
   const map = base ? base.clone() : null
@@ -255,16 +244,10 @@ export function makeDiyMesh(name, color = '#ffffff', textureName = 'No texture',
   const mat = new THREE.MeshStandardMaterial({
     color, map, roughness: textureName === 'Glowing' ? 0.35 : 0.65,
     metalness: ['Gold','Silver','Alloy','Aluminum foil'].includes(textureName) ? 0.55 : 0.02,
-    emissive: textureName === 'Glowing' ? '#7d0d05' : '#000000',
+    emissive: textureName === 'Glowing' ? color : 0,
     side: THREE.DoubleSide,
     transparent: name === 'Invisible Wall' || textureName === 'Translucent', opacity: name === 'Invisible Wall' ? 0.45 : textureName === 'Translucent' ? 0.55 : 1,
   })
-  if (name === 'Picture') return iconPlane('🖼')
-  if (name === 'GIF') return iconPlane('▶')
-  if (name === 'Text') return iconPlane('T')
-  if (name === 'Light') return iconPlane('💡')
-  if (name === 'Cone light') return iconPlane('🔦')
-  if (name === 'Cube Light') return iconPlane('💡')
   const geometry = map && t.tilingMode === 'Auto'
     ? autoUvGeometry(diyGeometry(name), scale, t.tilingValue)
     : diyGeometry(name)

@@ -50,7 +50,9 @@ function substantial(a, b) {
   }
   return true
 }
-export function audit(parts) {
+// Spatial buckets avoid comparing every window to every other block.
+function contacts(parts) {
+  const buckets = new Map()
   const shapes = parts.map(shape)
   const links = parts.map(() => [])
   const issues = []
@@ -59,7 +61,18 @@ export function audit(parts) {
     const a = shapes[i]
     if (a.bounds.min.y <= 0.04 && a.bounds.max.y >= -0.04) connected.add(i)
     if (a.bounds.max.y < -0.04) issues.push({ id: i + 1, reason: 'Di bawah tanah' })
-    for (let j = 0; j < i; j++) {
+    const candidates = new Set()
+    const { min, max } = a.bounds
+    for (let x = Math.floor((min.x - 0.08) / 3); x <= Math.floor((max.x + 0.08) / 3); x++)
+      for (let z = Math.floor((min.z - 0.08) / 3); z <= Math.floor((max.z + 0.08) / 3); z++) {
+        const key = x + ':' + z
+        if (!buckets.has(key)) buckets.set(key, [])
+        const bucket = buckets.get(key)
+        for (const j of bucket) candidates.add(j)
+        bucket.push(i)
+      }
+    for (const j of candidates) {
+      if (shapes[j].bounds.min.y > max.y + 0.08 || shapes[j].bounds.max.y < min.y - 0.08) continue
       const b = shapes[j]
       if (!a.outer.intersectsOBB(b.outer)) continue
       links[i].push(j)
@@ -68,6 +81,10 @@ export function audit(parts) {
         issues.push({ id: i + 1, other: j + 1, reason: 'Mungkin bertumpuk dengan #' + (j + 1) })
     }
   }
+  return { shapes, connected, issues, links }
+}
+export function audit(parts) {
+  const { shapes, connected, issues, links } = contacts(parts)
   for (const i of connected) for (const j of links[i]) connected.add(j)
   parts.forEach((p, i) => {
     if (!connected.has(i) && shapes[i].bounds.max.y >= -0.04)
@@ -115,12 +132,12 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
       bytes[i + 3] = 255
     }
     const view = new T.Matrix4()
-      .makeRotationX(angle ? 0.34 : 0)
-      .multiply(new T.Matrix4().makeRotationY(-angle))
+      .makeRotationX(Array.isArray(angle) ? angle[1] : angle ? 0.34 : 0)
+      .multiply(new T.Matrix4().makeRotationY(Array.isArray(angle) ? -angle[0] : -angle))
       .multiply(new T.Matrix4().makeTranslation(-center.x, -center.y, -center.z))
     shapes.forEach(({ matrix, g }, i) => {
       const m = view.clone().multiply(matrix)
-      const rgb = new T.Color(parts[i].id === selected ? '#7344fc' : parts[i].color).convertLinearToSRGB()
+      const rgb = new T.Color(parts[i].id === selected ? '#3d4ad6' : parts[i].color).convertLinearToSRGB()
       const attr = g.getAttribute('position')
       const points = []
       for (let j = 0; j < attr.count; j++) {
@@ -168,7 +185,11 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
   return canvas
 }
 export async function reference(file) {
-  if (!file || !['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'].includes(file.type) || file.size > 8 * 1024 * 1024)
+  if (
+    !file ||
+    !['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'].includes(file.type) ||
+    file.size > 8 * 1024 * 1024
+  )
     throw Error('Gambar harus JPG, PNG, WebP, GIF, atau BMP hingga 8 MB.')
   const bitmap = await createImageBitmap(file)
   const canvas = document.createElement('canvas')
@@ -184,11 +205,81 @@ export async function reference(file) {
 }
 
 // Translate the whole rigid assembly, never individual wheels or body panels.
-export function groundVehicle(parts,description){
-  if (!parts.length || !/\b(?:mobil|truk|bus|car|motor|f1|formula|sepeda|truck|kart)\b/i.test(description)
-      || /melayang|terbang|udara|hover|flight|flying|lompat|di atas|elevasi|offset|jump/i.test(description))return parts
-  const min=Math.min(...parts.map(p=>shape(p).bounds.min.y))
-  if(!Number.isFinite(min) || min<=.04)return parts
-  const lowered=parts.map(p=>({...p,pos:[p.pos[0],Number((p.pos[1]-min).toFixed(5)),p.pos[2]]}))
-  return audit(lowered).length<audit(parts).length ? lowered:parts
+export function groundVehicle(parts, description) {
+  if (
+    !parts.length ||
+    !/\b(?:mobil|truk|bus|car|motor|f1|formula|sepeda|truck|kart)\b/i.test(description) ||
+    /melayang|terbang|udara|hover|flight|flying|lompat|di atas|elevasi|offset|jump/i.test(description)
+  )
+    return parts
+  const min = Math.min(...parts.map((p) => shape(p).bounds.min.y))
+  if (!Number.isFinite(min) || min <= 0.04) return parts
+  const lowered = parts.map((p) => ({ ...p, pos: [p.pos[0], Number((p.pos[1] - min).toFixed(5)), p.pos[2]] }))
+  return audit(lowered).length < audit(parts).length ? lowered : parts
+}
+
+// For buildings, place only reachable pieces first. Never move an entire
+// unsupported island unless a small vertical snap improves the audit.
+export function construction(input) {
+  const seen = new Set()
+  let parts = input
+    .filter((p) => {
+      const key = JSON.stringify([p.pos, p.scale, p.rot, p.diy])
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .map((p, i) => ({ ...p, id: i + 1 }))
+  let graph = contacts(parts)
+  const visited = new Set()
+  for (let i = 0; i < parts.length; i++) {
+    if (visited.has(i)) continue
+    const island = new Set([i])
+    for (const j of island) {
+      visited.add(j)
+      for (const k of graph.links[j]) island.add(k)
+    }
+    if ([...island].some((j) => graph.connected.has(j) || parts[j].locked)) continue
+    let gap = Infinity
+    for (const j of island) {
+      const { min, max } = graph.shapes[j].bounds
+      gap = Math.min(gap, min.y)
+      for (const k of graph.connected) {
+        const b = graph.shapes[k].bounds
+        if (b.max.y <= min.y && min.x < b.max.x && max.x > b.min.x && min.z < b.max.z && max.z > b.min.z)
+          gap = Math.min(gap, min.y - b.max.y)
+      }
+    }
+    if (!(gap > 0 && gap <= 0.6)) continue
+    const trial = parts.map((p, j) =>
+      island.has(j) ? { ...p, pos: [p.pos[0], +(p.pos[1] - gap).toFixed(5), p.pos[2]] } : p,
+    )
+    if (audit(trial).length < audit(parts).length) {
+      parts = trial
+      graph = contacts(parts)
+    }
+  }
+  const { connected, links, shapes } = graph
+  const queue = new Set(connected),
+    done = new Map(),
+    ordered = []
+  const byHeight = (i, j) =>
+    shapes[i].bounds.min.y - shapes[j].bounds.min.y || parts[i].step - parts[j].step || i - j
+  const heights = parts.map((_, i) => i).sort(byHeight)
+  let last,
+    step = 0
+  while (ordered.length < parts.length) {
+    const i = heights.find((j) => queue.has(j)) ?? heights.find((j) => !done.has(j))
+    const p = parts[i]
+    queue.delete(i)
+    const support = connected.has(i) ? undefined : links[i].find((j) => done.has(j))
+    if (p.stepName !== last && step < 12) {
+      last = p.stepName
+      step++
+    }
+    ordered.push({ ...p, id: ordered.length + 1, step, stepName: last, anchor: done.get(support) })
+    done.set(i, ordered.length)
+    for (const j of links[i]) if (!done.has(j)) queue.add(j)
+  }
+  return ordered
 }

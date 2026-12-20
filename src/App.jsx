@@ -1,23 +1,28 @@
+import { serialize, deserialize } from './archive.js'
+import { copyGroups } from './city.js'
 import BuildStatus, { updateStatus } from './BuildStatus.jsx'
 import { DEFAULT_MODEL, effortFor } from '../lib/model.js'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
-import { DIY_DISPLAY_CATALOG, MESH_ASLI, makeDiyMesh } from './diy.js'
+import { DIY_DISPLAY_CATALOG, makeDiyMesh } from './diy.js'
 import { build } from './pipeline.js'
 import { audit, reference } from './geometry.js'
 import { clipboardImageFile } from '../lib/clipboard-image.js'
 import { FlatView, Options, PartEditor } from './Tools.jsx'
+import { validateParts } from '../lib/build-core.js'
+import { textureLabel } from '../lib/textures.js'
 import { applyChanges } from '../lib/tasks.js'
 import { formatTiling } from '../lib/tiling.js'
 
 function releaseMesh(mesh) {
+  if (mesh.isInstancedMesh) mesh.dispose()
   mesh.material.map?.dispose()
   mesh.material.dispose()
   if (mesh.material.map) mesh.geometry.dispose()
 }
 
-function Scene({ commands, parts, progress, selectedId, onSelect }) {
+function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
   const [failed, setFailed] = useState(false)
   const mountRef = useRef(null)
   const stateRef = useRef({})
@@ -70,6 +75,7 @@ function Scene({ commands, parts, progress, selectedId, onSelect }) {
     controls.maxDistance = 850
     const draw = () => renderer.render(scene, camera)
     controls.addEventListener('change', draw)
+    window.addEventListener('texture-ready', draw)
     let start
     el.onpointerdown = (e) => {
       start = e.isPrimary ? [e.clientX, e.clientY] : null
@@ -87,7 +93,8 @@ function Scene({ commands, parts, progress, selectedId, onSelect }) {
           group.children.filter((c) => c.visible),
           false,
         )[0]
-        if (hit) stateRef.current.onSelect?.(hit.object.userData.partId)
+        if (hit)
+          stateRef.current.onSelect?.(hit.object.userData.ids?.[hit.instanceId] ?? hit.object.userData.partId)
       }
       start = null
     }
@@ -117,7 +124,14 @@ function Scene({ commands, parts, progress, selectedId, onSelect }) {
       draw()
     }
     commands.current = (action) => {
-      if (typeof action === 'number') {
+      if (action?.pos) {
+        const direction = camera.position.clone().sub(controls.target).normalize()
+        controls.target.set(...action.pos)
+        camera.position
+          .copy(controls.target)
+          .addScaledVector(direction, Math.max(1.5, Math.hypot(...action.scale) * 2))
+        controls.update()
+      } else if (typeof action === 'number') {
         camera.position.sub(controls.target).multiplyScalar(action).add(controls.target)
         controls.update()
       } else fit(action === 'front')
@@ -136,6 +150,7 @@ function Scene({ commands, parts, progress, selectedId, onSelect }) {
     ro.observe(mount)
     stateRef.current = { group, fit, draw }
     return () => {
+      window.removeEventListener('texture-ready', draw)
       ro.disconnect()
       controls.dispose()
       group.children.forEach(releaseMesh)
@@ -163,15 +178,56 @@ function Scene({ commands, parts, progress, selectedId, onSelect }) {
       group.children.forEach(releaseMesh)
       group.clear()
     }
-    parts.forEach((p, i) => {
-      if (group.children[i]) return
-      const mesh = makeDiyMesh(p.diy, p.color, p.texture, p, p.scale)
-      mesh.position.set(...p.pos)
-      mesh.scale.set(...p.scale)
-      mesh.rotation.set(...p.rot.map((d) => (d * Math.PI) / 180))
-      mesh.userData = { original: p, opacity: mesh.material.opacity, partId: p.id, index: i, baseY: p.pos[1] }
-      group.add(mesh)
-    })
+    if (parts.length > 300) {
+      const batches = new Map()
+      for (const p of parts) {
+        const key = JSON.stringify([
+          p.diy,
+          p.color,
+          p.scale,
+          p.textureSlug,
+          p.tilingMode,
+          p.tilingValue,
+          p.tilingX,
+          p.tilingY,
+          p.offsetX,
+          p.offsetY,
+        ])
+        if (!batches.has(key)) batches.set(key, [])
+        batches.get(key).push(p)
+      }
+      for (const batch of batches.values()) {
+        const p = batch[0]
+        const proto = makeDiyMesh(p.diy, p.color, p.texture, p, p.scale)
+        const mesh = new THREE.InstancedMesh(proto.geometry, proto.material, batch.length)
+        mesh.userData.ids = batch.map((r) => r.id)
+        batch.forEach((r, i) => {
+          proto.position.set(...r.pos)
+          proto.scale.set(...r.scale)
+          proto.rotation.set(...r.rot.map(THREE.MathUtils.degToRad))
+          proto.updateMatrix()
+          mesh.setMatrixAt(i, proto.matrix)
+        })
+        mesh.receiveShadow = true
+        mesh.castShadow = true
+        group.add(mesh)
+      }
+    } else
+      parts.forEach((p, i) => {
+        if (group.children[i]) return
+        const mesh = makeDiyMesh(p.diy, p.color, p.texture, p, p.scale)
+        mesh.position.set(...p.pos)
+        mesh.scale.set(...p.scale)
+        mesh.rotation.set(...p.rot.map((d) => (d * Math.PI) / 180))
+        mesh.userData = {
+          original: p,
+          opacity: mesh.material.opacity,
+          partId: p.id,
+          index: i,
+          baseY: p.pos[1],
+        }
+        group.add(mesh)
+      })
     const sphere = new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere())
     Object.assign(stateRef.current, sphere)
     stateRef.current.fit()
@@ -181,8 +237,26 @@ function Scene({ commands, parts, progress, selectedId, onSelect }) {
     const { group } = stateRef.current
     if (!group) return
     group.children.forEach((mesh) => {
+      if (mesh.isInstancedMesh) {
+        const ids = mesh.userData.ids
+        let lo = 0,
+          hi = ids.length
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1
+          if (ids[mid] <= Math.ceil(progress)) lo = mid + 1
+          else hi = mid
+        }
+        mesh.count = lo
+        mesh.visible = lo > 0
+        return
+      }
       const t = progress - mesh.userData.index // 0..1 animasi jatuh
-      mesh.visible = t > 0
+      mesh.visible = t > 0 || (ghost && t === 0)
+      if (ghost && t === 0) {
+        mesh.position.y = mesh.userData.baseY
+        mesh.material.transparent = true
+        mesh.material.opacity = 0.22
+      }
       if (t > 0 && t < 1) {
         const e = 1 - Math.pow(1 - t, 3)
         mesh.position.y = mesh.userData.baseY + (1 - e) * 6
@@ -196,10 +270,13 @@ function Scene({ commands, parts, progress, selectedId, onSelect }) {
         }
       }
       const sel = mesh.userData.partId === selectedId
-      if (mesh.material.emissive) mesh.material.emissive.set(sel ? '#6044ae' : '#000000')
+      if (mesh.material.emissive) {
+        mesh.material.emissive.copy(mesh.material.color)
+        mesh.material.emissiveIntensity = sel ? 0.6 : mesh.userData.original.texture === 'Glowing' ? 1 : 0
+      }
     })
     stateRef.current.draw()
-  }, [progress, selectedId, parts])
+  }, [progress, selectedId, parts, ghost])
 
   return (
     <div ref={mountRef} className="scene">
@@ -239,17 +316,26 @@ function Catalog({ usedCounts, onPick }) {
     // lengkungnya, sehingga ketiganya tampak sama persis.
     const view = {
       'Right angle triangle': [-1.25, 0, 0.25],
-      'Equilateral triangle': [-1.25, 0, 0.25], 'Round rectangle': [-0.9, 0.65, 0],
-      'Square frame': [-1.25, 0.6, 0], 'Thin Square Frame': [-1.25, 0.6, 0],
-      'Thick Square Frame': [-1.25, 0.6, 0], 'Regular prism': [1.45, 0, 0],
-      'Wedge': [0, 0.55, 0], 'Corner wedge': [0, 0.45, 0],
-      'Arched': [-0.18, 0.38, 0], 'Thin Arch': [-0.18, 0.38, 0], 'Thick Arch': [-0.18, 0.38, 0],
-      'Eighth ball': [0, -0.7, 0], 'Arrowhead': [0, 0.45, 0],
+      'Equilateral triangle': [-1.25, 0, 0.25],
+      'Round rectangle': [-0.9, 0.65, 0],
+      'Square frame': [-1.25, 0.6, 0],
+      'Thin Square Frame': [-1.25, 0.6, 0],
+      'Thick Square Frame': [-1.25, 0.6, 0],
+      'Regular prism': [1.45, 0, 0],
+      Wedge: [0, 0.55, 0],
+      'Corner wedge': [0, 0.45, 0],
+      Arched: [-0.18, 0.38, 0],
+      'Thin Arch': [-0.18, 0.38, 0],
+      'Thick Arch': [-0.18, 0.38, 0],
+      'Eighth ball': [0, -0.7, 0],
+      Arrowhead: [0, 0.45, 0],
       // Ramp setengah-U diputar supaya permukaan cekung dan ujung
       // depan runcingnya menghadap kamera, bukan belakang tegaknya.
       'Half U-shaped table': [-0.12, 1.85, 0],
-      'Pentagram': [0, 0.55, 0.12], 'Heart': [0, 0.55, -0.2],
-      'Moon': [0, 0.55, 0.15], 'Four-leaf clover': [0, 0.55, 0.1],
+      Pentagram: [0, 0.55, 0.12],
+      Heart: [0, 0.55, -0.2],
+      Moon: [0, 0.55, 0.15],
+      'Four-leaf clover': [0, 0.55, 0.1],
     }
     const out = {}
     DIY_DISPLAY_CATALOG.forEach((name) => {
@@ -280,7 +366,7 @@ function Catalog({ usedCounts, onPick }) {
               key={name}
               className={'diy-cell' + (count ? ' used' : '')}
               onClick={() => onPick(name)}
-              title={MESH_ASLI.has(name) ? 'Mesh asli terekstrak' : 'Digambar ulang dari tangkapan layar'}
+              title={name}
             >
               {thumbs[name] ? <img src={thumbs[name]} alt={name} /> : <span className="diy-wait" />}
               <span className="diy-name">{name}</span>
@@ -289,10 +375,7 @@ function Catalog({ usedCounts, onPick }) {
           )
         })}
       </div>
-      <p className="catalog-note">
-        Bentuk karakter, ikon, lampu, dan Invisible Wall disembunyikan dari katalog. Cube, Cylinder,
-        Sphere, dan Pyramid menggunakan mesh asli. Bentuk lainnya digambar ulang dari tangkapan layar.
-      </p>
+      <p className="catalog-note">Pilih bentuk yang dipakai untuk melihat posisinya di model.</p>
     </div>
   )
 }
@@ -315,14 +398,52 @@ const source = {
   byok: 'AI pribadi',
 }
 
-function download(model) {
-  const rows = model.parts.map((p) =>
-    [
-      p.id + '. ' + p.label + ' — ' + p.diy + ' ' + p.color + (p.texture && p.texture !== 'No texture' ? ' · tekstur ' + p.texture + ' · ' + formatTiling(p) : ''),
-      'Tahap ' + p.step + ' • ' + p.stepName,
-      'Posisi ' + format(p.pos) + ' | Skala ' + format(p.scale) + ' | Rotasi ' + format(p.rot),
-    ].join('\n'),
+function guideRows(parts) {
+  const copies = copyGroups(parts),
+    rows = []
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i],
+      copy = copies.get(p.id)
+    if (copy) {
+      rows.push({
+        ...p,
+        copy,
+        label:
+          'Grup & Salin #' +
+          copy.base +
+          '–' +
+          (copy.base + copy.end - p.id) +
+          ' · geser ' +
+          format(copy.delta) +
+          ' m',
+      })
+      i = copy.end - 1
+    } else rows.push(p)
+  }
+  return rows
+}
+function linesFor(model) {
+  return guideRows(model.parts).map((p) =>
+    p.copy
+      ? p.id + '. ' + p.label
+      : [
+          p.id +
+            '. ' +
+            p.label +
+            ' — ' +
+            p.diy +
+            ' ' +
+            p.color +
+            (p.texture && p.texture !== 'No texture'
+              ? ' · tekstur ' + textureLabel(p) + ' · ' + formatTiling(p)
+              : ''),
+          'Tahap ' + p.step + ' • ' + p.stepName,
+          'Posisi ' + format(p.pos) + ' | Skala ' + format(p.scale) + ' | Rotasi ' + format(p.rot),
+        ].join('\n'),
   )
+}
+function download(model) {
+  const rows = linesFor(model)
   const link = document.createElement('a')
   link.href = URL.createObjectURL(
     new Blob(
@@ -334,11 +455,37 @@ function download(model) {
       { type: 'text/plain;charset=utf-8' },
     ),
   )
-  link.download = 'Panduan-Uni.txt'
+  link.download = 'Panduan-DIY.txt'
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
+function restore(rows) {
+  if (!Array.isArray(rows) || !rows.length || rows.length > 20000) throw Error('Jumlah bagian tidak valid.')
+  return rows.map((r, i) => {
+    const part = validateParts([r])?.[0]
+    if (!part) throw Error('DIY tidak terdaftar.')
+    return {
+      ...part,
+      id: i + 1,
+      uid: Number.isSafeInteger(r.uid) && r.uid > 0 ? r.uid : i + 1,
+      ...(Number.isInteger(r.anchor) && r.anchor > 0 && r.anchor <= i ? { anchor: r.anchor } : {}),
+      ...(typeof r.module === 'string' ? { module: r.module.slice(0, 50) } : {}),
+      ...(Number.isInteger(r.copyOf) && r.copyOf > 0 && r.copyOf <= i ? { copyOf: r.copyOf } : {}),
+    }
+  })
+}
+function exportJson(model) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(
+    new Blob([JSON.stringify({ title: model.title, brief: model.brief, parts: model.parts })], {
+      type: 'application/json',
+    }),
+  )
+  link.download = 'Build-AI.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
 const emptyModel = { parts: [], brief: '' }
 const prefix = 'buildai.chat.'
 function loadHistory() {
@@ -347,7 +494,7 @@ function loadHistory() {
     for (const key of Object.keys(localStorage)) {
       if (!key.startsWith(prefix)) continue
       try {
-        const item = JSON.parse(localStorage.getItem(key))
+        const item = deserialize(localStorage.getItem(key))
         if (
           key === prefix + item.id &&
           Array.isArray(item.messages) &&
@@ -370,8 +517,14 @@ function loadHistory() {
                       ),
                   ))),
           )
-        )
+        ) {
+          for (const m of item.messages)
+            if (m.result) {
+              m.result.parts = restore(m.result.parts)
+              if (m.result.original) m.result.original = restore(m.result.original)
+            }
           rows.push(item)
+        }
       } catch {}
     }
   } catch {}
@@ -416,6 +569,8 @@ export default function App() {
   const editor = useRef(null),
     checks = useRef(null)
   const parts = draft.length ? draft : model.parts
+  const guide = useMemo(() => guideRows(parts), [parts])
+  const nextCopy = useMemo(() => new Map(guide.filter((p) => p.copy).map((p) => [p.id, p.copy.end])), [guide])
   const issues = useMemo(() => (busy ? [] : audit(parts)), [parts, busy])
   const showing = draft.length ? parts.length : progress
   useEffect(() => {
@@ -423,11 +578,51 @@ export default function App() {
   }, [editing])
   const index = Math.min(parts.length - 1, Math.max(0, Math.ceil(showing) - 1))
   const current = parts[index]
-  const selected = focus || (tab === 'Panduan' && progress > 0 ? current.id : null)
+  const selected = focus || (tab === 'Panduan' && progress > 0 ? current?.id : null)
   const counts = useMemo(() => parts.reduce((c, p) => ({ ...c, [p.diy]: (c[p.diy] || 0) + 1 }), {}), [parts])
   const steps = useMemo(() => parts.filter((p, i) => p.step !== parts[i - 1]?.step), [parts])
-  const context = revise ? 'Desain sebelumnya: ' + model.brief + '\nRevisi: ' : ''
-  const limit = 500 - context.length
+  const limit = 500
+  const [compare, setCompare] = useState(false)
+  const [onlyChanges, setOnlyChanges] = useState(false)
+  useEffect(() => {
+    if (tab !== 'Panduan') setCompare(false)
+  }, [tab])
+  const versions = messages.flatMap((m) => (m.result ? [m.result] : []))
+  const version = versions.indexOf(model)
+  const chosen = parts[selected - 1]
+  const scopeId = focus || (progress > 0 && progress < parts.length ? Math.ceil(progress) : null)
+  useEffect(() => {
+    if (!busy && !playing && model.parts.length && version >= 0) {
+      try {
+        localStorage.setItem('guide:' + chatId, JSON.stringify([version, Math.ceil(progress)]))
+      } catch {}
+    }
+  }, [version, model, chatId, progress, playing, busy])
+  async function importJson(e) {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      if (file.size > 10000000) throw Error()
+      const data = JSON.parse(await file.text())
+      const title = String(data.title || 'Model impor').slice(0, 100)
+      const result = {
+        title,
+        brief: String(data.brief || title).slice(0, 500),
+        parts: restore(data.parts),
+        source: 'manual',
+      }
+      switchChat()
+      dirty.current = true
+      setMessages([
+        { user: true, text: title },
+        { text: 'Diimpor dari JSON', result },
+      ])
+      open(result)
+    } catch {
+      setWarning('File JSON tidak valid atau terlalu besar.')
+    }
+  }
 
   useEffect(() => {
     try {
@@ -447,12 +642,12 @@ export default function App() {
     const tick = (now) => {
       const dt = Math.min(100, now - last) / 1000
       last = now
-      setProgress((p) => Math.min(parts.length, p + dt * speed))
+      setProgress((p) => Math.min(parts.length, nextCopy.get(Math.floor(p) + 1) ?? p + dt * speed))
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [playing, speed, parts])
+  }, [playing, speed, parts, nextCopy])
   useEffect(() => {
     if (progress >= parts.length) setPlaying(false)
   }, [progress, parts])
@@ -460,10 +655,15 @@ export default function App() {
   useEffect(() => {
     if (!dirty.current || !messages.length || busy) return
     dirty.current = false
-    const item = { id: chatId, updated: Date.now(), messages }
+    const item = {
+      id: chatId,
+      name: history.find((h) => h.id === chatId)?.name,
+      updated: Date.now(),
+      messages,
+    }
     setHistory((old) => [item, ...old.filter((c) => c.id !== chatId)])
     try {
-      localStorage.setItem(prefix + chatId, JSON.stringify(item))
+      localStorage.setItem(prefix + chatId, serialize(item))
       setWarning('')
     } catch {
       setWarning('Riwayat terbaru belum tersimpan. Periksa ruang penyimpanan browser.')
@@ -507,7 +707,14 @@ export default function App() {
     const thread = item?.messages || []
     setChatId(item?.id || crypto.randomUUID())
     setMessages(thread)
-    open([...thread].reverse().find((m) => m.result)?.result || emptyModel)
+    const builds = thread.flatMap((m) => (m.result ? [m.result] : []))
+    let saved
+    try {
+      saved = JSON.parse(localStorage.getItem('guide:' + item?.id))
+    } catch {}
+    open(builds[saved?.[0]] || builds.at(-1) || emptyModel)
+    if (builds[saved?.[0]] && Number.isInteger(saved[1]))
+      setProgress(Math.max(0, Math.min(saved[1], builds[saved[0]].parts.length)))
     setTab('Chat')
     setInput('')
     archive.current.close()
@@ -515,6 +722,7 @@ export default function App() {
   function removeChat(item) {
     if (!window.confirm('Hapus percakapan dan semua hasil build di dalamnya?')) return
     try {
+      localStorage.removeItem('guide:' + item.id)
       localStorage.removeItem(prefix + item.id)
     } catch {
       window.alert('Riwayat gagal dihapus.')
@@ -528,6 +736,10 @@ export default function App() {
     setFocus(null)
     setProgress(Math.max(0, Math.min(parts.length, n)))
   }
+  function inspectCopy(p) {
+    seek(p.copy.end)
+    setFocus(p.id)
+  }
   function inspect(id) {
     if (busy) return
     seek(Math.max(id, Math.ceil(progress)))
@@ -535,6 +747,8 @@ export default function App() {
     setTab('Panduan')
   }
   function open(result) {
+    setCompare(false)
+    setOnlyChanges(false)
     setModel(result)
     setProgress(result.parts.length)
     setFocus(null)
@@ -550,11 +764,12 @@ export default function App() {
   async function send(value = input, target = null, resume = null) {
     const prompt = value.trim() || (image ? 'Buat model DIY sesuai gambar referensi.' : '')
     if (!prompt || busy || reading || prompt.length > (target || resume ? 500 : limit)) return
-    const brief = target || resume ? prompt : context + prompt
+    const brief = prompt
     const mode = resume?.quality || quality
     setInput('')
     setPlaying(false)
     setTab('Chat')
+    setCompare(false)
     setFocus(null)
     dirty.current = true
     const controller = new AbortController()
@@ -588,8 +803,9 @@ export default function App() {
       try {
         localStorage.setItem(
           prefix + chatId,
-          JSON.stringify({
+          serialize({
             id: chatId,
+            name: history.find((h) => h.id === chatId)?.name,
             updated: last,
             messages: [
               ...messages,
@@ -609,6 +825,8 @@ export default function App() {
         effort: resume?.effort || effortFor(mode, effort),
         reviewEnabled,
         base: model,
+        scope: scopeId,
+        revise: revise && !resume && !target,
         image: target ? null : image,
         cfg,
         signal: controller.signal,
@@ -617,6 +835,8 @@ export default function App() {
         target,
         resume,
       })
+      let uid = Math.max(0, ...model.parts.map((p) => p.uid || p.id))
+      result.parts = result.parts.map((p, i) => (p.uid ? p : { ...p, uid: target || revise ? ++uid : i + 1 }))
       open(result)
       if (!target) setImage(null)
       setMessages((m) => [...m, { text: note, result, seconds: Math.ceil((Date.now() - start) / 1000) }])
@@ -654,7 +874,7 @@ export default function App() {
         <strong>
           Build <em>AI</em>
         </strong>
-        <small>DIY Uni Studio</small>
+        <small>DIY Studio</small>
         <div className="actions">
           <button disabled={busy} className="primary" onClick={() => switchChat()}>
             + Chat baru
@@ -680,11 +900,29 @@ export default function App() {
         {history.map((item) => (
           <div key={item.id}>
             <button aria-pressed={item.id === chatId} onClick={() => switchChat(item)}>
-              {item.messages[0].text}
+              {item.name || item.messages[0].text}
               <small>
                 {new Date(item.updated).toLocaleString('id-ID')} ·{' '}
                 {item.messages.filter((m) => m.result).length} build
               </small>
+            </button>
+            <button
+              onClick={() => {
+                const name = window
+                  .prompt('Nama chat', item.name || item.messages[0].text)
+                  ?.trim()
+                  .slice(0, 80)
+                if (!name) return
+                const updated = { ...item, name }
+                try {
+                  localStorage.setItem(prefix + item.id, serialize(updated))
+                  setHistory((h) => h.map((c) => (c.id === item.id ? updated : c)))
+                } catch {
+                  setWarning('Nama belum tersimpan.')
+                }
+              }}
+            >
+              Ubah nama
             </button>
             <button onClick={() => removeChat(item)}>Hapus</button>
           </div>
@@ -693,6 +931,18 @@ export default function App() {
       <dialog ref={settings}>
         <form method="dialog">
           <h2>AI pribadi</h2>
+          <label>
+            Impor model JSON
+            <input
+              type="file"
+              accept=".json"
+              disabled={busy}
+              onChange={(e) => {
+                settings.current.close()
+                importJson(e)
+              }}
+            />
+          </label>
           <p>
             Kosongkan key untuk memakai server situs. Key pribadi hanya aktif selama halaman terbuka dan
             dikirim langsung ke alamat HTTPS di bawah. Gunakan penyedia tepercaya.
@@ -720,7 +970,7 @@ export default function App() {
               const parts = applyChanges(model.parts, [patch], editing.id)
               editor.current.close()
               record(
-                { ...model, parts, original: undefined, source: 'manual' },
+                { ...model, parts, changed: [editing.id], original: undefined, source: 'manual' },
                 'Perubahan #' + editing.id + ' · ' + editing.label,
               )
             }}
@@ -774,9 +1024,7 @@ export default function App() {
                   <div className="intro">
                     <b>✦ &nbsp; ASISTEN BUILD</b>
                     <h2>Mau bikin apa?</h2>
-                    <p>
-                      Ceritakan bentuk, warna, dan detailnya. Ikuti panduan untuk merakitnya sendiri di Uni.
-                    </p>
+                    <p>Ceritakan bentuk, warna, dan detailnya. Ikuti panduan untuk merakitnya sendiri.</p>
                     {!messages.length && (
                       <div className="ideas">
                         {ideas.map((v) => (
@@ -861,10 +1109,15 @@ export default function App() {
                       <input
                         type="checkbox"
                         checked={revise}
-                        disabled={busy || model.brief.length > 425}
+                        disabled={busy}
                         onChange={(e) => setRevise(e.target.checked)}
                       />{' '}
-                      Revisi dari deskripsi sebelumnya
+                      Revisi model aktif{' '}
+                      {parts.length > 300
+                        ? scopeId
+                          ? ' · ' + (parts[scopeId - 1]?.module || '#' + scopeId)
+                          : ' · pilih blok di peta'
+                        : ''}
                     </label>
                   )}
                   <Options
@@ -940,45 +1193,106 @@ export default function App() {
                 <button className="primary" onClick={seekFirst}>
                   Mulai dari awal
                 </button>
-                <button onClick={() => download(model)}>Unduh TXT</button>
-                <button disabled={!selected} onClick={() => setEditing(parts[selected - 1])}>
+                <button onClick={() => download(model)}>TXT</button>
+                <button onClick={() => exportJson(model)}>JSON</button>
+                <button onClick={() => window.print()}>PDF</button>
+                {version > 0 && (
+                  <button aria-pressed={compare} onClick={() => setCompare(!compare)}>
+                    {compare ? 'Kembali ke hasil' : 'Bandingkan'}
+                  </button>
+                )}
+                {versions.length > 1 && (
+                  <>
+                    <button disabled={version < 1} onClick={() => open(versions[version - 1])}>
+                      Urungkan
+                    </button>
+                    <button
+                      disabled={version < 0 || version >= versions.length - 1}
+                      onClick={() => open(versions[version + 1])}
+                    >
+                      Ulangi
+                    </button>
+                  </>
+                )}
+                {model.changed?.length > 0 && (
+                  <button aria-pressed={onlyChanges} onClick={() => setOnlyChanges(!onlyChanges)}>
+                    {onlyChanges ? 'Semua bagian' : 'Hanya revisi'}
+                  </button>
+                )}
+                {chosen && (
+                  <>
+                    <button onClick={() => commands.current?.(chosen)}>Fokus</button>
+                    <button
+                      onClick={() =>
+                        record(
+                          {
+                            ...model,
+                            parts: parts.map((p) => (p === chosen ? { ...p, locked: !p.locked } : p)),
+                            changed: [selected],
+                          },
+                          chosen.label + (chosen.locked ? ' dibuka' : ' dikunci'),
+                        )
+                      }
+                    >
+                      {chosen.locked ? 'Buka kunci' : 'Kunci'}
+                    </button>
+                  </>
+                )}
+                <button
+                  disabled={!selected || chosen?.locked}
+                  onClick={() => setEditing(parts[selected - 1])}
+                >
                   Edit #{selected || '–'}
                 </button>
                 <p>Urutan X / Y / Z · Y ke atas. Pilih bagian untuk melihatnya di model.</p>
               </div>
               <div className="list">
-                {parts.map((p, i) => (
-                  <React.Fragment key={p.id}>
-                    {p.step !== parts[i - 1]?.step && (
-                      <h3>
-                        {p.step} · {p.stepName}
-                      </h3>
-                    )}
-                    <button
-                      className="row"
-                      ref={p.id === selected ? active : null}
-                      aria-pressed={p.id === selected}
-                      onClick={() => seek(p.id)}
-                    >
-                      <span>
-                        {p.id}. {p.label}
-                      </span>
-                      <small>{p.diy}</small>
-                      {p.id === selected && (
-                        <section>
-                          Posisi pusat (m)　{format(p.pos)}
-                          <br />
-                          Skala DIY　{format(p.scale)}
-                          <br />
-                          Rotasi (°)　{format(p.rot)}
-                          <br />
-                          <i style={{ background: p.color }} /> {p.color}{p.texture && p.texture !== 'No texture' ? ' · ' + p.texture : ''}
-                          {formatTiling(p) && (<><br />{formatTiling(p)}</>)}
-                        </section>
+                {guide.map((p, i) =>
+                  onlyChanges && !model.changed?.includes(p.id) ? null : (
+                    <React.Fragment key={p.id}>
+                      {(p.step !== guide[i - 1]?.step || (p.module !== guide[i - 1]?.module && !p.copy)) && (
+                        <h3>
+                          {p.step} · {p.stepName}
+                        </h3>
                       )}
-                    </button>
-                  </React.Fragment>
-                ))}
+                      <button
+                        className="row"
+                        ref={p.id === selected ? active : null}
+                        aria-pressed={p.id === selected}
+                        onClick={() => (p.copy ? inspectCopy(p) : seek(p.id))}
+                      >
+                        <span>
+                          {p.id}. {p.label} {p.locked ? '🔒' : ''}
+                        </span>
+                        <small>{p.diy}</small>
+                        {p.id === selected && (
+                          <section>
+                            {p.anchor && parts[p.anchor - 1] && (
+                              <>
+                                Dari #{p.anchor} ·{' '}
+                                {format(p.pos.map((x, k) => x - parts[p.anchor - 1].pos[k]))} m<br />
+                              </>
+                            )}
+                            Posisi pusat (m)　{format(p.pos)}
+                            <br />
+                            Skala DIY　{format(p.scale)}
+                            <br />
+                            Rotasi (°)　{format(p.rot)}
+                            <br />
+                            <i style={{ background: p.color }} /> {p.color}
+                            {p.texture && p.texture !== 'No texture' ? ' · ' + textureLabel(p) : ''}
+                            {formatTiling(p) && (
+                              <>
+                                <br />
+                                {formatTiling(p)}
+                              </>
+                            )}
+                          </section>
+                        )}
+                      </button>
+                    </React.Fragment>
+                  ),
+                )}
               </div>
             </>
           )}
@@ -992,7 +1306,9 @@ export default function App() {
               <div>
                 <h2>{draft.length ? 'Sedang dirakit' : model.title}</h2>
                 <small>
-                  {parts.length} bagian · {steps.length} tahap · {Object.keys(counts).length} jenis DIY
+                  {parts.length} bagian ·{' '}
+                  {parts[0]?.module ? guide.length + ' langkah' : steps.length + ' tahap'} ·{' '}
+                  {Object.keys(counts).length} jenis DIY
                 </small>
               </div>
               {busy ? (
@@ -1003,13 +1319,23 @@ export default function App() {
             </div>
             <div className="view">
               <Scene
+                ghost={tab === 'Panduan' && !playing && !busy}
                 commands={commands}
-                parts={parts}
-                progress={showing}
+                parts={compare && version > 0 ? versions[version - 1].parts : parts}
+                progress={compare && version > 0 ? versions[version - 1].parts.length : showing}
                 selectedId={selected}
-                onSelect={inspect}
+                onSelect={compare ? () => {} : inspect}
               />
               <div className="tools">
+                <button
+                  onClick={(e) =>
+                    document.fullscreenElement
+                      ? document.exitFullscreen()
+                      : e.currentTarget.closest('.view').requestFullscreen?.()
+                  }
+                >
+                  Layar
+                </button>
                 {[
                   ['Perbesar', 0.8, '+'],
                   ['Perkecil', 1.25, '−'],
@@ -1026,7 +1352,7 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              <small>Seret untuk memutar · Klik bagian untuk detail</small>
+              <small>{compare ? 'Versi sebelumnya' : 'Seret untuk memutar · Klik bagian untuk detail'}</small>
             </div>
             {!busy && (
               <div className="playback">
@@ -1065,7 +1391,7 @@ export default function App() {
                   <button
                     aria-label="Bagian berikutnya"
                     disabled={progress >= parts.length}
-                    onClick={() => seek(Math.floor(progress) + 1)}
+                    onClick={() => seek(nextCopy.get(Math.floor(progress) + 1) ?? Math.floor(progress) + 1)}
                   >
                     ›
                   </button>
@@ -1085,6 +1411,15 @@ export default function App() {
           </article>
         )}
       </main>
+      {tab === 'Panduan' && (
+        <div className="print-guide">
+          <h2>{model.title}</h2>
+          <p>Posisi pusat X / Y / Z dalam meter · Y ke atas</p>
+          {linesFor(model).map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+        </div>
+      )}
     </div>
   )
 

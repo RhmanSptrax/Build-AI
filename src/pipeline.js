@@ -1,6 +1,8 @@
+import { vehicle } from './vehicles.js'
 import { generateWithAI, generateWithBackend, generateLocal, validateParts } from './generator.js'
-import { audit, render, corrected, groundVehicle } from './geometry.js'
-import { applyChanges } from '../lib/tasks.js'
+import { city } from './city.js'
+import { construction, audit, render, corrected, groundVehicle } from './geometry.js'
+import { applyChanges, reviseParts } from '../lib/tasks.js'
 import { formula } from './formula.js'
 
 export async function build({
@@ -15,6 +17,8 @@ export async function build({
   preview,
   base,
   target,
+  revise,
+  scope,
   resume,
 }) {
   const personal = !!cfg.apiKey.trim()
@@ -24,14 +28,71 @@ export async function build({
       ? generateWithAI(brief, cfg, progress, abort, job)
       : generateWithBackend(brief, progress, abort, job)
   const special = (phase) => (e) => report({ type: phase, contactOnly: e.type === 'ping' })
+  if ((revise || target) && !resume && base.parts.length > 300) {
+    const id = target || scope
+    const selected = base.parts[id - 1]
+    if (!selected) throw Error('Pilih blok pada peta sebelum merevisi.')
+    const rows = selected.module ? base.parts.filter((p) => p.module === selected.module) : [selected]
+    if (rows.length > 300) throw Error('Blok ini terlalu besar.')
+    const start = rows[0].id - 1
+    report({ type: 'edit' })
+    const patch = await invoke(
+      {
+        revise: !target,
+        target: target ? target - start : undefined,
+        base: rows.map((p, i) => ({ ...p, id: i + 1 })),
+        quality,
+        effort,
+        image,
+      },
+      special('edit'),
+    )
+    const local = reviseParts(
+      rows.map((p, i) => ({ ...p, id: i + 1 })),
+      patch,
+      brief,
+    )
+    const delta = local.parts.length - rows.length
+    const merged = [
+      ...base.parts.slice(0, start),
+      ...local.parts.map((p) => ({ ...p, module: selected.module })),
+      ...base.parts.slice(start + rows.length),
+    ]
+    if (merged.length > 20000) throw Error('Batas peta tercapai.')
+    const parts = merged.map((p, i) => ({
+      ...p,
+      id: i + 1,
+      copyOf: p.copyOf > start + rows.length ? p.copyOf + delta : p.copyOf,
+    }))
+    return {
+      result: { ...base, parts, changed: local.changed.map((n) => n + start), original: undefined },
+      note: (selected.module || selected.label) + ' · ' + local.summary,
+    }
+  }
+  if (revise && !target && !resume) {
+    report({ type: 'edit' })
+    const patch = await invoke({ revise: true, base: base.parts, quality, effort, image }, special('edit'))
+    const update = reviseParts(base.parts, patch, brief)
+    return {
+      result: { ...base, ...update, original: undefined, source: personal ? 'byok' : 'server' },
+      note: update.summary,
+    }
+  }
   if (target) {
+    if (base.parts[target - 1]?.locked) throw Error('Buka kunci bagian ini dahulu.')
     report({ type: 'edit' })
     const { changes } = await invoke({ target, base: base.parts, quality }, special('edit'))
     const parts = applyChanges(base.parts, changes, target)
     if (JSON.stringify(parts[target - 1]) === JSON.stringify(base.parts[target - 1]))
       throw Error('Bagian belum berubah. Perjelas warna, ukuran atau posisinya.')
     return {
-      result: { ...base, parts, source: personal ? 'byok' : 'server' },
+      result: {
+        ...base,
+        parts,
+        changed: [target],
+        original: undefined,
+        source: personal ? 'byok' : 'server',
+      },
       note: 'Hanya bagian #' + target + ' yang direvisi.',
     }
   }
@@ -43,13 +104,19 @@ export async function build({
     if (!reference) throw Error('Gambar tidak terbaca.')
     report({ type: 'reference', reference })
   }
-  let result = !image && !resume && formula(brief, quality)
+  let result =
+    !image && !resume && (city(brief, quality) || vehicle(brief, quality) || formula(brief, quality))
   let note = ''
   let partial = resume?.parts || []
   const show = (parts, complete) => preview(parts, complete, reference)
   if (resume) show(partial)
   if (result) {
-    note = 'Rancangan F1 lokal.'
+    note =
+      result.source === 'formula'
+        ? 'Rancangan F1 lokal.'
+        : result.parts[0].module
+          ? 'Peta modular lokal. Gunakan Grup & Salin di panduan.'
+          : 'Rancangan kendaraan lokal.'
   } else {
     for (let attempt = 0; attempt < 2; attempt++) {
       const prefix = partial.slice()
@@ -93,9 +160,8 @@ export async function build({
         ) {
           // A single smaller retry only after a timed-out provider request.
           report({ type: 'retry' })
-          note = 'Permintaan awal belum menghasilkan model. Hasil memakai mode Cepat.'
-          effort = 'none'
-          quality = 'Cepat'
+          note = 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
+          effort = 'low'
           continue
         }
         if (partial.length) {
@@ -144,6 +210,8 @@ export async function build({
     result.original = result.parts
     result.parts = grounded
   }
+  const building = /rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(brief)
+  if (building && !result.parts[0].module) result.parts = construction(result.parts)
   show(result.parts, result)
   if (reviewEnabled && quality !== 'Cepat' && result.source !== 'lokal') {
     report({ type: 'review', count: result.parts.length, total: result.parts.length, label: null })
@@ -152,7 +220,11 @@ export async function build({
         .slice(0, 25)
         .map((x) => '#' + x.id + ' ' + x.reason)
         .join(', ')
-      const screenshot = render(result.parts).toDataURL('image/jpeg', 0.82)
+      const screenshot = render(
+        result.parts,
+        [0, 0.76, Math.PI / 2, Math.PI, -Math.PI / 2, [0, Math.PI / 2]],
+        288,
+      ).toDataURL('image/jpeg', 0.82)
       const { changes } = await invoke(
         { quality, reference, review: true, image: screenshot, base: result.parts, issues },
         special('review'),
@@ -176,5 +248,6 @@ export async function build({
         : ' Pemeriksaan visual AI tidak tersedia. Model tetap disimpan.'
     }
   }
+  if (building && !result.parts[0].module) result.parts = construction(result.parts)
   return { result, note: note.trim() }
 }

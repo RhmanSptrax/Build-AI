@@ -636,3 +636,14 @@ dialog input {
 .tiling-row input[type=number]{width:72px}
 .tiling-row input[type=range]{flex:1}
 .tiling small{display:block;color:#5b6474}
+
+.print-guide {display:none}
+.view:fullscreen {background:#edf2fa;width:100vw;height:100vh}
+.guide {max-height:36%;overflow:auto}
+.row span {overflow-wrap:anywhere}
+@media print {
+  body,html,#root,#root>div {overflow:visible!important;height:auto!important;display:block!important}
+  #root>div>*:not(.print-guide){display:none!important}
+  .print-guide {display:block;white-space:pre-line;font:11pt/1.5 sans-serif}
+  .print-guide p{break-inside:avoid;padding:8pt 0;border-bottom:1px solid #ddd}
+}

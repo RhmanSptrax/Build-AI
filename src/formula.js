@@ -14,9 +14,9 @@ const P = (diy, label, pos, scale, color, step, stepName, rot = [0, 0, 0]) =>
 
 function buildF1(paint, darkPaint) {
   n = 0; const a = []
-  const RED = paint, DARKRED = darkPaint, CARBON = '#14171c', TIRE = '#101114',
-    WHITE = '#f5f5f5', YELLOW = '#ffd500', METAL = '#9aa3ad', GREY = '#2b2f36',
-    BLUE = '#1d4ed8', ORANGE = '#f97316'
+  const RED = paint, DARKRED = darkPaint, CARBON = '#1b1b1b', TIRE = '#1b1b1b',
+    WHITE = '#ffffff', YELLOW = '#e5da4f', METAL = '#b59b99', GREY = '#392936',
+    BLUE = '#3d4ad6', ORANGE = '#fb6b1d'
   const S1 = 'Lantai dan sasis', S2 = 'Sayap depan dan hidung', S3 = 'Kokpit dan halo',
     S4 = 'Sidepod', S5 = 'Airbox dan penutup mesin', S6 = 'Sayap belakang dan diffuser',
     S7 = 'Roda', S8 = 'Suspensi dan detail akhir'
@@ -55,7 +55,7 @@ function buildF1(paint, darkPaint) {
 
   // ---- Tahap 1: lantai membulat, plank, sasis elips ----
   plate('Lantai utama', -0.15, 0.085, 0, 3.9, 1.78, 0.04, CARBON, 1, S1)
-  plate('Plank kayu', 0.1, 0.055, 0, 3.4, 0.30, 0.03, '#8b5e3c', 1, S1)
+  plate('Plank kayu', 0.1, 0.055, 0, 3.4, 0.30, 0.03, '#8f564e', 1, S1)
   plate('Blok skid depan', 1.9, 0.045, 0, 0.5, 0.2, 0.03, METAL, 1, S1)
   plate('Blok skid belakang', -1.5, 0.045, 0, 0.5, 0.2, 0.03, METAL, 1, S1)
   a.push(P('Wedge', 'Tea tray', [2.12, 0.14, 0], [0.85, 0.17, 0.70], CARBON, 1, S1))
@@ -121,9 +121,9 @@ function buildF1(paint, darkPaint) {
   sides.forEach(s => {
     // dinding kokpit cangkang melengkung
     a.push(P('Semi tube', 'Dinding kokpit', [0.52, 0.50, s * 0.31], [0.36, 1.18, 0.22], RED, 3, S3, [0, 0, 90]))
-    panel('Headrest samping', 0.10, 0.74, s * 0.20, 0.36, 0.23, 0.09, '#20242b', 3, S3)
+    panel('Headrest samping', 0.10, 0.74, s * 0.20, 0.36, 0.23, 0.09, '#1a2225', 3, S3)
   })
-  panel('Headrest belakang', -0.04, 0.74, 0, 0.42, 0.27, 0.10, '#20242b', 3, S3, [0, 90, 0])
+  panel('Headrest belakang', -0.04, 0.74, 0, 0.42, 0.27, 0.10, '#1a2225', 3, S3, [0, 90, 0])
   panel('Sandaran kursi', 0.02, 0.56, 0, 0.40, 0.44, 0.08, GREY, 3, S3, [0, 90, 14])
   a.push(P('Body', 'Bahu pembalap', [0.18, 0.62, 0], [0.55, 0.55, 0.55], BLUE, 3, S3, [0, 0, 72]))
   sides.forEach(s => {
@@ -136,7 +136,7 @@ function buildF1(paint, darkPaint) {
   panel('Spoiler helm', 0.165, 0.93, 0, 0.05, 0.06, 0.26, CARBON, 3, S3, [0, 90, 0])
   // setir
   a.push(P('Thick Ring', 'Setir', [0.74, 0.72, 0], [0.37, 0.34, 0.37], CARBON, 3, S3, [0, 0, 90]))
-  a.push(P('Square board', 'Layar setir', [0.72, 0.75, 0], [0.17, 0.5, 0.21], '#0ea5e9', 3, S3, [0, 0, 90]))
+  a.push(P('Square board', 'Layar setir', [0.72, 0.75, 0], [0.17, 0.5, 0.21], '#2e8fd6', 3, S3, [0, 0, 90]))
   beam([0.72, 0.70, 0], [0.96, 0.61, 0], 0.03, CARBON, 3, S3, 'Kolom setir')
   // halo asli: pilar tengah depan, dua lengan melengkung mengelilingi
   // kokpit, dudukan belakang — bukan ring penuh
@@ -221,7 +221,7 @@ function buildF1(paint, darkPaint) {
     a.push(P('Semi tube', 'Pelindung knalpot samping', [-2.08, 0.60, s * 0.23], [0.32, 0.36, 0.32], GREY, 5, S5, [0, 0, 90]))
   })
   panel('Rumah lampu hujan', -2.44, 0.42, 0, 0.15, 0.21, 0.11, CARBON, 5, S5, [0, 90, 0])
-  panel('Lampu hujan', -2.50, 0.42, 0, 0.10, 0.15, 0.05, '#ff2222', 5, S5, [0, 90, 0])
+  panel('Lampu hujan', -2.50, 0.42, 0, 0.10, 0.15, 0.05, '#e83b3b', 5, S5, [0, 90, 0])
   a.push(P('Thin Square Frame', 'Bingkai lampu hujan', [-2.52, 0.42, 0], [0.18, 0.21, 0.7], CARBON, 5, S5, [0, 90, 0]))
   a.push(P('Thick Hollow Cylinder', 'Cincin pengisi bahan bakar', [-0.62, 0.88, 0.17], [0.13, 0.06, 0.13], METAL, 5, S5))
   a.push(P('Thin Hollow Cylinder', 'Cincin sensor airbox', [-0.32, 1.07, -0.17], [0.10, 0.05, 0.10], GREY, 5, S5))
@@ -337,12 +337,12 @@ export function formula(prompt, quality) {
     )
   if (!match) return null
   const paints = {
-    merah: ['#e10600', '#a80400'],
-    biru: ['#225ce0', '#173f9e'],
-    hitam: ['#343743', '#1d2029'],
-    kuning: ['#ffca1b', '#d9a400'],
-    hijau: ['#00846c', '#00594a'],
-    putih: ['#eff3ff', '#c3cbdd'],
+    merah: ['#cd2c37', '#7d2a26'],
+    biru: ['#3d4ad6', '#2252a1'],
+    hitam: ['#3e3546', '#1a2225'],
+    kuning: ['#e5da4f', '#e2a13a'],
+    hijau: ['#0b8a8f', '#1c574b'],
+    putih: ['#ffffff', '#bfdcdc'],
   }
   const [paint, darkPaint] = paints[match[1]] || paints.merah
   let parts = buildF1(paint, darkPaint)

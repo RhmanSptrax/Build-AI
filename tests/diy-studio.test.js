@@ -20,8 +20,8 @@ test('No unrelated default model', () => {
 test('Floor count, component color and roof style', () => {
   const { parts } = generateLocal('rumah dua lantai atap biru pintu merah')
   assert.ok(parts.length > generateLocal('rumah').parts.length)
-  assert.equal(parts.find((p) => p.label === 'Atap kiri').color, '#3267bb')
-  assert.equal(parts.find((p) => p.label === 'Pintu').color, '#d94242')
+  assert.equal(parts.find((p) => p.label === 'Atap kiri').color, '#3a5eb7')
+  assert.equal(parts.find((p) => p.label === 'Pintu').color, '#ce4b3d')
   assert.ok(!generateLocal('rumah modern').parts.some((p) => p.diy === 'Wedge'))
 })
 test('Stable stage order after validation', () => {

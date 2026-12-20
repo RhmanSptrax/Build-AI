@@ -97,7 +97,7 @@ test('Manual resume from stored draft previews saved parts before fetch', async 
   assert.deepEqual(result.parts, parts)
   assert.deepEqual(seen, [1, 3])
 })
-test('Initial timeout before geometry retries once with fast generation', async (t) => {
+test('Initial timeout before geometry retries once without downgrading quality', async (t) => {
   const modes = []
   t.mock.method(globalThis, 'fetch', async (_, req) => {
     modes.push(JSON.parse(req.body).quality)
@@ -113,8 +113,8 @@ test('Initial timeout before geometry retries once with fast generation', async 
     report() {},
     preview() {},
   })
-  assert.equal(result.quality, 'Cepat')
-  assert.deepEqual(modes, ['Ultra', 'Cepat'])
+  assert.equal(result.quality, 'Ultra')
+  assert.deepEqual(modes, ['Ultra', 'Ultra'])
 })
 test('Image builds reuse a description instead of resending the original', async (t) => {
   const calls = []
