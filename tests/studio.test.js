@@ -17,7 +17,7 @@ test('Contact chains, hanging groups, deep intersections and rotations', () => {
   assert.equal(audit(validateParts([{ ...cube(0, 1), scale: [2, 1, 1], rot: [0, 0, 90] }])).length, 0)
   assert.equal(corrected(parts, [{ id: 3, pos: [21, 1, 0] }]), parts)
   assert.equal(corrected(parts, [{ id: 3, pos: [1.3, 2.1, 0] }]), parts)
-  assert.equal(corrected(parts, [{ id: 1, color: '#ffaa22' }])[0].color, '#ffaa22')
+  assert.equal(corrected(parts, [{ id: 1, color: '#f7a142' }])[0].color, '#f7a142')
 })
 test('Target edit locks every other part and rejects invalid geometry', () => {
   const changes = parseChanges(

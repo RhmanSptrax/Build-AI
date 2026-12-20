@@ -2,6 +2,7 @@ import { effortNames, effortFor } from '../lib/model.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { render, reference } from './geometry.js'
 import { DIY_CATALOG } from './diy.js'
+import { UNI_BASIC_PALETTE } from '../lib/palette.js'
 
 export function FlatView({ parts, progress, selected, commands }) {
   const [angle, setAngle] = useState(0.76)
@@ -137,14 +138,22 @@ export function PartEditor({ part, save, ask }) {
           ))}
         </select>
       </label>
-      <label>
-        Warna
-        <input
-          type="color"
-          value={draft.color}
-          onChange={(e) => setDraft({ ...draft, color: e.target.value })}
-        />
-      </label>
+      <div>
+        Warna Basic Uni · {draft.color}
+        <div className="palette">
+          {UNI_BASIC_PALETTE.map((c) => (
+            <button
+              type="button"
+              key={c}
+              title={c}
+              aria-label={'Warna ' + c}
+              className={draft.color === c ? 'sel' : ''}
+              style={{ background: c }}
+              onClick={() => setDraft({ ...draft, color: c })}
+            />
+          ))}
+        </div>
+      </div>
       {Object.entries({ pos: 'Posisi', scale: 'Skala', rot: 'Rotasi' }).map(([key, title]) => (
         <div key={key}>
           {title}

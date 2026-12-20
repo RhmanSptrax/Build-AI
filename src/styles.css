@@ -613,7 +613,9 @@ dialog input {
 .checks button,.editor select{display:block;margin:6px 0}
 .editor>div>div{display:flex;gap:8px}
 .editor label{margin:5px 0 12px}
-.editor input[type=color]{height:38px;padding:3px}
+.editor>div>.palette{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;max-height:240px;overflow-y:auto;margin:6px 0 12px;padding:8px;background:#5b6068;border-radius:12px}
+.palette button{aspect-ratio:1;border:2px solid transparent;border-radius:7px;padding:0;cursor:pointer}
+.palette button.sel{border-color:#ffd23e;outline:2px solid #fff}
 .guide button{padding:7px;margin:2px}
 @media(max-width:760px){aside{height:clamp(490px,68dvh,680px)}.head button{font-size:11px;padding:7px}}
 .review-choice{display:flex;align-items:center;gap:4px;margin:6px 0}
