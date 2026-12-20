@@ -38,11 +38,24 @@ function shape(p, padding = .018) {
 }
 // Estimate penetration along both local frames. Ignore small attachments,
 // thin trims and concentric wheel details that intentionally share space.
+function archClearance(arch, tyre) {
+  if (arch.g !== geometry('Thin Arch') || tyre.g !== geometry('Cylinder')) return false
+  const [ax, ay, az] = [0,1,2].map(i => new T.Vector3().setFromMatrix3Column(arch.outer.rotation,i))
+  const axis = new T.Vector3().setFromMatrix3Column(tyre.outer.rotation,1)
+  if (Math.abs(az.dot(axis)) < .999999) return false
+  const delta = tyre.outer.center.clone().sub(arch.outer.center)
+  const h = arch.outer.halfSize.y - .018
+  const offset = Math.hypot(delta.dot(ax),delta.dot(ay)+h)
+  const radius = Math.max(tyre.outer.halfSize.x,tyre.outer.halfSize.z) - .018
+  // Thin Arch has 0.515 inner radius at 0.55 outer radius (see diy.js).
+  return radius + offset < Math.min(arch.outer.halfSize.x-.018,2*h)*(.515/.55)*.998
+}
 function substantial(a, b) {
   // Concentric details (hub inside tyre, lamp inside housing) share
   // space on purpose; only offset overlaps are suspicious.
   if (a.outer.center.distanceTo(b.outer.center) <= 0.03) return false
   if (!a.inner.intersectsOBB(b.inner)) return false
+  if (archClearance(a,b) || archClearance(b,a)) return false
   const axes = (obb) => [0, 1, 2].map((i) => new T.Vector3().setFromMatrix3Column(obb.rotation, i))
   const A = axes(a.outer),
     B = axes(b.outer)

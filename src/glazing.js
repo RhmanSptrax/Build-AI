@@ -82,6 +82,15 @@ export function joinGlazing(parts, brief) {
     }
     ends.push({ s,zTop,zBottom,run })
   }
+  // Side mirrors mounted on skewed glass must follow its new outside plane.
+  for (const p of parts.filter(p => /^(spion|side mirror)\b/i.test(p.label))) {
+    const side = Math.sign(p.pos[0])
+    const glass = windows[side > 0 ? 1 : 0][0]
+    const gap = Math.abs(p.pos[0])-halfExtents(p)[0]-width-physicalSize(glass)[0]/2
+    if (gap > 0 && gap < .18 && p.pos[1] > bottom && p.pos[1] < top &&
+        ends.every(e => (p.pos[2]-e.zBottom)*e.s < 0))
+      set(fitted(p,[p.pos[0]-side*(gap+.002),p.pos[1],p.pos[2]],physicalSize(p)))
+  }
   const inserts = []
   for (const list of windows) {
     const side = Math.sign(list[0].pos[0])
@@ -106,4 +115,69 @@ export function joinGlazing(parts, brief) {
   }
   if ([...changes.values(), ...inserts].some(p => p.scale.some(v => v < .05))) return parts
   return [...parts.map(p => changes.get(p.id) || p), ...inserts]
+}
+
+// Detect the common longitudinal/local-axis mix-up by comparing the
+// proposed width with a measured, centered supporting body and roof.
+export function orientProfiles(parts, brief) {
+  if (!/\b(mobil|car|sedan|coupe|suv|truk|truck)\b/i.test(brief) ||
+      /asimetris|asymmetr|terpisah|exploded|koleksi|garasi|parkir|\b(map|kota|peta)\b/i.test(brief) ||
+      parts.some(p => p.locked || p.module)) return parts
+  const bodies = parts.filter(p => center(p) && panel(p) && flat(p) &&
+    /bodi|body|sasis|chassis/i.test(p.label) && halfExtents(p)[2] > halfExtents(p)[0])
+  if (bodies.length !== 1) return parts
+  const body = bodies[0], width = physicalSize(body)[0]
+  const roofs = parts.filter(p => center(p) && panel(p) && flat(p) && /^(atap|roof)\b/i.test(p.label))
+  const roof = roofs.length === 1 && roofs[0]
+  const sides = parts.filter(p => panel(p) && match(p,/kaca samping|jendela samping|side window/i))
+  const wheels = parts.filter(p => p.diy === 'Cylinder' && /^(roda|ban|wheel|tire)\b/i.test(p.label))
+  const badProfile = parts.some(p => center(p) && p.diy === 'Wedge' &&
+    /kap|hood|bagasi|trunk|kaca|windshield/i.test(p.label) && Math.abs(p.rot[1]) <= 1 &&
+    physicalSize(p)[2] >= width*.75 && physicalSize(p)[0] <= physicalSize(p)[2]*.8)
+  const out = parts.map(p => {
+    const [x,y,z] = physicalSize(p)
+    if (badProfile && center(p) && flat(p) && /^(grill|bumper|bemper)/i.test(p.label)) {
+      const side = Math.sign(p.pos[2]-body.pos[2])
+      const gap = (edge(p,2,-side)-edge(body,2,side))*side
+      if (gap > 0 && gap <= .15 && edge(p,1,1) > edge(body,1,-1) && edge(p,1,-1) < edge(body,1,1))
+        return fitted(p,[p.pos[0],p.pos[1],p.pos[2]-side*(gap+.002)],[x,y,z])
+    }
+    if (/Hollow Cylinder|^Tube$/i.test(p.diy) && /lengkung roda|wheel arch/i.test(p.label)) {
+      const axle = wheels.filter(w => Math.abs(w.pos[0]-p.pos[0]) < y && Math.abs(w.pos[2]-p.pos[2]) < .05)
+      if (axle.length !== 1) return p
+      const wheel = axle[0], [halfWidth,h,depth] = halfExtents(wheel)
+      if (Math.abs(h-depth) > .01 || x < 2*h || x > 2.6*h || p.pos[1] <= wheel.pos[1]) return p
+      if (Math.abs(halfWidth) > h || Math.abs(Math.abs(wheel.pos[0])-width/2) > halfWidth) return p
+      const diameter = Math.max(x, 2.16*h)
+      const sign = Math.sign(wheel.pos[0])
+      const outer = Math.abs(wheel.pos[0])+halfWidth
+      const thick = Math.max(y,outer-width/2+.01)
+      return fitted(p,[sign*(outer-thick/2+.005),wheel.pos[1]+diameter/4,wheel.pos[2]],
+        [diameter,diameter/2,thick],[0,90,0],'Thin Arch')
+    }
+    if (!center(p) || p.diy !== 'Wedge' || Math.abs(p.rot[1]) > 1 || Math.abs(p.rot[2]) > 1 ||
+        z < width*.75 || z > width*1.1 || x > z*.8) return p
+    const s = Math.sign(p.pos[2]-body.pos[2])
+    if (!s) return p
+    if (/kap|hood|bagasi|trunk/i.test(p.label)) {
+      const end = edge(body,2,s)
+      const start = p.pos[2]-s*x/2
+      const span = Math.min(x,(end-start)*s)
+      if (span < .06) return p
+      const floor = edge(body,1,1)
+      const rise = p.pos[1]+y/2-floor
+      return fitted(p,[0, rise > .05 ? floor+rise/2 : p.pos[1],start+s*span/2],
+        [span,rise > .05 ? rise : y,z],[0,-90*s,0])
+    }
+    if (!roof || sides.length !== 2 || !/kaca depan|kaca belakang|windshield|rear window/i.test(p.label)) return p
+    const top = edge(roof,1,-1), bottom = Math.min(...sides.map(q => edge(q,1,-1)))
+    const height = top-bottom, start = edge(roof,2,s)
+    const run = (p.pos[2]-start)*s+x/2
+    if (height < .15 || run < .075 || run > 3*height || Math.abs(top-p.pos[1]) > y) return p
+    const thickness = Math.min(...sides.map(q => physicalSize(q)[0]),physicalSize(roof)[1])
+    return fitted(p,[0,(top+bottom)/2,start+s*run/2],
+      [physicalSize(roof)[0],thickness,Math.hypot(height,run)],
+      [s*Math.atan2(height,run)*180/Math.PI,0,0],'Square board')
+  })
+  return out.some((p,i) => p !== parts[i]) ? out : parts
 }

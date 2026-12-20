@@ -1,4 +1,4 @@
-import { joinGlazing } from './glazing.js'
+import { joinGlazing, orientProfiles } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
 import { construction, audit, inspection, looseParts, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs } from './geometry.js'
@@ -208,6 +208,13 @@ export async function build({
     result.original ??= result.parts
     result.parts = aligned
     note += ' Pasangan kiri dan kanan diselaraskan.'
+  }
+  const profiles = orientProfiles(result.parts, description)
+  const previousWarnings = profiles === result.parts ? null : new Set(inspection(result.parts).map(w => JSON.stringify(w)))
+  if (previousWarnings && inspection(profiles).every(w => previousWarnings.has(JSON.stringify(w)))) {
+    result.original ??= result.parts
+    result.parts = validateParts(profiles)
+    note += ' Arah profil disesuaikan dengan ukuran kendaraan.'
   }
   const fitted = fitVehicle(result.parts, description)
   if (fitted !== result.parts) {

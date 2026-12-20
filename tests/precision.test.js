@@ -1,3 +1,4 @@
+import { orientProfiles } from '../src/glazing.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Euler, Vector3, MathUtils } from 'three'
@@ -95,4 +96,35 @@ test('Two rotated blocks close along the common face normal even when world boxe
   near(out[1].pos[1],2*h)
   assert.deepEqual(out[1].rot,p[1].rot)
   assert.equal(inspection(out).length,0)
+})
+
+test('A misplaced longitudinal wedge follows the actual roof and body, leaving correct profiles alone', () => {
+  const rows = parse(
+    {d:'Cube',l:'Bodi',p:[0,.35,0],size:[2,.5,4]},
+    {d:'Cube',l:'Atap',p:[0,1.25,0],size:[1.7,.1,1]},
+    {d:'Cube',l:'Kaca samping kiri',p:[-.85,.9,0],size:[.06,.6,1],mirror:'x'},
+    {d:'Wedge',l:'Kaca depan',p:[0,.9,.8],size:[.6,.6,1.7],r:[-30,0,0]},
+    {d:'Wedge',l:'Kap depan',p:[0,.6,1.55],size:[.9,.2,2],r:[-10,0,0]}
+  )
+  const fixed = orientProfiles(rows,'mobil')
+  const pane = fixed[4], half = physicalSize(pane)[2]/2
+  near(point(pane,0,0,-half).distanceTo(new Vector3(0,1.2,.5)),0)
+  near(point(pane,0,0,half).distanceTo(new Vector3(0,.6,1.1)),0)
+  assert.deepEqual(fixed[5].rot,[0,-90,0])
+  assert.equal(orientProfiles(fixed,'mobil'),fixed)
+  assert.equal(orientProfiles(rows,'mobil terpisah'),rows)
+  assert.equal(orientProfiles(rows,'meja'),rows)
+})
+
+test('Wheel arches clear the tire only when radius and center really fit', () => {
+  const parts = parse(
+    {d:'Cube',l:'Bodi',p:[0,.3,0],size:[2,.6,4]},
+    {d:'Cylinder',l:'Roda',p:[1,.35,1],size:[.7,.24,.7],r:[0,0,90]},
+    {d:'Thin Hollow Cylinder',l:'Lengkung roda',p:[1,.5,1],size:[.78,.14,.78],r:[0,0,90]}
+  )
+  const out = orientProfiles(parts,'mobil')
+  assert.equal(out[2].diy,'Thin Arch')
+  assert.equal(inspection(out).length,0)
+  out[2].pos[1] -= .12
+  assert.ok(inspection(out).some(w => w.id === 3 && w.other === 2))
 })
