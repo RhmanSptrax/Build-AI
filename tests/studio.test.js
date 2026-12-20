@@ -183,8 +183,11 @@ test('Design rules apply to every generation path without expanding small edits'
     { base: parts },
   ]) {
     const s = instruction(job)
-    assert.match(s, /FOKUS MODEL UTAMA|pemeriksa model/)
-    assert.match(s, /tiling/i)
+    if (job.review) assert.match(s, /Periksa sambungan/)
+    else {
+      assert.match(s, /FOKUS MODEL UTAMA|pemeriksa model/)
+      assert.match(s, /tiling/i)
+    }
     assert.doesNotMatch(s, /240-298|Isi detail sampai/)
   }
   assert.match(instruction({ describe: true }), /Analisis gambar/)

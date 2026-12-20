@@ -1,3 +1,4 @@
+import { joinGlazing } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
 import { construction, audit, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs } from './geometry.js'
@@ -222,6 +223,15 @@ export async function build({
   }
   const building = /rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
   if (building && !result.parts[0].module) result.parts = construction(result.parts)
+  const glazing = joinGlazing(result.parts, description)
+  if (glazing !== result.parts) {
+    const originalIssues = new Set(audit(result.parts).map(x => [x.id, x.reason].join(':')))
+    if (audit(glazing).every(x => originalIssues.has([x.id, x.reason].join(':')))) {
+      result.original ??= result.parts
+      result.parts = validateParts(glazing)
+      note += ' Kaca samping disambungkan ke pilar dengan panel sudut DIY.'
+    }
+  }
   const fittedPanels = fitPanels(result.parts, quality, description)
   if (fittedPanels !== result.parts) {
     result.original ??= result.parts

@@ -1,4 +1,4 @@
-import { panelChanges } from './panel-fit.js'
+import { panelChanges, separateSlats } from './panel-fit.js'
 import * as T from 'three'
 import { OBB } from 'three/examples/jsm/math/OBB.js'
 import { makeDiyMesh } from './diy.js'
@@ -272,10 +272,15 @@ export function fitPanels(parts, quality, description = '') {
   if (!parts.length || parts.length > 300 ||
       /terpisah|exploded|melayang|bercelah|celah sengaja|\b(map|peta|kota|city)\b/i.test(description)) return parts
   let fitted = parts
+  const spaced = separateSlats(parts)
+  if (spaced !== parts) {
+    const old = new Set(audit(parts).map(issue => JSON.stringify(issue)))
+    if (audit(spaced).every(issue => old.has(JSON.stringify(issue)))) fitted = spaced
+  }
   const passes = quality === 'Ultra' ? 3 : quality === 'Detail' ? 2 : 1
   for (let pass = 0; pass < passes; pass++) {
     const previous = fitted
-    for (const phase of ['mount', 'seam']) {
+    for (const phase of ['backing', 'mount', 'seam']) {
       const changes = panelChanges(fitted, quality, phase)
       if (!changes.length) continue
       const candidate = corrected(fitted, changes)

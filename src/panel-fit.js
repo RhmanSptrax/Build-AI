@@ -108,6 +108,28 @@ function mount(a, b, tolerance, angle) {
   }
 }
 
+// Flush side skins may carry handles and trim. Moving the whole skin
+// disconnects them. Grow its hidden face inward instead.
+function backing(a, b, tolerance) {
+  if (a.part.diy !== 'Cube' || b.part.diy !== 'Cube' ||
+      a.part.rot.some(Boolean) || b.part.rot.some(Boolean) ||
+      !/panel|pintu|fender|dinding|selubung/i.test(a.part.label) ||
+      !/bodi|body|rangka|sasis|inti|core/i.test(b.part.label)) return
+  const i = a.thin
+  const delta = a.part.pos[i] - b.part.pos[i]
+  const gap = Math.abs(delta) - (a.size[i] + b.size[i]) / 2
+  if (gap < .0005 || gap > Math.min(tolerance, a.size[i]) + 1e-6) return
+  for (const k of axes) if (k !== i) {
+    const distance = Math.abs(a.part.pos[k] - b.part.pos[k])
+    if (distance > b.size[k]/2 || a.size[k] > b.size[k]*1.5) return
+  }
+  const size = a.size.slice(), pos = a.part.pos.slice()
+  const extension = Math.min(gap + .001, size[i])
+  size[i] += extension
+  pos[i] = rounded(pos[i] - Math.sign(delta) * extension / 2)
+  return { error: gap, pos, scale: diyScale(a.part.diy, size) }
+}
+
 export function panelChanges(parts, quality, phase) {
   const frames = parts.map(frame)
   const tolerance = { Cepat: .035, Detail: .055, Ultra: .075 }[quality] ?? .035
@@ -121,7 +143,8 @@ export function panelChanges(parts, quality, phase) {
       if (a === b || !near.intersectsBox(b.box)) continue
       if (phase === 'seam' && !b.part.locked && b.part.id > a.part.id) continue
       if (phase === 'mount' && b.panel && b.size[b.thin] < 1.3 * a.size[a.thin]) continue
-      const fit = phase === 'seam' ? seam(a, b, tolerance) : mount(a, b, tolerance, angle)
+      const fit = phase === 'seam' ? seam(a, b, tolerance)
+        : phase === 'backing' ? backing(a,b,tolerance) : mount(a, b, tolerance, angle)
       if (fit && (!best || fit.error < best.error)) best = fit
     }
     if (!best || best.pos.some(v => Math.abs(v) > 60) ||
@@ -130,4 +153,32 @@ export function panelChanges(parts, quality, phase) {
     changes.push({ id: a.part.id, ...patch })
   }
   return changes
+}
+
+// When a row of thin slats is clamped to Cube's minimum scale, adjacent
+// faces can merge. Use the thinner catalog board at the measured pitch.
+export function separateSlats(parts) {
+  const groups = new Map()
+  for (const p of parts) {
+    if (p.diy !== 'Cube' || p.module || p.rot.some(Boolean) ||
+        !/bilah|kisi|slat|sirip|louver/i.test(p.label)) continue
+    const [w,h,d] = physicalSize(p)
+    if (w < 5*h || h > .12 || d > .18) continue
+    const key = [p.pos[0], p.pos[2], w, h, d, p.color].join('/')
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(p)
+  }
+  const fixes = new Map()
+  for (const group of groups.values()) {
+    if (group.length < 3 || group.some(p => p.locked)) continue
+    group.sort((a,b) => a.pos[1] - b.pos[1])
+    const [w,h,d] = physicalSize(group[0])
+    const pitch = (group.at(-1).pos[1] - group[0].pos[1]) / (group.length - 1)
+    if (pitch >= h || pitch < .008 || group.some((p,i) =>
+      Math.abs(p.pos[1] - group[0].pos[1] - i*pitch) > .001)) continue
+    const scale = diyScale('Square board', [w, .65*pitch, Math.max(.0525, d)])
+    if (scale.some((v,i) => v < .05 || v > maxScale('Square board',i))) continue
+    for (const part of group) fixes.set(part.id, { ...part, diy: 'Square board', scale: [...scale] })
+  }
+  return fixes.size ? parts.map(p => fixes.get(p.id) || p) : parts
 }

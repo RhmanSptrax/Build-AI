@@ -324,6 +324,7 @@ test('Visual review leaves room for corrections and avoids spending its budget o
   await handler(req({ body: { prompt: 'mobil', quality: 'Ultra', review: true,
     base: [{ diy: 'Cube' }], image: 'data:image/jpeg;base64,/9j/test' } }), res)
   assert.equal(res.statusCode, 200)
+  assert.deepEqual(options.response_format, { type: 'json_object' })
   assert.equal(options.max_tokens, 16384)
   assert.equal(options.reasoning_effort, 'none')
 })

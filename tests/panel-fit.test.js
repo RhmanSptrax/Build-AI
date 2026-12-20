@@ -85,3 +85,45 @@ test('No snap onto empty corners, unsupported edges or distant surfaces', () => 
   assert.deepEqual(panelChanges(parts,'Ultra','mount'), [])
   assert.equal(fitPanels(parts,'Ultra'), parts)
 })
+
+test('A side skin closes its internal gap without shifting the outside trim mounting plane', () => {
+  const p = parse(
+    { d:'Cube', l:'Bodi inti', p:[0,.5,0], size:[1.5,1,3] },
+    { d:'Cube', l:'Panel pintu', p:[.84,.5,0], size:[.06,.5,1.4] },
+  )
+  const [core,skin] = fitPanels(p, 'Ultra')
+  const t = physicalSize(skin)[0]/2
+  near(skin.pos[0]-t, physicalSize(core)[0]/2)
+  near(skin.pos[0]+t, .87)
+})
+
+test('Overlapping thin slats use catalog boards that fit their measured spacing', () => {
+  const slats = parse(...[0,1,2].map(i => ({d:'Cube',l:'Bilah '+i,p:[0,.5+i*.02,0],size:[.5,.05,.06]})))
+  const out = fitPanels(slats, 'Detail')
+  assert.ok(out.every(p => p.diy === 'Square board' && physicalSize(p)[1] < .02))
+  assert.deepEqual(out.map(p=>p.pos), slats.map(p=>p.pos))
+})
+
+test('Cabin corners follow the provided roof and pane edges, never a stored model', async () => {
+  const {joinGlazing} = await import('../src/glazing.js')
+  for (const length of [1.3,1.6]) {
+    const p = parse(
+      {d:'Cube',l:'Bodi',p:[0,.4,0],size:[1.8,.8,4]},
+      {d:'Cube',l:'Atap',p:[0,1.35,0],size:[1.4,.1,length]},
+      ...[-1,1].map(s=>({d:'Cube',l:'Kaca samping',p:[s*.7,1.05,0],size:[.05,.5,length]})),
+      ...[-1,1].map(s=>({d:'Cube',l:s>0?'Kaca depan':'Kaca belakang',
+        p:[0,1.05,s*(length/2+.25)],size:[1.4,.05,.707],r:[45*s,0,0]})),
+    )
+    const joined = joinGlazing(p, 'mobil')
+    assert.equal(joined.length, p.length+4)
+    for (const insert of joined.slice(p.length)) {
+      assert.equal(insert.diy, 'Right angle triangle')
+      near(Math.abs(insert.pos[2])-physicalSize(insert)[0]/2,length/2)
+    }
+    assert.equal(joinGlazing(joined, 'mobil'), joined)
+    assert.equal(joinGlazing(p, 'mobil 6 bagian'), p)
+    assert.equal(joinGlazing(p.slice(1), 'mobil').length, p.length-1)
+    p[1].locked = true
+    assert.equal(joinGlazing(p, 'mobil'),p)
+  }
+})
