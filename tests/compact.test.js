@@ -179,3 +179,14 @@ test('Invalid model preserves measured output usage for the retry report', async
     (e) => e.usage?.output === 102,
   )
 })
+
+test('Thin catalog panels reach specified dimensions; stored scales remain unchanged', () => {
+  const row = ['Round rectangle', 'Kabin', 0, 1, 0, 2.32, 0.88, 3.2, 1]
+  const p = decode([row])[0]
+  assert.deepEqual(p.scale, [2, 1, 20])
+  assert.deepEqual(validateParts([p])[0].scale, p.scale)
+  assert.deepEqual(decode([{ d: 'Round rectangle', s: [2, 1, 20] }])[0].scale, p.scale)
+  const events = []
+  tracker((e) => events.push(e))(raw([row]))
+  assert.deepEqual(events.at(-1).part.scale, p.scale)
+})
