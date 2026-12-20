@@ -504,7 +504,7 @@ export default function App() {
     }
     setMessages((m) => [...m, user])
     let last = 0
-    const preview = (partial, complete) => {
+    const preview = (partial, complete, reference) => {
       setDraft(partial)
       if (!complete && Date.now() - last < 1200 && partial.length !== 1) return
       last = Date.now()
@@ -514,7 +514,8 @@ export default function App() {
         source: 'draft',
         parts: partial,
         quality: mode,
-        needsImage: !!image,
+        reference,
+        needsImage: !!image && !reference,
       }
       try {
         localStorage.setItem(
@@ -723,6 +724,12 @@ export default function App() {
                     {m.result && (
                       <div className="result">
                         <strong>{m.result.title}</strong>
+                        {m.result.reference && (
+                          <details>
+                            <summary>Analisis gambar</summary>
+                            {m.result.reference}
+                          </details>
+                        )}
                         <small>
                           {source[m.result.source]} {m.result.quality} · {m.result.parts.length} bagian
                           {m.seconds && !['lokal', 'draft'].includes(m.result.source) && (

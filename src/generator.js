@@ -211,7 +211,7 @@ export async function generateWithBackend(prompt, report, signal, job={}) {
     e.status = res.status
     throw e
   }
-  if(job.review||job.target) return data
+  if(job.review||job.target||job.describe) return data
   const parts = validateParts(data.parts)
   if (!parts) {
     const e = new Error('Backend mengembalikan bagian DIY yang tidak valid.')
@@ -231,6 +231,6 @@ export async function generateWithAI(prompt, { baseUrl, apiKey, model }, report,
     body: JSON.stringify({ model, stream:Boolean(report), ...taskOptions(model,job),messages:taskMessages(prompt,job) }),
   })
   if (!res.ok) throw Error('API '+res.status)
-  const parsed=await readProvider(res, report || (()=>{}), job.review||job.target ? text=>parseChanges(text,job) : undefined)
+  const parsed=await readProvider(res, report || (()=>{}), job.review||job.target||job.describe ? text=>parseChanges(text,job) : undefined)
   return { ...parsed, source:'byok' }
 }

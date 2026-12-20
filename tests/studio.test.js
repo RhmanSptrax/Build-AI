@@ -116,3 +116,23 @@ test('Initial timeout before geometry retries once with fast generation', async 
   assert.equal(result.quality, 'Cepat')
   assert.deepEqual(modes, ['Ultra', 'Cepat'])
 })
+test('Image builds reuse a description instead of resending the original', async (t) => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (_, req) => {
+    const body = JSON.parse(req.body)
+    calls.push(body)
+    return Response.json(body.describe ? { description: 'Mobil merah' } : { parts })
+  })
+  const { result } = await build({
+    brief: 'test',
+    image: 'data:image/jpeg;base64,/9j/test',
+    quality: 'Cepat',
+    cfg: { apiKey: '' },
+    signal: new AbortController().signal,
+    report() {},
+    preview() {},
+  })
+  assert.equal(calls[1].reference, 'Mobil merah')
+  assert.equal(calls[1].image, undefined)
+  assert.equal(result.reference, 'Mobil merah')
+})

@@ -22,10 +22,18 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
       note: 'Hanya bagian #' + target + ' yang direvisi.',
     }
   }
+  let reference = resume?.reference
+  if (image && !reference) {
+    report({ type: 'describe' })
+    const info = await invoke({ image, describe: true }, special('describe'))
+    reference = info.description
+    if (!reference) throw Error('Gambar tidak terbaca.')
+    report({ type: 'reference', reference })
+  }
   let result = !image && !resume && formula(brief, quality)
   let note = ''
   let partial = resume?.parts || []
-  const show = preview
+  const show = (parts, complete) => preview(parts, complete, reference)
   if (resume) show(partial)
   if (result) {
     note = 'Rancangan F1 lokal.'
@@ -46,7 +54,7 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
         })
       }
       try {
-        result = await invoke({ quality, image, base: prefix.length ? prefix : undefined }, progress)
+        result = await invoke({ quality, reference, base: prefix.length ? prefix : undefined }, progress)
         if (prefix.length) {
           const keys = new Set()
           const parts = [...prefix, ...result.parts].filter((p) => {
@@ -80,7 +88,8 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
               source: 'draft',
               quality,
               brief,
-              needsImage: !!image,
+              reference,
+              needsImage: !!image && !reference,
             },
             note: 'Koneksi atau generasi terputus. Bagian yang sudah diterima tetap tersedia.',
           }
@@ -98,7 +107,7 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
       }
     }
   }
-  result = { ...result, brief, quality }
+  result = { ...result, brief, quality, reference }
   signal.throwIfAborted()
   show(result.parts, result)
   if (quality !== 'Cepat' && result.source !== 'lokal') {
@@ -110,7 +119,7 @@ export async function build({ brief, quality, image, cfg, signal, report, previe
         .join(', ')
       const screenshot = render(result.parts).toDataURL('image/jpeg', 0.82)
       const { changes } = await invoke(
-        { quality, review: true, image: screenshot, base: result.parts, issues },
+        { quality, reference, review: true, image: screenshot, base: result.parts, issues },
         special('review'),
       )
       const revised = corrected(result.parts, changes)
