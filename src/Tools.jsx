@@ -37,6 +37,9 @@ export function Options({
   quality,
   effort,
   setEffort,
+  showEnhance,
+  enhance,
+  setEnhance,
   reviewEnabled,
   setReviewEnabled,
   setQuality,
@@ -106,6 +109,11 @@ export function Options({
           />
         </label>
       </div>
+      {showEnhance && <label className="review-choice" title="Untuk build baru hingga 12 kata dan 110 karakter">
+        <input type="checkbox" checked={enhance} disabled={busy}
+          onChange={e => setEnhance(e.target.checked)} />
+        Perjelas prompt singkat dengan AI &middot; ekstra token
+      </label>}
       {quality !== 'Cepat' && (
         <label className="review-choice">
           <input

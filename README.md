@@ -30,6 +30,9 @@ Jalan lokal dengan backend: `npx vercel dev` (isi env di `.env.local`,
 lihat `.env.example`). `npm run dev` saja hanya frontend, backend
 tidak tersedia untuk menghasilkan model.
 
+## Perincian prompt
+Opsi Perjelas prompt singkat dengan AI aktif secara awal untuk build baru hingga 12 kata dan 110 karakter. Klien mengirim enhance bernilai true ke /api/generate. Server meminta saran visual pada model yang dipilih dengan batas 1400 token dan 22 detik. Saran menyertai permintaan asli yang tetap diprioritaskan. Bila ada gambar, saran memakai hasil analisis gambar. Tahap ini tidak mengirim ulang JPEG. Bila perincian gagal, penyusunan berjalan dengan permintaan asli. Buka Prompt yang digunakan untuk melihat teks dan saran. Draf, lanjutan dan tinjauan memakai saran yang sama. Revisi dan prompt panjang melewati perincian.
+
 ## Kualitas dan penalaran
 Cepat memprioritaskan siluet dan titik sambung. Detail menyelaraskan tepi serta kedalaman. Ultra memeriksa transisi permukaan dari beberapa arah. Pilihan reasoning berlaku terpisah. LOW menekankan ukuran dan titik sambung utama, HIGH memeriksa tiap kelompok dari beberapa tampak, MAX membandingkan susunan dan memeriksa kembali proporsi, warna serta orientasi. Penyedia menentukan pemakaian token aktual.
 
@@ -70,4 +73,4 @@ Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON t
 - Satu model dibatasi 300 bagian. Peta dapat memakai grid blok rancangan AI hingga 10.000 bagian gabungan. Jumlah token yang ditampilkan berasal dari respons model saat penyedia menyertakan data penggunaan. Biaya panggilan tambahan tidak termasuk.
 
 ### Pilihan model dan anggaran
-Pilih DeepSeek V4.1 Flash (awal) atau GPT-6 Luna di formulir. Permintaan pembuatan dan revisi menggunakan max_tokens 384000 untuk DeepSeek dan 128000 untuk Luna. Luna mendukung low, medium, high, xhigh dan max. Auto pada Luna memakai low di semua kualitas. Ini batas yang diminta, bukan target pemakaian. Analisis gambar dibatasi 4096 token, perubahan satu bagian 8192 dan tinjauan visual 16384. Tinjauan memakai low untuk Luna dan tanpa reasoning untuk DeepSeek. Pilihan reasoning untuk penyusunan dipertahankan sepanjang permintaan. Tidak ada panggilan perencanaan terpisah. Penyedia dapat menerapkan batas lain. Batas fungsi Vercel tetap 300 detik per permintaan.
+Pilih DeepSeek V4.1 Flash (awal) atau GPT-6 Luna di formulir. Permintaan pembuatan dan revisi menggunakan max_tokens 384000 untuk DeepSeek dan 128000 untuk Luna. Luna mendukung low, medium, high, xhigh dan max. Auto pada Luna memakai low di semua kualitas. Ini batas yang diminta, bukan target pemakaian. Analisis gambar dibatasi 4096 token, perubahan satu bagian 8192 dan tinjauan visual 16384. Tinjauan memakai low untuk Luna dan tanpa reasoning untuk DeepSeek. Pilihan reasoning untuk penyusunan dipertahankan sepanjang permintaan. Perincian prompt singkat menambah satu panggilan bila aktif. Penyedia dapat menerapkan batas lain. Batas fungsi Vercel tetap 300 detik per permintaan.

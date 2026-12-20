@@ -256,15 +256,21 @@ test('Once the model starts, a slow stream never restarts or duplicates parts', 
   assert.equal(events.at(-1).result.parts.length, 1)
 })
 
-test('Identical new builds call the provider twice without replaying the active model', async (t) => {
+test('Identical short builds get fresh design notes and geometry without replaying the active model', async (t) => {
   const { build } = await import('../src/pipeline.js')
-  let calls = 0
+  let calls = 0, expanded = 0
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
     fetchImpl: async (_, options) => {
       assert.equal(options.cache, 'no-store')
       assert.equal(options.headers['Cache-Control'], 'no-store')
       assert.doesNotMatch(options.body, /OldRoof|FirstPanel|"car"/)
+      const messages = JSON.parse(options.body).messages
+      if (messages[0].content.includes('penyunting brief')) {
+        const content = JSON.stringify({detail:'Kontur kap landai dan halus versi '+ ++expanded})
+        return Response.json({choices:[{message:{content}}],usage:{completion_tokens:45}})
+      }
+      assert.ok(messages[1].content.includes('Kontur kap landai dan halus versi '+expanded))
       const label = ++calls === 1 ? 'FirstPanel' : 'SecondPanel'
       const content = JSON.stringify({ parts: [[1, label, 0, .5, 0, calls, 1, 1, 7]] })
       return Response.json({ choices: [{ message: { content } }] })
@@ -289,6 +295,10 @@ test('Identical new builds call the provider twice without replaying the active 
   const first = await fresh({ parts: [{ label: 'OldRoof' }] })
   const second = await fresh(first.result)
   assert.equal(calls, 2)
+  assert.equal(expanded, 2)
+  assert.equal(first.result.enhancement.usage.output,45)
+  assert.notEqual(first.result.enhancement.detail,second.result.enhancement.detail)
+  assert.equal(first.result.brief,'mobil merah')
   assert.equal(first.result.parts[0].label, 'FirstPanel')
   assert.equal(second.result.parts[0].label, 'SecondPanel')
   assert.equal(second.result.parts.length, 1)
@@ -356,4 +366,54 @@ test('Luna routes only supported reasoning and applies its own token ceiling per
     assert.equal(res.statusCode,400)
   }
   assert.equal(sent.length,6)
+})
+
+test('Expansion keeps explicit constraints and image reference, and uses the selected model', async () => {
+  const sent = []
+  const detail = 'Atap pelana sejajar dengan tepi dinding dan jendela tersusun seimbang.'
+  const handler = createGenerateHandler({
+    env: { KELONTONG_API_KEY:'k' },
+    fetchImpl: async (_,opts) => {
+      sent.push(JSON.parse(opts.body))
+      const content = JSON.stringify(sent.length === 1 ? {detail} : {parts:[{d:'Cube'}]})
+      return Response.json({choices:[{message:{content}}]})
+    },
+  })
+  const prompt = 'Rumah putih 2 lantai tanpa balkon', reference = 'Atap pelana merah'
+  const image = 'data:image/jpeg;base64,/9j/AAA='
+  const res = mockRes()
+  await handler(req({body:{prompt,enhance:true,model:'gpt-6-luna',quality:'Detail',effort:'high',image,reference}}),res)
+  assert.equal(res.statusCode,200)
+  assert.equal(sent.length,2)
+  assert.ok(sent.every(call=>call.model === 'gpt-6-luna'))
+  assert.equal(sent[0].max_tokens,1400)
+  assert.equal(sent[0].reasoning_effort,'low')
+  assert.equal(sent[1].reasoning_effort,'high')
+  assert.deepEqual(JSON.parse(sent[0].messages[1].content),{permintaan:prompt,acuan:reference})
+  const [text,picture] = sent[1].messages[1].content
+  for (const field of [prompt,detail,reference]) assert.ok(text.text.includes(field))
+  assert.equal(picture.image_url.url,image)
+})
+
+test('Disabled, long and retry prompts skip expansion and failed refinement preserves the original', async () => {
+  for (const extra of [{enhance:false},{prompt:'rumah '.repeat(13)},{retry:true},{base:[{diy:'Cube'}]},{}]) {
+    const sent = []
+    const handler = createGenerateHandler({
+      env:{KELONTONG_API_KEY:'k'},
+      fetchImpl:async (_,opts)=>{
+        const call = JSON.parse(opts.body)
+        sent.push(call)
+        if (call.max_tokens === 1400) return Response.json({choices:[{finish_reason:'length',message:{content:'truncated'}}]})
+        return Response.json({choices:[{message:{content:'{"parts":[{"d":"Cube"}]}'}}]})
+      },
+    })
+    const res = mockRes()
+    await handler(req({body:{prompt:'kapal biru',enhance:true,...extra}}),res)
+    assert.equal(res.statusCode,200)
+    const fallback = Object.keys(extra).length === 0
+    assert.equal(sent.length,fallback?2:1)
+    assert.equal(res.json().enhancement?.state,fallback?'unavailable':undefined)
+    assert.ok(sent.at(-1).messages[1].content.startsWith((extra.prompt || 'kapal biru').trim()))
+    assert.ok(!sent.at(-1).messages[1].content.includes('truncated'))
+  }
 })

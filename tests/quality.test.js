@@ -138,3 +138,24 @@ test('Luna is retained for reference, assembly and visual review', async t => {
     assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort,job.review || job.describe ? 'low' : 'medium')
   }
 })
+
+test('Retry after a streamed design reuses it without another refinement', async t => {
+  const detail = 'Sambungkan ujung lambung ke geladak melengkung.'
+  const calls = []
+  t.mock.method(globalThis,'fetch',async (_,req)=>{
+    const body = JSON.parse(req.body)
+    calls.push(body)
+    if (calls.length === 1) return new Response([
+      {type:'enhanced',enhancement:{state:'ready',detail}},
+      {type:'error',code:'invalid_model',error:'invalid'}
+    ].map(e=>JSON.stringify(e)).join('\n')+'\n',{headers:{'content-type':'application/x-ndjson'}})
+    return Response.json({parts:[{diy:'Cube'}]})
+  })
+  const {result} = await build({brief:'kapal',quality:'Detail',effort:'low',reviewEnabled:false,
+    report(){},preview(){},signal:new AbortController().signal})
+  assert.equal(calls[0].enhance,true)
+  assert.equal(calls[1].enhance,false)
+  assert.equal(calls[1].design,detail)
+  assert.equal(result.enhancement.detail,detail)
+  assert.equal(result.brief,'kapal')
+})

@@ -57,6 +57,7 @@ export async function generateWithBackend(prompt, report, signal, job = {}) {
     source: 'server',
     ...(data.model ? { aiModel: data.model } : {}),
     ...(data.requestedTokens ? { requestedTokens: data.requestedTokens } : {}),
+    ...(data.enhancement ? { enhancement: data.enhancement } : {}),
     ...(data.planning ? { planning: data.planning } : {}),
     ...(data.grid ? { grid: data.grid } : {}),
     ...(data.usage ? { usage: data.usage } : {}),

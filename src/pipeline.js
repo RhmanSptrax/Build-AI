@@ -10,6 +10,7 @@ export async function build({
   aiModel,
   quality,
   effort,
+  enhance = true,
   reviewEnabled = true,
   image,
   signal,
@@ -105,6 +106,7 @@ export async function build({
       note: 'Hanya bagian #' + target + ' yang direvisi.',
     }
   }
+  let enhancement = resume?.enhancement
   let imageUsage = resume?.imageUsage
   let reference = resume?.reference
   if (image && !reference) {
@@ -118,11 +120,12 @@ export async function build({
   let result, previousUsage
   let note = ''
   let partial = resume?.parts || []
-  const show = (parts, complete) => preview(parts, complete, reference)
+  const show = (parts, complete) => preview(parts, complete, reference, enhancement)
   if (resume) show(partial)
   for (let attempt = 0; attempt < 2; attempt++) {
     const prefix = partial.slice()
     const progress = (e) => {
+      if (e.type === 'enhanced') enhancement = e.enhancement
       if (e.type === 'part' && e.part) {
         if (partial.length >= 300) throw Error('Batas 300 bagian tercapai.')
         partial = [...partial, { ...e.part, id: partial.length + 1 }]
@@ -137,9 +140,11 @@ export async function build({
     }
     try {
       result = await invoke(
-        { quality, effort, image, retry: attempt > 0, reference, base: prefix.length ? prefix : undefined },
+        { quality, effort, image, retry: attempt > 0, reference, base: prefix.length ? prefix : undefined,
+          enhance: enhance && !resume && attempt === 0, design: enhancement?.detail },
         progress,
       )
+      enhancement = result.enhancement || enhancement
       if (prefix.length) {
         const keys = new Set()
         const parts = [...prefix, ...result.parts].filter((p) => {
@@ -182,6 +187,7 @@ export async function build({
             effort,
             brief,
             reference,
+            enhancement,
             imageUsage,
             needsImage: !!image && !reference,
           },
@@ -198,6 +204,7 @@ export async function build({
     ...result,
     aiModel: result.aiModel || aiModel,
     previousUsage,
+    enhancement,
     imageUsage,
     brief,
     quality,
@@ -289,7 +296,7 @@ export async function build({
         288,
       ).toDataURL('image/jpeg', 0.82)
       const { changes, usage } = await invoke(
-        { quality, reference, review: true, sourceImage: image, image: screenshot, base: result.parts, issues },
+        { quality, reference, design: enhancement?.detail, review: true, sourceImage: image, image: screenshot, base: result.parts, issues },
         special('review'),
       )
       result[usageKey] = usage || {}

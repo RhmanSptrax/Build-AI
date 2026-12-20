@@ -634,6 +634,7 @@ export default function App() {
     active = useRef(null)
   const [aiModel, setAiModel] = useState(DEFAULT_MODEL)
   const [effort, setEffort] = useState('auto')
+  const [enhance, setEnhance] = useState(true)
   const [reviewEnabled, setReviewEnabled] = useState(true)
   const [quality, setQuality] = useState('Ultra')
   const [image, setImage] = useState(null)
@@ -863,7 +864,7 @@ export default function App() {
     }
     setMessages((m) => [...m, user])
     let last = 0
-    const preview = (partial, complete, reference) => {
+    const preview = (partial, complete, reference, enhancement) => {
       setDraft(partial)
       if (!complete && Date.now() - last < 1200 && partial.length !== 1) return
       last = Date.now()
@@ -877,6 +878,7 @@ export default function App() {
         effort: resume?.effort || effortFor(mode, effort, chosen),
         reviewEnabled,
         reference,
+        enhancement,
         needsImage: !!image && !reference,
       }
       try {
@@ -904,6 +906,7 @@ export default function App() {
         aiModel: chosen,
         effort: resume?.effort || effortFor(mode, effort, chosen),
         reviewEnabled,
+        enhance,
         base: target || revise ? model : undefined,
         scope: scopeId,
         revise: revise && !resume && !target,
@@ -1087,6 +1090,15 @@ export default function App() {
                     {m.result && (
                       <div className="result">
                         <strong>{m.result.title}</strong>
+                        {m.result.enhancement && !m.result.changed && (
+                          m.result.enhancement.detail ? (
+                            <details>
+                              <summary>Prompt yang digunakan</summary>
+                              <p>{m.result.brief}</p>
+                              <p>{m.result.enhancement.detail}</p>
+                            </details>
+                          ) : <small>Perincian prompt tidak tersedia. Prompt asli digunakan.</small>
+                        )}
                         {m.result.reference && (
                           <details>
                             <summary>Analisis gambar</summary>
@@ -1117,6 +1129,7 @@ export default function App() {
                           )}
                           {m.result.source === 'server' &&
                             [
+                              ['Perincian prompt', !m.result.changed && m.result.enhancement?.usage],
                               ['Analisis gambar', m.result.imageUsage],
                               ['Percobaan awal', m.result.previousUsage],
                               ['Tinjauan', m.result.reviewUsage],
@@ -1207,6 +1220,9 @@ export default function App() {
                     quality={quality}
                     effort={effort}
                     setEffort={setEffort}
+                    showEnhance={!revise}
+                    enhance={enhance}
+                    setEnhance={setEnhance}
                     reviewEnabled={reviewEnabled}
                     setReviewEnabled={setReviewEnabled}
                     setQuality={setQuality}
