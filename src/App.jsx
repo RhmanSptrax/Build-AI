@@ -14,6 +14,29 @@ import { validateParts } from '../lib/build-core.js'
 import { textureLabel } from '../lib/textures.js'
 import { applyChanges } from '../lib/tasks.js'
 import { formatTiling } from '../lib/tiling.js'
+import { AXIS_FACES, axisCubeQuaternion, axisCubeViewport } from '../lib/axis-cube.js'
+
+// Wajah kubus arah sumbu: kotak warna per sumbu dengan label putih,
+// seperti kubus kecil di pojok editor Uni.
+function axisFaceTexture({ label, color }) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = color
+  ctx.fillRect(0, 0, 256, 256)
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)'
+  ctx.lineWidth = 6
+  ctx.strokeRect(3, 3, 250, 250)
+  ctx.fillStyle = '#ffffff'
+  ctx.font = '700 104px Arial, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(label, 128, 134)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 4
+  return texture
+}
 
 function releaseMesh(mesh) {
   if (mesh.isInstancedMesh) mesh.dispose()
@@ -73,7 +96,44 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
     controls.maxPolarAngle = Math.PI / 2 - 0.03
     controls.minDistance = 0.5
     controls.maxDistance = 850
-    const draw = () => renderer.render(scene, camera)
+    // Kubus arah sumbu (X merah, Y hijau, Z biru) di pojok kanan
+    // atas, digambar sebagai overlay sesudah scene utama dan
+    // berputar mengikuti kamera seperti kubus arah di Uni.
+    const axisScene = new THREE.Scene()
+    const axisCamera = new THREE.PerspectiveCamera(30, 1, 0.1, 10)
+    axisCamera.position.set(0, 0, 3.6)
+    axisCamera.lookAt(0, 0, 0)
+    const axisCube = new THREE.Mesh(
+      new THREE.BoxGeometry(1.05, 1.05, 1.05),
+      AXIS_FACES.map((face) => new THREE.MeshBasicMaterial({ map: axisFaceTexture(face) })),
+    )
+    axisCube.add(
+      new THREE.LineSegments(
+        new THREE.EdgesGeometry(axisCube.geometry),
+        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }),
+      ),
+    )
+    axisScene.add(axisCube)
+    const draw = () => {
+      const w = mount.clientWidth
+      const h = mount.clientHeight
+      renderer.setViewport(0, 0, w, h)
+      renderer.render(scene, camera)
+      const vp = axisCubeViewport(w, h)
+      if (w > vp.size + 28 && h > vp.size + 28) {
+        const q = axisCubeQuaternion(camera.quaternion)
+        axisCube.quaternion.set(q.x, q.y, q.z, q.w)
+        renderer.autoClear = false
+        renderer.setScissorTest(true)
+        renderer.setScissor(vp.x, vp.y, vp.size, vp.size)
+        renderer.setViewport(vp.x, vp.y, vp.size, vp.size)
+        renderer.clearDepth()
+        renderer.render(axisScene, axisCamera)
+        renderer.setScissorTest(false)
+        renderer.autoClear = true
+        renderer.setViewport(0, 0, w, h)
+      }
+    }
     controls.addEventListener('change', draw)
     window.addEventListener('texture-ready', draw)
     let start
@@ -83,6 +143,12 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
     el.onpointerup = (e) => {
       if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) {
         const r = el.getBoundingClientRect()
+        // Klik di kubus arah pojok kanan atas bukan memilih bagian.
+        const vp = axisCubeViewport(r.width, r.height)
+        if (e.clientX - r.left >= vp.x && e.clientY - r.top <= vp.size + 14) {
+          start = null
+          return
+        }
         const mouse = new THREE.Vector2(
           ((e.clientX - r.left) / r.width) * 2 - 1,
           -((e.clientY - r.top) / r.height) * 2 + 1,
@@ -158,6 +224,15 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
         m.geometry.dispose()
         m.material.dispose()
       }
+      axisCube.geometry.dispose()
+      axisCube.material.forEach((m) => {
+        m.map.dispose()
+        m.dispose()
+      })
+      axisCube.children.forEach((m) => {
+        m.geometry.dispose()
+        m.material.dispose()
+      })
       sun.shadow.dispose()
       renderer.dispose()
       mount.removeChild(el)
@@ -279,7 +354,13 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
   }, [progress, selectedId, parts, ghost])
 
   return (
-    <div ref={mountRef} className="scene">
+    <div
+      ref={mountRef}
+      className="scene"
+      role="img"
+      aria-label="Tampilan 3D. Kubus arah di pojok kanan atas: X merah, Y hijau, Z biru, mengikuti rotasi kamera."
+      title="Kubus arah: X merah · Y hijau · Z biru"
+    >
       {failed && <FlatView commands={commands} parts={parts} progress={progress} selected={selectedId} />}
     </div>
   )

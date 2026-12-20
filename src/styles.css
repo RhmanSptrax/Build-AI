@@ -272,7 +272,8 @@ textarea {
 .tools {
   position: absolute;
   right: 14px;
-  top: 14px;
+  /* Di bawah kubus arah sumbu 80px di pojok kanan atas. */
+  top: 108px;
   display: grid;
   gap: 4px;
 }
