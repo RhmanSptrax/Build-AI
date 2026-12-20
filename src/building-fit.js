@@ -80,6 +80,12 @@ export function fitBuilding(parts, description = '') {
     const roofDepth = depth + 0.7
     const darker = luminance(left.color) <= luminance(right.color) ? left : right
     const finish = { color: darker.color, texture: darker.texture, textureSlug: darker.textureSlug }
+    if (/brick|bata|bathroom|tile|polka|rainbow|eyeball/i.test(finish.texture)) {
+      finish.texture = 'No texture'; finish.textureSlug = 'no-texture'
+    }
+    const rgb = parseInt(finish.color.slice(1), 16)
+    if ((rgb & 255) > (rgb >> 16) && !/ungu|biru|purple|blue|violet/i.test(description))
+      finish.color = '#512d2a'
     for (const [p, sign, name] of [[left, -1, 'Atap kiri'], [right, 1, 'Atap kanan']]) {
       const base = { ...p, diy: 'Square board', label: name, ...finish,
         pos: [round(centerX + (sign * eaveHalf) / 2), round((eaveY + ridgeY) / 2), round(centerZ)],
@@ -104,13 +110,27 @@ export function fitBuilding(parts, description = '') {
           pos: [round(centerX), round((eaveY + ridgeY) / 2 - 0.02), round(front ? maxZ - 0.09 : minZ + 0.09)],
           rot: [0, 0, 0] }
         replace(p, sized(base, [width, Math.max(0.4, ridgeY - eaveY), 0.18]))
-      } else if (/cerobong|chimney/i.test(p.label) && !/tutup|cap/i.test(p.label)) {
+      } else if (/cerobong|chimney/i.test(p.label)) {
         const s = physicalSize(p)
-        const h = Math.max(1, s[1])
         const x = Math.min(maxX - 0.5, Math.max(minX + 0.5, p.pos[0]))
         const roofAtX = ridgeY - Math.abs(x - centerX) * Math.tan(rad)
-        const base = { ...p, pos: [round(x), round(roofAtX + h / 2 - 0.4), round(p.pos[2])], rot: [0, 0, 0] }
-        replace(p, sized(base, [Math.min(0.8, Math.max(0.4, s[0])), h, Math.min(0.8, Math.max(0.4, s[2]))]))
+        if (/tutup|cap/i.test(p.label)) {
+          const base = { ...p, pos: [round(x), round(roofAtX + 0.95), round(p.pos[2])], rot: [0, 0, 0] }
+          replace(p, sized(base, [0.85, 0.14, 0.85]))
+        } else if (/puncak|frustum|atas/i.test(p.label)) {
+          const base = { ...p, pos: [round(x), round(roofAtX + 0.72), round(p.pos[2])], rot: [0, 0, 0] }
+          replace(p, sized(base, [0.72, 0.34, 0.72]))
+        } else {
+          const base = { ...p, pos: [round(x), round(roofAtX + 0.1), round(p.pos[2])], rot: [0, 0, 0] }
+          replace(p, sized(base, [Math.min(0.8, Math.max(0.45, s[0])), 1.5, Math.min(0.8, Math.max(0.45, s[2]))]))
+        }
+      } else if (/serambi|kanopi|porch/i.test(p.label) && !/serambi|kanopi|porch|teras/i.test(description)) {
+        // An invented porch roof hides the front door; drop it and its posts.
+        out[p.id - 1] = null
+        changed = true
+      } else if (/lis atap/i.test(p.label) && Math.abs(p.pos[0] - centerX) < eaveHalf * 0.6) {
+        out[p.id - 1] = null
+        changed = true
       } else if (roofLabel.test(p.label)) {
         // Tile rows / extra roof strips: same finish as the slopes, and
         // drop strips that stick past the ridge or the eaves.
@@ -147,14 +167,17 @@ export function fitBuilding(parts, description = '') {
       : { ...template, diy: 'Square board', label: 'Pintu utama depan', color: '#5f4632',
           texture: 'No texture', textureSlug: 'no-texture', locked: undefined,
           step: 3, stepName: 'Pintu dan jendela' }
+    if (luminance(doorBase.color) > 70 && !/pintu (putih|merah|biru|hijau|kuning)/i.test(description)) {
+      doorBase.color = '#694426'; doorBase.texture = 'No texture'; doorBase.textureSlug = 'no-texture'
+    }
     const door = sized({ ...doorBase,
       pos: [round(doorX), round(floorY + 1.06), round(frontZ + 0.045)], rot: [0, 0, 0] },
       [0.98, 2.12, 0.09])
     if (leaf) replace(leaf, door)
     else { out.push(door); changed = true }
 
-    const frames = out.filter((p) => p && doorLabel.test(p.label) && /kusen|frame/i.test(p.label) && !p.locked)
-    const lintels = out.filter((p) => p && doorLabel.test(p.label) && /ambang|lintel|atas/i.test(p.label) &&
+    const frames = out.filter((p) => p && doorLabel.test(p.label) && /kusen|frame/i.test(p.label) && !/mobil|garasi/i.test(p.label) && !p.locked)
+    const lintels = out.filter((p) => p && doorLabel.test(p.label) && /ambang|lintel|atas/i.test(p.label) && !/mobil|garasi/i.test(p.label) &&
       !/lengkung|arch/i.test(p.label) && !p.locked)
     const frameColor = frames[0]?.color || '#3c3c3c'
     const jamb = (sign, from) => sized({ ...(from || doorBase), diy: 'Square board',
@@ -174,17 +197,17 @@ export function fitBuilding(parts, description = '') {
     if (lintels[0]) replace(lintels[0], lintel(lintels[0]))
     else if (out.filter(Boolean).length < 300) { out.push(lintel()); changed = true }
 
-    const handles = out.filter((p) => p && doorLabel.test(p.label) && /handle|gagang/i.test(p.label) && !p.locked)
+    const handles = out.filter((p) => p && doorLabel.test(p.label) && /handle|gagang/i.test(p.label) && !/mobil|garasi/i.test(p.label) && !p.locked)
     const handle = (from) => sized({ ...(from || doorBase), diy: 'Cube', label: 'Gagang pintu depan',
       color: from?.color || '#3c3c3c',
-      pos: [round(doorX + 0.34), round(floorY + 1.05), round(frontZ + 0.13)], rot: [0, 0, 0] },
+      pos: [round(doorX + 0.34), round(floorY + 1.05), round(frontZ + 0.11)], rot: [0, 0, 0] },
       [0.18, 0.05, 0.06])
     if (handles[0]) replace(handles[0], handle(handles[0]))
     else if (out.filter(Boolean).length < 300) { out.push(handle()); changed = true }
 
     for (const p of out.slice()) {
       if (!p || p.locked) continue
-      if (doorLabel.test(p.label) && /lengkung|arch/i.test(p.label)) {
+      if (doorLabel.test(p.label) && /lengkung|arch/i.test(p.label) && !/mobil/i.test(p.label)) {
         // The arch is decoration above the lintel, never the door leaf.
         const base = { ...p, diy: ['Arched', 'Thin Arch', 'Thick Arch'].includes(p.diy) ? p.diy : 'Arched',
           pos: [round(doorX), round(floorY + 2.45), round(frontZ + 0.04)], rot: [0, 0, 0] }
@@ -193,7 +216,7 @@ export function fitBuilding(parts, description = '') {
         const base = { ...p, diy: 'Square board',
           pos: [round(doorX), 0.07, round(frontZ + 0.34)], rot: [0, 0, 0] }
         replace(p, sized(base, [1.5, 0.14, 0.52]))
-      } else if (doorLabel.test(p.label) && /panel|hiasan/i.test(p.label)) {
+      } else if (doorLabel.test(p.label) && /panel|hiasan/i.test(p.label) && !/mobil/i.test(p.label)) {
         const base = { ...p, pos: [round(Math.min(doorX + 0.3, Math.max(doorX - 0.3, p.pos[0]))),
           round(Math.min(floorY + 1.85, Math.max(floorY + 0.3, p.pos[1]))), round(frontZ + 0.1)], rot: [0, 0, 0] }
         replace(p, base)
