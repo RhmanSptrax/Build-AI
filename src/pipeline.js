@@ -1,3 +1,4 @@
+import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
 import { construction, audit, render, corrected, groundVehicle } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
@@ -17,7 +18,8 @@ export async function build({
   scope,
   resume,
 }) {
-  const invoke = (job, progress, abort = signal) => generateWithBackend(brief, progress, abort, job)
+  const invoke = (job, progress, abort = signal) =>
+    generateWithBackend(brief, progress, abort, { effort, ...job })
   const special = (phase) => (e) => report({ type: phase, contactOnly: e.type === 'ping' })
   if ((revise || target) && !resume && base.parts.length > 300) {
     const id = target || scope
@@ -60,6 +62,8 @@ export async function build({
         ...base,
         source: 'server',
         parts,
+        usage: patch.usage,
+        effort,
         changed: local.changed.map((n) => n + start),
         original: undefined,
       },
@@ -71,14 +75,14 @@ export async function build({
     const patch = await invoke({ revise: true, base: base.parts, quality, effort, image }, special('edit'))
     const update = reviseParts(base.parts, patch, brief)
     return {
-      result: { ...base, ...update, original: undefined, source: 'server' },
+      result: { ...base, ...update, usage: patch.usage, effort, original: undefined, source: 'server' },
       note: update.summary,
     }
   }
   if (target) {
     if (base.parts[target - 1]?.locked) throw Error('Buka kunci bagian ini dahulu.')
     report({ type: 'edit' })
-    const { changes } = await invoke({ target, base: base.parts, quality }, special('edit'))
+    const { changes, usage } = await invoke({ target, base: base.parts, quality }, special('edit'))
     const parts = applyChanges(base.parts, changes, target)
     if (JSON.stringify(parts[target - 1]) === JSON.stringify(base.parts[target - 1]))
       throw Error('Bagian belum berubah. Perjelas warna, ukuran atau posisinya.')
@@ -87,6 +91,8 @@ export async function build({
         ...base,
         parts,
         changed: [target],
+        usage,
+        effort,
         original: undefined,
         source: 'server',
       },
@@ -146,10 +152,9 @@ export async function build({
         ['provider_timeout', 'invalid_model', 'empty_output'].includes(e.code) &&
         quality !== 'Cepat'
       ) {
-        // Retry only after the provider has stopped, without extending reasoning.
+        // Retry only after the provider has stopped, preserving the selected effort.
         report({ type: 'retry' })
         note = 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
-        effort = 'none'
         continue
       }
       if (partial.length) {
@@ -168,7 +173,10 @@ export async function build({
             reference,
             needsImage: !!image && !reference,
           },
-          note: 'Koneksi atau generasi terputus. Bagian yang sudah diterima tetap tersedia.',
+          note:
+            e.code === 'output_limit'
+              ? 'Batas keluaran tercapai. Draf disimpan.'
+              : 'Koneksi atau generasi terputus. Bagian yang sudah diterima tetap tersedia.',
         }
       }
       throw e
@@ -227,5 +235,14 @@ export async function build({
     }
   }
   if (building && !result.parts[0].module) result.parts = construction(result.parts)
+  if (result.grid && /\b(map|peta|kota|city)\b/i.test(brief)) {
+    const mapped = expandMap(result.parts, result.grid)
+    if (mapped) {
+      note += ' ' + mapped.length / result.parts.length + ' blok dari rancangan AI. Lihat Grup & Salin.'
+      result.parts = mapped
+      if (result.original) result.original = expandMap(result.original, result.grid)
+    } else note += ' Ukuran pengulangan peta tidak valid. Satu blok tetap disimpan.'
+  }
+  delete result.grid
   return { result, note: note.trim() }
 }

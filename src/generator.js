@@ -45,5 +45,11 @@ export async function generateWithBackend(prompt, report, signal, job = {}) {
     e.code = 'invalid_model'
     throw e
   }
-  return { title: String(data.title || 'Model AI').slice(0, 60), parts, source: 'server' }
+  return {
+    title: String(data.title || 'Model AI').slice(0, 60),
+    parts,
+    source: 'server',
+    ...(data.grid ? { grid: data.grid } : {}),
+    ...(data.usage ? { usage: data.usage } : {}),
+  }
 }

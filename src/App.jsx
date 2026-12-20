@@ -1089,6 +1089,16 @@ export default function App() {
                         <small>
                           {source[m.result.source] || 'Arsip'} {m.result.quality}{' '}
                           {m.result.effort && ' · ' + m.result.effort} · {m.result.parts.length} bagian
+                          {m.result.source === 'server' && Number.isSafeInteger(m.result.usage?.output) && (
+                            <span className="done">
+                              Respons model · {m.result.usage.output.toLocaleString('id-ID')} token output
+                              {Number.isSafeInteger(m.result.usage.reasoning)
+                                ? ' (termasuk ' +
+                                  m.result.usage.reasoning.toLocaleString('id-ID') +
+                                  ' reasoning)'
+                                : ''}
+                            </span>
+                          )}
                           {m.seconds && m.result.source === 'server' && (
                             <span className="done">100% selesai · {m.seconds} dtk</span>
                           )}
