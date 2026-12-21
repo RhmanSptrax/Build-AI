@@ -75,3 +75,22 @@ test('Mobile camera tools sit below the axis cube, fullscreen is an icon', () =>
   assert.match(app, /aria-label="Layar penuh"/)
   assert.doesNotMatch(app, />\s*Layar\s*<\/button>/)
 })
+
+test('Duplicate centreline sails drop, railing posts stay, missing hull is bridged', () => {
+  const parts = validateParts([
+    { diy: 'Cube', label: 'Lunas', pos: [0, 0.12, 0], scale: [0.28, 0.55, 13.2], color: '#6b4632', step: 1 },
+    { diy: 'Cube', label: 'Geladak utama', pos: [0, 1.72, 0], scale: [1.62, 0.16, 9.6], color: '#a97c50', step: 2 },
+    { diy: 'Cylinder', label: 'Tiang utama', pos: [0, 6.9, 1.1], scale: [0.24, 10.2, 0.24], color: '#8a6a45', step: 3 },
+    { diy: 'Cylinder', label: 'Tiang pagar kanan', pos: [0.8, 2.25, -3], scale: [0.06, 0.9, 0.06], color: '#8a6a45', step: 4 },
+    { diy: 'Right angle triangle', label: 'Layar utama kanan', pos: [0.2, 8.65, 4.35], scale: [2.45, 9.25, 0.6], rot: [0, -90, 0], color: '#f2ead8', step: 5 },
+    { diy: 'Right angle triangle', label: 'Layar utama kiri', pos: [0.2, 8.65, 4.35], scale: [2.45, 9.25, 0.6], rot: [0, -90, 0], color: '#f2ead8', step: 5 },
+  ])
+  const out = fitShip(parts, 'kapal layar')
+  assert.equal(out.filter((p) => /^Layar/.test(p.label)).length, 1)
+  const sail = out.find((p) => /^Layar/.test(p.label))
+  assert.deepEqual(sail.rot, [0, 90, 0])
+  assert.ok(sail.pos[2] < 1.1, 'main sail behind main mast')
+  assert.equal(out.find((p) => /pagar/.test(p.label)).pos[0], 0.8)
+  assert.ok(out.some((p) => p.label === 'Lambung utama'))
+  assert.equal(audit(out).filter((x) => /melayang/.test(x.reason)).length, 0)
+})

@@ -20,11 +20,24 @@ export function fitShip(parts, description = '') {
   if (/asimetris|asymmetr|terpisah|exploded|melayang/i.test(description)) return parts
   const sails = parts.filter((p) => /\b(layar|sail)\b/i.test(p.label) && SAIL_SHAPE.includes(p.diy) && !p.locked)
   const masts = parts.filter((p) => /\b(tiang|mast)\b/i.test(p.label) && ROD.includes(p.diy) && !p.locked &&
-    !/penopang|tali|rigging|stay|boom|palang/i.test(p.label))
+    !/penopang|tali|rigging|stay|boom|palang|pagar|railing|poster/i.test(p.label) &&
+    Math.max(...physicalSize(p)) >= 2.5)
   if (!sails.length && !masts.length) return parts
 
-  let out = parts.slice()
-  let changed = false
+  // Pair completion sometimes mirrors a centreline sail into an identical
+  // left/right duplicate stacked at X=0. Drop exact sail duplicates.
+  const seenSail = new Set()
+  const deduped = parts.filter((p) => {
+    if (!sails.includes(p)) return true
+    const key = JSON.stringify([p.diy, p.pos, p.scale, p.rot])
+    if (seenSail.has(key)) return false
+    seenSail.add(key)
+    return true
+  })
+  let out = deduped.map((p, i) => (p.id === i + 1 ? p : { ...p, id: i + 1 }))
+  let changed = deduped.length !== parts.length
+  const byId = new Map(out.map((p) => [p.id, p]))
+  const remap = (list) => list.map((p) => byId.get(out.findIndex((q) => q.label === p.label && q.diy === p.diy) + 1)).filter(Boolean)
   const replace = (p, next) => {
     if (JSON.stringify(p) !== JSON.stringify(next)) changed = true
     out[p.id - 1] = next
@@ -32,13 +45,13 @@ export function fitShip(parts, description = '') {
 
   // Masts: vertical, centred, longest dimension upright.
   const mastInfo = []
-  for (const p of masts) {
+  for (const p of remap(masts)) {
     const dims = physicalSize(p)
     const height = Math.max(...dims)
     const diameter = Math.min(...dims)
     const next = { ...sized(p, [diameter, height, diameter]), pos: [0, p.pos[1], p.pos[2]], rot: [0, 0, 0] }
     replace(p, next)
-    mastInfo.push({ z: p.pos[2], top: p.pos[1] + height / 2, bottom: p.pos[1] - height / 2 })
+    mastInfo.push({ label: p.label, z: p.pos[2], top: p.pos[1] + height / 2, bottom: p.pos[1] - height / 2 })
   }
   const nearestMast = (z) => mastInfo.length
     ? mastInfo.reduce((a, b) => (Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a))
@@ -48,14 +61,25 @@ export function fitShip(parts, description = '') {
   // Right angle triangle local vertical edge is at -X; rotY +90 puts it
   // on +Z, rotY -90 on -Z. A mainsail behind its mast needs the edge
   // forward (+90); a headsail ahead of its mast needs it aft (-90).
-  for (const p of sails) {
+  for (const p of remap(sails).filter((q) => out.includes(q))) {
     const dims = physicalSize(p)
     const sorted = [...dims].sort((a, b) => b - a)
     const height = dims[1] >= sorted[1] ? dims[1] : sorted[0]
     const width = sorted.find((v) => v !== height) ?? sorted[1]
     const thick = Math.min(...dims, 0.08)
-    const mast = nearestMast(p.pos[2])
-    const ahead = mast ? p.pos[2] > mast.z + 0.05 : /depan|jib|headsail|fore/i.test(p.label)
+    const named = /utama|main/i.test(p.label)
+      ? mastInfo.find((m) => /utama|main/i.test(m.label))
+      : /depan|jib|headsail|fore/i.test(p.label)
+        ? mastInfo.find((m) => /depan|fore/i.test(m.label))
+        : null
+    const mast = named || nearestMast(p.pos[2])
+    const ahead = /depan|jib|headsail|fore/i.test(p.label)
+      ? true
+      : /utama|main|belakang|mizzen/i.test(p.label)
+        ? false
+        : mast
+          ? p.pos[2] > mast.z + 0.05
+          : false
     let next
     if (p.diy === 'Right angle triangle' || p.diy === 'Equilateral triangle') {
       next = { ...sized(p, [width, height, thick]), pos: [0, p.pos[1], p.pos[2]], rot: [0, ahead ? -90 : 90, 0] }
@@ -67,9 +91,11 @@ export function fitShip(parts, description = '') {
     // Keep the sail foot above the deck line of its mast base and the
     // head below the mast top, embedding the vertical edge in the mast.
     if (mast && p.diy === 'Right angle triangle') {
-      const edgeZ = next.pos[2] + (ahead ? -width / 2 : width / 2)
-      const shift = mast.z - edgeZ
-      if (Math.abs(shift) < width) next.pos = [0, next.pos[1], round(next.pos[2] + shift)]
+      // Vertical edge exactly on the mast, sail body on its proper side.
+      next.pos = [0, next.pos[1], round(mast.z + (ahead ? width / 2 : -width / 2))]
+      // Head below mast top, foot above deck.
+      const head = next.pos[1] + height / 2
+      if (head > mast.top) next.pos = [0, round(mast.top - height / 2), next.pos[2]]
     }
     replace(p, next)
   }
@@ -124,6 +150,33 @@ export function fitShip(parts, description = '') {
     if (/kiri|kanan|left|right/i.test(p.label)) continue
     if (Math.abs(p.pos[0]) > 0.001 && Math.abs(p.pos[0]) < 0.6)
       replace(p, { ...p, pos: [0, p.pos[1], p.pos[2]] })
+  }
+
+  // Hull body: some generations emit only keel + deck with air between,
+  // so the whole contact graph floats. Add one hull block bridging them.
+  const hasHull = out.some((p) => /^(lambung|hull)\b/i.test(p.label))
+  const deck = out.find((p) => /^(geladak|dek|deck)\b/i.test(p.label) && !/pinggir|tepi|edge/i.test(p.label))
+  const keel = out.find((p) => /^(lunas|keel)\b/i.test(p.label))
+  if (!hasHull && deck && keel && out.length < 300) {
+    const deckSize = physicalSize(deck)
+    const deckBottom = deck.pos[1] - halfExtents(deck)[1]
+    const keelTop = keel.pos[1] + halfExtents(keel)[1]
+    const gap = deckBottom - keelTop
+    if (gap > 0.25) {
+      const hull = {
+        ...deck,
+        id: out.length + 1,
+        diy: 'Cube',
+        label: 'Lambung utama',
+        pos: [0, round((deckBottom + keelTop) / 2), deck.pos[2]],
+        rot: [0, 0, 0],
+        scale: diyScale('Cube', [Math.max(0.6, deckSize[0] * 0.94), gap + 0.34, deckSize[2] * 0.96]),
+        step: keel.step,
+        stepName: keel.stepName,
+      }
+      out = [...out, hull]
+      changed = true
+    }
   }
 
   // Ground the ship: a hull hovering a few centimetres makes the whole
