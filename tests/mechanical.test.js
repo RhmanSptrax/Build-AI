@@ -11,16 +11,16 @@ import {makeDiyMesh} from '../src/diy.js'
 const cube=(x,y,label='Komponen')=>({diy:'Cube',pos:[x,y,0],label})
 const plan={ukuran:{lebar:3,tinggi:2,panjang:1}}
 const base=validateParts([{...cube(0,1),scale:[1,2,1]},cube(2,.6,'Lis samping')])
-test('Prompt A keeps the plan and excludes all hidden DIY',()=>{
+test('Early prompt excludes all hidden DIY and carries quality budgets',()=>{
   for(const diy of DIY_HIDDEN){
     assert.equal(validateParts([{diy}]),null)
     assert.throws(()=>parseModelReply(JSON.stringify({parts:[cube(0,.5),{diy}]})))
   }
-  assert.deepEqual(parseModelReply(JSON.stringify({rencana:plan,parts:base})).rencana,plan)
-  for(const [quality,n] of Object.entries({Cepat:45,Detail:90,Ultra:150})){
+  assert.equal(parseModelReply(JSON.stringify({rencana:plan,parts:base})).rencana,undefined)
+  for(const [quality,budget] of Object.entries({Cepat:'18–35',Detail:'45–85',Ultra:'75–125'})){
     const system=taskMessages('rumah',{quality})[0].content
-    assert.ok(system.includes('Maksimal '+n+' bagian'))
-    assert.match(system,/massa_utama/)
+    assert.ok(system.includes('target '+budget+' bagian'),quality)
+    assert.ok(system.length<4000,system.length)
   }
 })
 test('A -90 degree Wedge slopes down towards +Z in the preview mesh',()=>{
@@ -38,13 +38,11 @@ test('0.5 mm contact and collective grounding yield a real anchor chain',()=>{
   assert.equal(next[2].pos[1],2.501)
   assert.equal(groundAssembly(p,'rak melayang'),p)
 })
-test('Prompt B accepts measured repairs, may recolor, keeps wheelbase',()=>{
+test('Measured repair helper accepts scoped moves, may recolor, keeps wheelbase',()=>{
   const validator=measure(base,plan,'Detail').report
   assert.deepEqual(validator.boleh_ubah,[2])
-  const job={base,review:true,validator}
-  assert.match(taskMessages('uji',job)[1].content,/toleransi_mm/)
   const change={id:2,pos:[2,.5,0],color:'#000000',alasan:'Geser 0.1 m'}
-  const patch=parseChanges(JSON.stringify({changes:[change,{id:1,pos:[0,.8,0],alasan:'0.2'}],add:[cube(5,5)]}),job)
+  const patch={changes:[change,{id:1,pos:[0,.8,0],alasan:'0.2'}],add:[cube(5,5)]}
   const accepted=repair(base,patch,plan,'Detail','rak')
   assert.equal(accepted.parts.length,2)
   assert.notEqual(accepted.parts[1].color,base[1].color)
@@ -70,19 +68,17 @@ test('A single design streams continuously and finishes without any candidate sw
   assert.equal(calls,1)
   assert.deepEqual(visible,[1,2,'Rak 1'])
   assert.equal(result.title,'Rak 1')
-  assert.deepEqual(result.pemeriksaan.deviasi,[0,0,0])
-  assert.deepEqual(result.parts.map(p=>p.anchor),[0,0])
+  assert.equal(result.pemeriksaan,undefined)
+  assert.equal(result.parts.length,2)
   assert.equal(events.filter(e=>e.type==='part').length,2)
 })
 
-test('Every visible DIY carries geometry hints in both generation and review',async()=>{
+test('Every visible DIY has a shape hint and a name in the early prompt',async()=>{
   const {DIY_DISPLAY_CATALOG}=await import('../lib/diy-catalog.js')
   const {shapeHints}=await import('../lib/diy-shapes.js')
   const generate=taskMessages('mobil',{quality:'Detail'})[0].content
-  const review=taskMessages('mobil',{review:true,base,validator:measure(base).report})[0].content
   for(const name of DIY_DISPLAY_CATALOG){
     assert.ok(shapeHints[name],name)
-    assert.ok(generate.includes(shapeHints[name]),name)
-    assert.ok(review.includes(shapeHints[name]),name)
+    assert.ok(generate.includes(name),name)
   }
 })

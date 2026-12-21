@@ -109,8 +109,8 @@ test('generate valid: nama DIY di luar katalog dibuang backend', async () => {
   assert.equal(res.statusCode, 200)
   assert.equal(seen.url, 'https://api.kelontongai.id/v1/chat/completions')
   const instruction = JSON.parse(seen.opts.body).messages[0].content
-  assert.match(instruction, /Cube adalah pilihan terakhir/)
-  assert.match(instruction, /ramp cekung berujung runcing/)
+  assert.match(instruction, /Rancang siluet dan proporsi dahulu/)
+  assert.match(instruction, /target 75–125 bagian/)
   assert.doesNotMatch(instruction, /KELONTONG_API_KEY|npm test|push commit/)
   assert.equal(JSON.parse(seen.opts.body).model, 'deepseek-v4.1-flash')
   assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'low')
@@ -192,8 +192,8 @@ test('Reasoning goes straight into one assembly call', async () => {
     assert.equal(res.statusCode, 200)
     assert.equal(sent.length, 1)
     assert.equal(sent[0].max_tokens, 32768)
-    assert.equal(sent[0].reasoning_effort, effort==='none' ? 'high' : effort)
-    assert.notEqual(sent[0].thinking?.type, 'disabled')
+    assert.equal(sent[0].reasoning_effort, effort)
+    assert.equal(sent[0].thinking?.type, effort==='none' ? 'disabled' : undefined)
     assert(!res.body.includes('PRIVATE'))
   }
 })
@@ -320,8 +320,8 @@ test('Visual review respects reasoning with a dedicated token budget', async () 
   await handler(req({ body: { prompt: 'mobil', quality: 'Ultra', review: true,
     base: [{ diy: 'Cube' }], image: 'data:image/jpeg;base64,/9j/test' } }), res)
   assert.equal(res.statusCode, 200)
-  assert.equal(options.max_tokens, 12288)
-  assert.equal(options.reasoning_effort, 'high')
+  assert.equal(options.max_tokens, 4096)
+  assert.equal(options.reasoning_effort, 'low')
 })
 
 test('Removed models are rejected before contacting the provider', async () => {

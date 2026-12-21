@@ -62,11 +62,11 @@ test('Measured openings and paired slopes are fitted without moving tyres',()=>{
   initial[1].locked=true
   assert.equal(fitWheelOpenings(initial,'mobil'),initial)
 })
-test('Full build keeps the corrected openings after final alignment',async t=>{
+test('Full build keeps the AI parts as generated, no template fit',async t=>{
   t.mock.method(globalThis,'fetch',async()=>Response.json({title:'Mobil merah kompak',parts:car()}))
   const {result}=await build({brief:'Mobil merah',quality:'Detail',singleAttempt:true,
     reviewEnabled:false,report(){},preview(){},signal:new AbortController().signal})
-  check(result.parts)
+  assert.deepEqual(result.parts,car())
 })
 
 test('Repair from history preserves the original, locked builds and draft state',()=>{

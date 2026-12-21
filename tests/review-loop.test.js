@@ -23,9 +23,8 @@ test('Corrections can restore target width beyond 3% and attach a missing panel'
   const result=repair(base,response,plan,'Detail','rak',null,true)
   assert.equal(result.parts[0].scale[0],2)
   const rows=validateParts([{diy:'Cube',pos:[0,.5,0]},{diy:'Cube',pos:[0,2.5,0]}])
-  const job={review:true,base:rows,validator:measure(rows).report}
   const add={diy:'Cube',induk:1,label:'Tiang',pos:[0,1.5,0],scale:[.1,1,.1],rot:[0,0,0],sudut:1,alasan:'Celah 1 m'}
-  const patch=parseChanges(JSON.stringify({changes:[],add:[add]}),job)
+  const patch={changes:[],add:[add]}
   assert.equal(repair(rows,patch,null,'Detail','rak').parts.length,3)
   patch.add[0].pos[0]=5
   assert.equal(repair(rows,patch,null,'Detail','rak').parts,rows)
@@ -96,7 +95,7 @@ test('Review loop budgets: more rounds, bigger part caps, unified limits', async
   assert.doesNotMatch(promptB, /Tanpa perubahan warna/)
 })
 
-test('Root program is retained and re-expanded for review repair', async () => {
+test('Old program drafts still expand for backward compatibility', async () => {
   const { parseModelReply, expandProgram } = await import('../lib/build-core.js')
   const reply = JSON.stringify({ title: 'Uji', totalParts: 2, parts: [
     ['vars', { W: 2, H: 1 }],
@@ -104,8 +103,8 @@ test('Root program is retained and re-expanded for review repair', async () => {
     { d: 'Cube', l: 'Bodi', p: [0, 0.5, 0], size: ['W', 'H', 1], c: '#cd2c37', t: 1, n: 'Rangka' },
   ] })
   const parsed = parseModelReply(reply)
-  assert.ok(Array.isArray(parsed.program))
-  const rebuilt = expandProgram(parsed.program.map(r => Array.isArray(r) && r[0] === 'vars' ? ['vars', { W: 4, H: 1 }] : r))
+  const rows = JSON.parse(reply).parts
+  const rebuilt = expandProgram(rows.map(r => Array.isArray(r) && r[0] === 'vars' ? ['vars', { W: 4, H: 1 }] : r))
   assert.equal(rebuilt.length, 1)
   assert.ok(rebuilt[0].scale[0] > parsed.parts[0].scale[0])
 })

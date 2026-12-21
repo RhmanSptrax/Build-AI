@@ -37,7 +37,7 @@ test('References are inline JPEG only, no remote URLs', () => {
 })
 test('Quality controls the server generation budget', () => {
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'low')
-  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'low')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'none')
   assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /Maksimal 150/)
 })
 test('Compact output streams validated geometry', () => {
@@ -87,7 +87,7 @@ test('Manual resume from stored draft previews saved parts before fetch', async 
   assert.deepEqual(result.parts.map(({anchor,...p})=>p), parts)
   assert.deepEqual(seen, [1, 3])
 })
-test('Initial timeout before geometry retries once without downgrading quality', async (t) => {
+test('Initial timeout before geometry retries once as Cepat', async (t) => {
   const modes = []
   t.mock.method(globalThis, 'fetch', async (_, req) => {
     modes.push(JSON.parse(req.body).quality)
@@ -102,8 +102,8 @@ test('Initial timeout before geometry retries once without downgrading quality',
     report() {},
     preview() {},
   })
-  assert.equal(result.quality, 'Ultra')
-  assert.deepEqual(modes, ['Ultra', 'Ultra'])
+  assert.equal(result.quality, 'Cepat')
+  assert.deepEqual(modes, ['Ultra', 'Cepat'])
 })
 test('Length cutoff before geometry retries once without reasoning at same quality', async (t) => {
   const calls = []
@@ -162,10 +162,10 @@ test('Floating vehicle is grounded as a unit, preserving intentional flight', ()
 test('DeepSeek quality and reasoning are independent', () => {
   for (const effort of ['low', 'high', 'max', 'none']) {
     const job = cleanJob({ quality: 'Ultra', effort })
-    assert.equal(job.effort, effort==='none'?'high':effort)
+    assert.equal(job.effort, effort)
     assert.match(taskMessages('roda', job)[0].content, /Maksimal 150/)
   }
-  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'high')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'low')
   assert.throws(() => cleanJob({ effort: 'unsupported' }))
 })
 test('Repeated detail positions match between streaming and finished build', async () => {
@@ -197,27 +197,21 @@ test('Repeated detail positions match between streaming and finished build', asy
   assert.deepEqual(parseModelReply(data).parts, incoming)
 })
 
-test('Design rules apply to every generation path without expanding small edits', () => {
+test('Early design rules apply to generation, edits stay small', () => {
   const instruction = (job) => taskMessages('tes', job)[0].content
-  for (const job of [
-    { quality: 'Cepat' },
-    { base: parts, revise: true },
-    { base: parts, target: 1 },
-    { base: parts, review: true },
-    { base: parts },
-  ]) {
+  for (const job of [{ quality: 'Cepat' }, { quality: 'Detail' }, { quality: 'Ultra' }, { base: parts }]) {
     const s = instruction(job)
-    if (job.review) assert.match(s, /Periksa sambungan/)
-    else {
-      assert.match(s, /FOKUS MODEL UTAMA|pemeriksa model/)
-      assert.match(s, /tiling/i)
-    }
-    assert.doesNotMatch(s, /240-298|Isi detail sampai/)
+    assert.match(s, /FOKUS MODEL UTAMA/)
+    assert.ok(s.length < 4000, s.length)
+    assert.doesNotMatch(s, /240-298|Isi detail sampai|PROGRAM RAKITAN/)
   }
+  assert.match(instruction({ base: parts, revise: true }), /tiling/i)
+  assert.match(instruction({ base: parts, target: 1 }), /pemeriksa model/)
+  assert.match(instruction({ base: parts, review: true, image: 'data:image/jpeg;base64,/9j/AAA=' }), /pemeriksa model/)
   assert.match(instruction({ describe: true }), /Analisis gambar/)
-  assert.match(instruction({ quality: 'Detail' }), /Maksimal 90/)
-  assert.match(instruction({ quality: 'Ultra' }), /Maksimal 150/)
-  assert.match(instruction({ base: parts }), /sisa kapasitas 297/)
+  assert.match(instruction({ quality: 'Detail' }), /target 45–85/)
+  assert.match(instruction({ quality: 'Ultra' }), /target 75–125/)
+  assert.match(instruction({ base: parts }), /sudah ada 3 bagian/)
 })
 
 test('Every build including previously preset prompts uses the server', async (t) => {
@@ -274,29 +268,21 @@ test('Unavailable AI never substitutes a generated example', async (t) => {
   assert.equal(calls, 2)
 })
 
-test('Subject guidance follows the request and visual description independently of reasoning', () => {
+test('Same slim prompt for every subject and reasoning level', () => {
   for (const quality of ['Cepat','Detail','Ultra']) {
     const systems = ['none','low','high','max'].map(effort =>
       taskMessages('ikuti gambar', { quality, effort, reference:'motor sport' })[0].content)
     assert.equal(new Set(systems).size,1)
-    for (const system of systems) {
-      assert.match(system,/kedua roda di X=0/)
-      assert.doesNotMatch(system,/kaca depan belakang dan samping/)
-    }
-    assert.match(taskMessages('pedang',{quality})[0].content,/model pajangan/)
-    assert.match(taskMessages('kursi',{quality})[0].content,/sandaran/)
-    assert.doesNotMatch(taskMessages('gedung kantor',{quality})[0].content,/Rumah Tudor/)
+    assert.doesNotMatch(systems[0],/kedua roda di X=0|kaca depan belakang dan samping|Rumah Tudor/)
+    assert.equal(taskMessages('pedang',{quality})[0].content,
+      taskMessages('kursi',{quality})[0].content)
   }
 })
 
-test('Visual review receives render then source, rejects invalid sources, and retains longer proportions', () => {
+test('Visual review receives one render and a capped reference', () => {
   const image = 'data:image/jpeg;base64,/9j/AAA='
-  const sourceImage = 'data:image/jpeg;base64,/9j/BBB='
-  const job = cleanJob({ image,sourceImage,review:true,base:parts,reference:'a'.repeat(1100) })
+  const job = cleanJob({ image,review:true,base:parts,reference:'a'.repeat(1100) })
   const messages = taskMessages('bangunan',job)
-  assert.deepEqual(messages[1].content.slice(1).map(x=>x.image_url.url),[image,sourceImage])
-  assert.match(messages[0].content,/gambar kedua/)
-  assert.equal(job.reference.length,1100)
-  assert.throws(()=>cleanJob({ image,sourceImage }))
-  assert.throws(()=>cleanJob({ image,sourceImage:'https://example.org/x.jpg',review:true,base:parts }))
+  assert.deepEqual(messages[1].content.slice(1).map(x=>x.image_url.url),[image])
+  assert.equal(job.reference.length,550)
 })

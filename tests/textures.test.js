@@ -89,11 +89,8 @@ test('revisi AI bisa mengubah tiling dan mempertahankannya', () => {
   assert.ok(messages[1].content.includes('Chip circuits'))
 })
 
-test('prompt memuat daftar tekstur dan aturan tiling Uni', () => {
+test('prompt awal ramping tanpa katalog tekstur, tiling tetap di editor', () => {
   const prompt = buildSystemPrompt()
-  assert.ok(prompt.includes('Red brick wall-window'))
-  assert.ok(prompt.includes('default tm Auto dan tv 2.00'))
-  assert.ok(prompt.includes('Stretch berarti tekstur ditarik mengikuti wajah'))
-  assert.ok(prompt.includes('ox dan oy geseran pola'))
-  assert.ok(!prompt.includes('Jangan isi tilingMode'))
+  assert.ok(prompt.length < 4000, prompt.length)
+  assert.ok(!prompt.includes('Red brick wall-window'))
 })

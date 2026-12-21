@@ -25,7 +25,7 @@ export default function BuildStatus({ status, cancel }) {
     fit: 'Menyelaraskan permukaan dan sambungan',
     describe: 'Membaca gambar',
     reference: 'Referensi siap',
-    review: 'Memeriksa 8 sudut, putaran '+status.pass,
+    review: 'Memeriksa render hasil',
     resume: 'Melanjutkan bagian tersimpan',
     detail: 'Menambah detail khas yang kurang',
     repair: 'Sedang diperbaiki · memeriksa ulang sambungan',

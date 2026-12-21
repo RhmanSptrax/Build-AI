@@ -661,9 +661,9 @@ export default function App() {
     commands = useRef(null),
     active = useRef(null)
   const [effort, setEffort] = useState('low')
-  const [enhance, setEnhance] = useState(true)
+  const [enhance, setEnhance] = useState(false)
   const [reviewEnabled, setReviewEnabled] = useState(true)
-  const [quality, setQuality] = useState('Detail')
+  const [quality, setQuality] = useState('Ultra')
   const [image, setImage] = useState(null)
   const [imageError, setImageError] = useState('')
   const [reading, setReading] = useState(false)

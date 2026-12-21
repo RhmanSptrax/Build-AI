@@ -38,14 +38,16 @@ test('Visual evaluation is optional and cannot authorize unrelated additions',()
   const base=validateParts([{diy:'Cube',pos:[0,.5,0]}])
   const patch=parseChanges(JSON.stringify({changes:[],scores:Array(8).fill(84),remove:[1],
     add:[{d:'Cube',l:'Extra',p:[10,10,10],s:[1,1,1]}]}),{review:true,base})
-  assert.equal(visualScore(patch.scores),84)
-  assert.equal(reviewCandidate(base,patch,'Detail','rumah'),base)
+  assert.equal(patch.scores,undefined)
+  assert.deepEqual(patch.changes,[])
+  assert.equal(reviewCandidate(base,{changes:[],scores:Array(8).fill(84),remove:[1],
+    add:[{diy:'Cube',pos:[10,10,10],scale:[1,1,1]}]},'Detail','rumah'),base)
 })
-test('Different subjects share physical assembly tools but no car template or forced variety',()=>{
+test('Different subjects share the slim early prompt, no car template or forced variety',()=>{
   for(const subject of ['mobil merah','motor','pesawat','kapal','rumah','kursi','robot','pedang','kubah']){
     const prompt=taskMessages(subject,{quality:'Ultra'})[0].content
-    assert.match(prompt,/orbit:/)
-    assert.match(prompt,/Tentukan titik sambung sekali/)
+    assert.match(prompt,/Rancang siluet dan proporsi dahulu/)
+    assert.doesNotMatch(prompt,/orbit:|vars|anchor/)
     assert.doesNotMatch(prompt,/Minimal \d+ jenis DIY|maksimal seperempat|Aruna|Hitung s =/)
   }
 })

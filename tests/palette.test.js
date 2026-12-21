@@ -29,8 +29,8 @@ test('semua bagian model hanya memakai warna palet', () => {
   assert.ok(parts.every((p) => UNI_BASIC_SET.has(p.color)))
 })
 
-test('prompt AI memuat palet dan larangan hex lain', () => {
+test('prompt awal ramping, warna tetap di-snap ke palet Basic Uni', () => {
   const prompt = buildSystemPrompt()
-  assert.match(prompt, /HANYA boleh dari palet Basic Uni/)
-  for (const c of UNI_BASIC_PALETTE) assert.ok(prompt.includes(c), c)
+  assert.ok(prompt.length < 4000, prompt.length)
+  assert.ok(!UNI_BASIC_PALETTE.every((c) => prompt.includes(c)))
 })

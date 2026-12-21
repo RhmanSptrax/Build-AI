@@ -8,11 +8,11 @@ import { measuredPlan } from '../lib/planner.js'
 import { alignPairs, audit, corrected, fitVehicle } from '../src/geometry.js'
 import { build } from '../src/pipeline.js'
 
-test('Legacy inputs and three reasoning levels for all three quality levels', () => {
-  for (const [quality, auto] of Object.entries({ Cepat: 'low', Detail: 'low', Ultra: 'high' })) {
+test('Legacy inputs and early reasoning defaults for all three quality levels', () => {
+  for (const [quality, auto] of Object.entries({ Cepat: 'none', Detail: 'low', Ultra: 'low' })) {
     for (const effort of ['auto', 'none', 'low', 'high', 'max']) {
       const job = cleanJob({ quality, effort })
-      assert.equal(job.effort, ['auto','none'].includes(effort) ? auto : effort)
+      assert.equal(job.effort, effort === 'auto' ? auto : effort)
       const system = taskMessages('mobil merah', job)[0].content
       assert.doesNotMatch(system, /"car"/)
       assert.match(system, /FOKUS MODEL UTAMA/)
@@ -72,27 +72,25 @@ test('Small placement errors are repaired without breaking locks or symmetry', (
   assert.equal(alignPairs(parts, 'mobil'), parts)
 })
 
-test('Reviews retry numeric scoped corrections while preserving overall dimensions', async (t) => {
+test('One render review only, and Cepat skips it', async (t) => {
   const parts = validateParts([0, 2, 4].map((x) => ({ diy: 'Cube', scale:[1,x?1:2,1],pos: [x,1,0] })))
   let reviews
   t.mock.method(globalThis, 'fetch', async (_, request) => {
     if (!JSON.parse(request.body).review) return Response.json({ parts })
     reviews++
-    return Response.json({kodeGambar:"1000",teratasi:true,temuan:["Tampak depan"],scores:Array(8).fill(90),changes: reviews>2?[]:[{ id: reviews + 1, pos: [reviews * 2, .5, 0], alasan: "Turunkan 0.5 meter." }], usage: { output: 10 } })
+    return Response.json({changes:[{ id: 2, pos: [2, .5, 0] }], usage: { output: 10 } })
   })
-  t.mock.method(Math,"random",()=>0)
   const original = globalThis.document
   t.after(() => { if (original) globalThis.document = original; else delete globalThis.document })
   globalThis.document = { createElement: () => ({
     getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8Array(w*h*4) }), putImageData() {} }),
     toDataURL: () => 'data:image/jpeg;base64,/9j/test',
   }) }
-  for (const [quality, expected] of Object.entries({ Cepat: 3, Detail: 3, Ultra: 3 })) {
+  for (const [quality, expected] of Object.entries({ Cepat: 0, Detail: 1, Ultra: 1 })) {
     reviews = 0
     const { result } = await build({ brief: 'uji', quality, report() {}, preview() {}, signal: new AbortController().signal })
     assert.equal(reviews, expected)
-    assert.equal(audit(result.parts).length, 3 - expected)
-    assert.equal(result.followupUsage.output, 10)
+    if (expected) assert.equal(result.followupUsage.output, 10)
   }
 })
 
@@ -133,32 +131,30 @@ test('DeepSeek is retained for reference, assembly and visual review', async t =
   const {result} = await build({brief:'uji',quality:'Detail',effort:'high',
     report(){},preview(){},image:'data:image/jpeg;base64,/9j/test',signal:new AbortController().signal})
   assert.equal(result.aiModel,DEFAULT_MODEL)
-  assert.equal(calls.length,4)
-  assert.equal(calls[3].compact,true)
+  assert.equal(calls.length,3)
+  assert.ok(calls[1].image)
   for (const job of calls) {
     assert.equal(job.model,DEFAULT_MODEL)
-    assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort, job.describe ? 'low' : 'high')
+    assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort,
+      job.describe || job.review ? 'low' : 'high')
   }
 })
 
-test('Retry after a streamed design reuses it without another refinement', async t => {
-  const detail = 'Sambungkan ujung lambung ke geladak melengkung.'
+test('Invalid first design retries once as Cepat without reasoning', async t => {
   const calls = []
   t.mock.method(globalThis,'fetch',async (_,req)=>{
     const body = JSON.parse(req.body)
     calls.push(body)
-    if (calls.length === 1) return new Response([
-      {type:'enhanced',enhancement:{state:'ready',detail}},
-      {type:'error',code:'invalid_model',error:'invalid'}
-    ].map(e=>JSON.stringify(e)).join('\n')+'\n',{headers:{'content-type':'application/x-ndjson'}})
+    if (calls.length === 1) return new Response(
+      JSON.stringify({type:'error',code:'invalid_model',error:'invalid'})+'\n',
+      {headers:{'content-type':'application/x-ndjson'}})
     return Response.json({parts:[{diy:'Cube'}]})
   })
   const {result} = await build({brief:'kapal',quality:'Detail',effort:'low',reviewEnabled:false,
     report(){},preview(){},signal:new AbortController().signal})
-  assert.equal(calls[0].enhance,true)
-  assert.equal(calls[1].enhance,false)
-  assert.equal(calls[1].design,detail)
-  assert.equal(result.enhancement.detail,detail)
+  assert.equal(calls.length,2)
+  assert.equal(calls[1].quality,'Cepat')
+  assert.equal(calls[1].effort,'none')
   assert.equal(result.brief,'kapal')
 })
 
@@ -178,38 +174,26 @@ test('Old drafts resume on DeepSeek with a supported reasoning setting', async t
   assert.equal(result.aiModel,DEFAULT_MODEL)
 })
 
-test('One generation, eight views, visual-only patches need a better confirmed re-render',async t=>{
+test('One generation and one visual review apply safe patches',async t=>{
   const original=globalThis.document
   t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document})
-  t.mock.method(Math,"random",()=>0)
-  const frames=[]
   globalThis.document={createElement:()=>({
-    getContext:()=>({createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),putImageData(_,x,y){frames.push([x,y])}}),
+    getContext:()=>({createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),putImageData(){}}),
     toDataURL:()=> 'data:image/jpeg;base64,/9j/test'
   })}
   const parts=parseModelReply(JSON.stringify({parts:[
     {d:'Cube',key:'body',size:[2,1,1],p:[0,.5,0]},
     {d:'Cube',size:[.3,.3,.05],join:['body','+z','z',.1,0]}
   ]})).parts
-  let calls,reviews,score,confirmed
+  let calls=0,reviews=0
   t.mock.method(globalThis,'fetch',async(_,req)=>{
     const job=JSON.parse(req.body)
     if(!job.review){calls++;return Response.json({parts})}
     reviews++
-    assert.deepEqual(job.validator.boleh_ubah,[])
-    if(reviews===1)return Response.json({kodeGambar:"1000",temuan:["Tampak depan"],scores:Array(8).fill(72),changes:[{id:2,sudut:1,uv:[0,0],alasan:'Geser 0.1 m ke tengah.'}]})
-    assert.equal(job.validator.verifikasi[0].id,2)
-    assert.equal(job.base[1].pos[0],0)
-    if(!score)throw Error('provider failed')
-    return Response.json({kodeGambar:"1000",temuan:["Tampak depan"],scores:Array(8).fill(score),teratasi:confirmed,changes:[]})
+    return Response.json({changes:[{id:2,pos:[0,.5,.55]}]})
   })
-  for(const [n,ok,x,expectedReviews] of [[86,true,0,2],[70,true,0,3],[86,false,0,2],[0,false,.1,2]]){
-    calls=reviews=frames.length=0
-    score=n;confirmed=ok
-    const {result}=await build({brief:'panel',quality:'Detail',report(){},preview(){},signal:new AbortController().signal})
-    assert.equal(calls,1)
-    assert.equal(reviews,expectedReviews)
-    assert.equal(new Set(frames.map(v=>v.join())).size,8)
-    assert.equal(result.parts[1].pos[0],x)
-  }
+  const {result}=await build({brief:'panel',quality:'Detail',report(){},preview(){},signal:new AbortController().signal})
+  assert.equal(calls,1)
+  assert.equal(reviews,1)
+  assert.equal(result.parts[1].pos[0],0)
 })

@@ -239,13 +239,12 @@ test('A pointed deck follows both measured hull sides without inventing a hull f
   assert.equal(fitDeck(half,'kapal'),half)
 })
 
-test('Formula and boat prompts avoid passenger-car instructions', async () => {
+test('All subjects share the same slim early prompt, no subject recipes', async () => {
   const {taskMessages} = await import('../lib/tasks.js')
-  for (const [brief,word] of [['mobil Formula 1','pylon'],['kapal cepat','haluan']]) {
-    const system = taskMessages(brief,{quality:'Ultra'})[0].content
-    assert.ok(system.includes(word))
-    assert.doesNotMatch(system,/kaca depan belakang dan samping/)
-  }
+  const systems = ['mobil Formula 1','kapal cepat','mobil merah'].map(brief =>
+    taskMessages(brief,{quality:'Ultra'})[0].content)
+  assert.equal(new Set(systems).size, 1)
+  assert.doesNotMatch(systems[0],/pylon|haluan|kaca depan belakang dan samping/)
 })
 
 test('Open-wheel floor clears the road and nose runs from body to front wing', () => {

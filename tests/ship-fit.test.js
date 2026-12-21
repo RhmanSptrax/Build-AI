@@ -60,11 +60,11 @@ test('fitShip is idempotent and ignores non-ships', () => {
   assert.equal(fitShip(ship, 'rumah Tudor'), ship)
 })
 
-test('Prompt carries the sailing-ship orientation recipe', () => {
+test('Prompt is the slim early prompt without ship recipes', () => {
   const [system] = taskMessages('buatkan kapal layar', { quality: 'Ultra' })
-  assert.match(system.content, /KAPAL LAYAR WAJIB NORMAL/)
-  assert.match(system.content, /rotasi \[0,90,0\]/)
-  assert.match(system.content, /rotasi \[0,-90,0\]/)
+  assert.match(system.content, /Rancang siluet dan proporsi dahulu/)
+  assert.doesNotMatch(system.content, /KAPAL LAYAR WAJIB/)
+  assert.ok(system.content.length < 4000, system.content.length)
 })
 
 test('Mobile camera tools sit below the axis cube, fullscreen is an icon', () => {

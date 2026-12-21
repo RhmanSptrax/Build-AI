@@ -94,7 +94,7 @@ test('All reasoning settings keep the same commands and fidelity across jobs', (
       { base, revise: true },
     ]) {
       assert.equal(taskOptions(DEFAULT_MODEL, { effort, ...job }).reasoning_effort,
-        job.describe || job.target || effort==='none' ? 'low' : effort)
+        job.describe || job.review || job.target ? 'low' : effort)
     }
     const system = taskMessages('mobil', { quality: 'Ultra', effort })[0].content
     assert.match(system, /Maksimal 150/)
@@ -112,7 +112,7 @@ test('Only relevant context is forwarded, leaving original IDs intact', () => {
   assert.match(review, /part-75"/)
   assert.doesNotMatch(review, /part-1"/)
 })
-test('Reasoning stays selected on retry, usage is never estimated and limit signals are explicit', async (t) => {
+test('Retry drops reasoning, usage is never estimated and limit signals are explicit, usage is never estimated and limit signals are explicit', async (t) => {
   const sent = []
   t.mock.method(globalThis, 'fetch', async (_, opts) => {
     sent.push(JSON.parse(opts.body).effort)
@@ -128,7 +128,7 @@ test('Reasoning stays selected on retry, usage is never estimated and limit sign
     report() {},
     preview() {},
   })
-  assert.deepEqual(sent, ['max', 'max'])
+  assert.deepEqual(sent, ['max', 'none'])
   const data = {
     choices: [{ message: { content: raw([first]) } }],
     usage: { prompt_tokens: 10, completion_tokens: 40, completion_tokens_details: { reasoning_tokens: 20 } },

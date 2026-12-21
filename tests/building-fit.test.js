@@ -76,13 +76,12 @@ test('Door stands upright on the front facade with frame and handle', () => {
   assert.ok(step.pos[1] < 0.15, 'step lies flat on the ground')
 })
 
-test('House prompt carries normal roof and door recipes', () => {
+test('House prompt is the slim early prompt without roof recipes', () => {
   const system = taskMessages('rumah Tudor dua lantai dan mobil merah', { quality: 'Ultra' })[0].content
-  assert.match(system, /ATAP WAJIB NORMAL/)
-  assert.match(system, /warna dan tekstur keduanya SAMA PERSIS/)
-  assert.match(system, /PINTU WAJIB NORMAL/)
-  assert.match(system, /daun pintu Cube size \[0\.98,2\.12,0\.09\]/)
-  assert.match(system, /Jangan putar, rebahkan, miringkan, atau lengkungkan daun pintu/)
+  assert.match(system, /Rancang siluet dan proporsi dahulu/)
+  assert.match(system, /Untuk bangunan sertakan bukaan, kusen, ambang dan tepi atap/)
+  assert.doesNotMatch(system, /ATAP WAJIB|PINTU WAJIB|gable/)
+  assert.ok(system.length < 4000, system.length)
 })
 
 test('Non-building and asymmetric briefs are untouched', () => {

@@ -1,4 +1,3 @@
-import {reviewLimits,reviewTokens} from '../lib/assembly.js'
 import { maxScale, physicalSize, diyScale } from '../lib/recipe.js'
 import { modelNames, DEFAULT_MODEL, effortFor } from '../lib/model.js'
 import React, { useState, useEffect, useRef } from 'react'
@@ -59,7 +58,7 @@ export function Options({
   const [error, setError] = useState('')
   const dialog = useRef(null)
   const level = effortFor(quality, effort)
-  const levels = { low:'Low', high:'High', max:'Max' }
+  const levels = { none:'None', low:'Low', high:'High', max:'Max' }
   return (
     <>
       <div className="build-actions">
@@ -92,8 +91,8 @@ export function Options({
         </button>}
         {children}
       </div>
-      {showEnhance && !reviewEnabled && <small>Tinjauan AI nonaktif · hanya cek geometri</small>}
-      {showEnhance && reviewEnabled && <small>1 rancangan + hingga {reviewLimits[quality]} tinjauan AI. Token ekstra.</small>}
+      {showEnhance && !reviewEnabled && <small>Tinjauan AI nonaktif</small>}
+      {showEnhance && reviewEnabled && <small>1 rancangan + 1 tinjauan render AI. Token ekstra.</small>}
       {error && <p className="paste-error" role="alert">{error}</p>}
       <dialog ref={dialog} className="build-settings" aria-labelledby="settings-heading">
         <div className="setting-title">
@@ -102,19 +101,18 @@ export function Options({
         </div>
         <Choice title="Kualitas model" labels={['Cepat','Detail','Ultra'].map(v=>[v,v])}
           value={quality} change={v=>{setQuality(v);setEffort(effortFor(v))}} hint={{
-            Cepat:'Bentuk utama dan sambungan dasar.',
-            Detail:'Bentuk, lekukan, dan detail permukaan yang seimbang.',
-            Ultra:'Kontur halus dan pemeriksaan sambungan. Proses lebih lama.'
+            Cepat:'18–35 bagian, tanpa penalaran.',
+            Detail:'45–85 bagian, penalaran rendah.',
+            Ultra:'75–125 bagian, penalaran rendah. Sistem awal yang rapi.'
           }[quality]} />
         <Choice title="Penalaran DeepSeek" labels={Object.entries(levels)} value={level} change={setEffort}
           hint={{
-            low: quality === 'Cepat' ? 'Langsung menyusun model.' : 'Rencana singkat untuk ukuran dan titik sambung.',
-            high:'Perencanaan lebih lama untuk proporsi dan sudut antarbagiannya.',
-            max:'Waktu perencanaan terpanjang untuk bentuk kompleks. Token bisa meningkat.',
+            none:'Langsung menyusun model tanpa penalaran.',
+            low:'Penalaran rendah, bawaan sistem awal.',
+            high:'Penalaran lebih lama, bisa menghabiskan batas token.',
+            max:'Penalaran terpanjang, rawan terpotong batas token.',
           }[level]} />
-        <Switch label="Perjelas deskripsi singkat" hint="Tambahkan arahan bentuk untuk prompt hingga 12 kata dan 110 karakter."
-          checked={enhance} change={setEnhance} />
-        <Switch label="Tinjauan AI" hint={'Periksa satu rancangan dari 8 sudut hingga ' + reviewLimits[quality]+' kali. Maksimal '+(reviewLimits[quality]*reviewTokens[level]).toLocaleString('id-ID')+' token output tinjauan.'}
+        <Switch label="Tinjauan AI" hint="Periksa render depan dan perspektif sekali, perbaiki kesalahan jelas."
           checked={reviewEnabled} change={setReviewEnabled} />
         <small className="setting-cost">Opsi tambahan menggunakan token ekstra.</small>
         <button className="primary" type="button" onClick={() => dialog.current.close()}>Selesai</button>
