@@ -18,25 +18,30 @@ test('Build renders the AI design unchanged apart from grounding', async () => {
   const old = globalThis.fetch
   globalThis.fetch = async () => new Response(JSON.stringify(ai), { headers: { 'content-type': 'application/json' } })
   try {
-    const { result } = await build({ brief: 'buat mobil sport merah', quality: 'Detail', signal: new AbortController().signal, report() {}, preview() {} })
+    const { result } = await build({ brief: 'buat mobil merah', quality: 'Detail', signal: new AbortController().signal, report() {}, preview() {} })
     const shape = p => [p.diy, p.pos[0], p.pos[2], p.rot, p.scale]
     assert.deepEqual(result.parts.map(shape), ai.parts.map(shape))
   } finally { globalThis.fetch = old }
 })
 
 test('New builds use the parametric assembly prompt', () => {
-  const [system, user] = newBuildMessages('buat mobil merah', { quality: 'Detail' })
+  const [system, user] = newBuildMessages('buat robot', { quality: 'Detail' })
   assert.match(system.content, /PROGRAM RAKITAN/)
   assert.match(system.content, /maksimal 90 bagian/)
-  assert.equal(user.content, 'buat mobil merah')
+  assert.equal(user.content, 'buat robot')
 })
 
-test('A plain car request is assembled instantly without the AI', async () => {
-  const old = globalThis.fetch
-  globalThis.fetch = async () => assert.fail('AI must not be called')
-  try {
-    const { result } = await build({ brief: 'buat mobil merah', signal: new AbortController().signal, report() {}, preview() {} })
-    assert.equal(result.source, 'template')
-    assert.ok(result.parts.length > 50)
-  } finally { globalThis.fetch = old }
+test('House op gives an exact house', () => {
+  const parts = parseModelReply(JSON.stringify({ parts: [['house', { floors: 2 }]] })).parts
+  assert.ok(parts.length > 80 && parts.length <= 300)
+  for (const p of parts) assert.ok(Math.abs(p.pos[0]) <= 4.6 && Math.abs(p.pos[2]) <= 3.7, p.label)
+  assert.equal(new Set(parts.map(p => JSON.stringify([p.diy, p.pos, p.scale]))).size, parts.length)
+})
+
+test('Houses and sedans ask the AI for parameters only', () => {
+  assert.match(newBuildMessages('buatkan rumah dua lantai')[0].content, /\["house"/)
+  assert.match(newBuildMessages('buat mobil merah')[0].content, /\["car"/)
+  assert.doesNotMatch(newBuildMessages('buat mobil F1')[0].content, /\["car"/)
+  const car = parseModelReply(JSON.stringify({ parts: [['car', { paint: '#cd2c37' }]] })).parts
+  assert.ok(car.length > 80)
 })

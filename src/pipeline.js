@@ -160,20 +160,6 @@ export async function build({
       note: changed.length>1 ? 'Bagian #'+target+' dan '+(changed.length-1)+' bagian terkait diselaraskan.' : 'Hanya bagian #' + target + ' yang direvisi.',
     })
   }
-  // A plain "mobil <warna>" request has a measured chassis: instant and
-  // consistent. Anything more specific still goes to the AI.
-  if (!base && !resume && !image) {
-    const rencana = { ukuran: { panjang: 4.4, lebar: 1.9, tinggi: 1.45 } }
-    const parts = passengerCar({ brief, rencana, parts: [], quality })
-    if (parts) {
-      preview(parts, { parts })
-      return {
-        result: { title: 'Mobil', brief, quality, effort, rencana, parts, source: 'template',
-          verified: false, reviewSkipped: 'Tinjauan visual tidak dijalankan.' },
-        note: 'Dirakit langsung dari rangka mobil bawaan, tanpa AI.',
-      }
-    }
-  }
   let enhancement = resume?.enhancement
   let imageUsage = resume?.imageUsage
   let reference = resume?.reference
@@ -238,22 +224,23 @@ export async function build({
       if (
         !partial.length &&
         attempt < 2 &&
-        ['provider_timeout', 'invalid_model', 'empty_output', 'output_limit', 'reasoning_cap'].includes(e.code)
+        ['provider_timeout', 'invalid_model', 'empty_output', 'output_limit'].includes(e.code) &&
+        quality !== 'Cepat'
       ) {
         // A length cutoff before any part means reasoning ate the whole budget.
         // Retry once without reasoning at the same quality target instead of
         // failing the build outright.
-        if (e.code === 'output_limit' || e.code === 'reasoning_cap') attemptEffort = 'none'
+        if (e.code === 'output_limit') attemptEffort = 'none'
         if (e.code === 'invalid_model') jsonFix = e.message
         report({ type: 'retry' })
-        note = e.code === 'output_limit' || e.code === 'reasoning_cap'
+        note = e.code === 'output_limit'
           ? 'Batas token tercapai sebelum bagian keluar. Mencoba lagi tanpa reasoning pada kualitas yang sama.'
           : 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
         continue
       }
       if (partial.length) {
         if (attempt === 0 && partial.length < 300 && e.code !== 'rate_limited') {
-          if (e.code === 'output_limit' || e.code === 'reasoning_cap') attemptEffort = 'none'
+          if (e.code === 'output_limit') attemptEffort = 'none'
           report({ type: 'resume' })
           continue
         }

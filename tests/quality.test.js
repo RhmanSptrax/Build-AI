@@ -12,7 +12,7 @@ test('Legacy inputs and three reasoning levels for all three quality levels', ()
   for (const [quality, auto] of Object.entries({ Cepat: 'low', Detail: 'low', Ultra: 'high' })) {
     for (const effort of ['auto', 'none', 'low', 'high', 'max']) {
       const job = cleanJob({ quality, effort })
-      assert.equal(job.effort, effort==='auto' ? auto : effort)
+      assert.equal(job.effort, ['auto','none'].includes(effort) ? auto : effort)
       const system = taskMessages('mobil merah', job)[0].content
       assert.doesNotMatch(system, /"car"/)
       assert.match(system, /FOKUS MODEL UTAMA/)
@@ -56,8 +56,9 @@ test('Attachment uses the correct support, sign and rotated physical width', () 
   assert.deepEqual(audit(p), [])
 })
 
-test('A preset command alone cannot generate a model', () => {
-  assert.throws(() => parseModelReply('{"parts":[["car",{"length":4.5,"width":1.8,"height":1.45,"paint":7}]]}'))
+test('A car command builds a measured chassis; unknown commands build nothing', () => {
+  assert.ok(parseModelReply('{"parts":[["car",{"paint":7}]]}').parts.length > 80)
+  assert.throws(() => parseModelReply('{"parts":[["boat",{}]]}'))
 })
 
 test('Small placement errors are repaired without breaking locks or symmetry', () => {

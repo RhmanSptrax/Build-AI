@@ -1,4 +1,3 @@
-import {reviewLimits} from '../lib/assembly.js'
 import { maxScale, physicalSize, diyScale } from '../lib/recipe.js'
 import { modelNames, DEFAULT_MODEL, effortFor } from '../lib/model.js'
 import React, { useState, useEffect, useRef } from 'react'
@@ -85,7 +84,7 @@ export function Options({
         </button>}
         {children}
       </div>
-      {showSettings && <small>1 rancangan + hingga {reviewLimits[quality]} tinjauan AI. Token ekstra.</small>}
+      {showSettings && <small>1 rancangan AI per build.</small>}
       {error && <p className="paste-error" role="alert">{error}</p>}
       <dialog ref={dialog} className="build-settings" aria-labelledby="settings-heading">
         <div className="setting-title">

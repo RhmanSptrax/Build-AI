@@ -92,7 +92,7 @@ test('Only DeepSeek is used, one direct assembly call',async()=>{
   assert.equal(calls.length,1)
   assert.equal(calls[0].model,DEFAULT_MODEL)
   assert.equal(calls[0].reasoning_effort,'high')
-  assert.equal(calls[0].max_tokens,16384)
+  assert.equal(calls[0].max_tokens,32768)
   await send('__proto__')
   assert.equal(res.statusCode,400)
   assert.equal(calls.length,1)
