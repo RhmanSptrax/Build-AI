@@ -539,7 +539,7 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
         // Rasterize at pixel centers, matching WebGL at shared panel edges.
         const mid = (width - 1) / 2
         n.fromBufferAttribute(normals,j).applyNormalMatrix(normalMatrix)
-        const light = 195 + 60 * Math.sign(n.z || 1) * (-.4*n.x + .72*n.y + .45*n.z)
+        const light = 62 * (-.4*n.x + .72*n.y + .45*n.z)
         points.push([mid + v.x * scale, mid - v.y * scale, v.z * scale, light])
       }
       const id = (j) => (g.index ? g.index.getX(j) : j)
@@ -567,7 +567,9 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
               h = z + u * c + v * f
             if (h <= depth[at]) continue
             depth[at] = h
-            const light = l0 + u*(l1-l0) + v*(l2-l0)
+            // Flip once per back-facing triangle. Smooth silhouette normals
+            // can point both ways within the same projected triangle.
+            const light = 195 + (det < 0 ? 1 : -1) * (l0 + u*(l1-l0) + v*(l2-l0))
             bytes[at * 4] = rgb.r * light
             bytes[at * 4 + 1] = rgb.g * light
             bytes[at * 4 + 2] = rgb.b * light

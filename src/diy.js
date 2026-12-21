@@ -215,20 +215,27 @@ function loadTexture(textureName,slug) {
 // pola tidak ikut memanjang saat bagian diskala (panel Uni Auto).
 // Stretch/Manual memakai UV asli geometri: tekstur ditarik
 // mengikuti wajah, pengulangan diatur repeat/offset tekstur.
-function autoUvGeometry(geometry, scale, tilingValue) {
-  const g = geometry.clone()
+export function autoUvGeometry(geometry, scale, tilingValue) {
+  // A triangle has one projection plane. Smooth vertex normals can select
+  // three different planes on a curved mesh and stretch a texture across
+  // the seam. Split shared vertices for UVs, retaining the shading normals.
+  const g = geometry.index ? geometry.toNonIndexed() : geometry.clone()
+  g.userData.privateUV = true
   const pos = g.attributes.position
-  const nor = g.attributes.normal
   const uv = new Float32Array(pos.count * 2)
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i) * scale[0], y = pos.getY(i) * scale[1], z = pos.getZ(i) * scale[2]
-    const nx = Math.abs(nor.getX(i)), ny = Math.abs(nor.getY(i)), nz = Math.abs(nor.getZ(i))
-    let u, v
-    if (nx >= ny && nx >= nz) { u = z; v = y }
-    else if (ny >= nz) { u = x; v = z }
-    else { u = x; v = y }
-    uv[i * 2] = u * tilingValue
-    uv[i * 2 + 1] = v * tilingValue
+  const dims = new THREE.Vector3(...scale)
+  const face = [new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()]
+  const normal = new THREE.Vector3()
+  for (let i = 0; i < pos.count; i+=3) {
+    for(let k=0;k<3;k++) face[k].fromBufferAttribute(pos,i+k).multiply(dims)
+    THREE.Triangle.getNormal(...face,normal)
+    const nx=Math.abs(normal.x), ny=Math.abs(normal.y), nz=Math.abs(normal.z)
+    const axis=nx>=ny && nx>=nz ? 0 : ny>=nz ? 1 : 2
+    for(let k=0;k<3;k++){
+      const {x,y,z}=face[k]
+      uv[(i+k)*2] = (axis===0 ? z : x)*tilingValue
+      uv[(i+k)*2+1] = (axis===1 ? z : y)*tilingValue
+    }
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   return g
@@ -258,6 +265,7 @@ export function makeDiyMesh(name, color = '#ffffff', textureName = 'No texture',
     metalness: ['Gold','Silver','Alloy','Aluminum foil'].includes(textureName) ? 0.55 : 0.02,
     emissive: textureName === 'Glowing' ? color : 0,
     side: THREE.DoubleSide,
+    depthWrite: name !== 'Invisible Wall' && textureName !== 'Translucent',
     transparent: name === 'Invisible Wall' || textureName === 'Translucent', opacity: name === 'Invisible Wall' ? 0.45 : textureName === 'Translucent' ? 0.55 : 1,
   })
   const geometry = map && t.tilingMode === 'Auto'
