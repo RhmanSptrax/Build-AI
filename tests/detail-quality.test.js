@@ -84,7 +84,7 @@ test('A low count alone never triggers regeneration or adds unrelated floating p
 })
 
 test('House prompt carries measured gable roof recipe and full catalogs', async () => {
-  const { DIY_DISPLAY_CATALOG } = await import('../lib/diy-catalog.js')
+  const { DIY_CATALOG: DIY_DISPLAY_CATALOG } = await import('../lib/diy-catalog.js')
   const { UNI_BASIC_PALETTE } = await import('../lib/palette.js')
   const { UNI_TEXTURE_NAMES } = await import('../lib/textures.js')
   const system = taskMessages('rumah pedesaan Tudor dua lantai', { quality: 'Ultra', effort: 'high' })[0].content

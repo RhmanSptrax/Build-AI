@@ -11,10 +11,10 @@ import {makeDiyMesh} from '../src/diy.js'
 const cube=(x,y,label='Komponen')=>({diy:'Cube',pos:[x,y,0],label})
 const plan={ukuran:{lebar:3,tinggi:2,panjang:1}}
 const base=validateParts([{...cube(0,1),scale:[1,2,1]},cube(2,.6,'Lis samping')])
-test('Prompt A keeps the plan and excludes all hidden DIY',()=>{
+test('Prompt A keeps the plan and accepts all 54 catalog DIY',()=>{
   for(const diy of DIY_HIDDEN){
-    assert.equal(validateParts([{diy}]),null)
-    assert.throws(()=>parseModelReply(JSON.stringify({parts:[cube(0,.5),{diy}]})))
+    assert.equal(validateParts([{diy}])[0].diy,diy)
+    assert.ok(parseModelReply(JSON.stringify({parts:[cube(0,.5),{diy,label:diy,pos:[0,.5,0],scale:[1,1,1]}]})).parts.some(p=>p.diy===diy))
   }
   assert.deepEqual(parseModelReply(JSON.stringify({rencana:plan,parts:base})).rencana,plan)
   for(const [quality,n] of Object.entries({Cepat:45,Detail:90,Ultra:150})){
@@ -75,8 +75,8 @@ test('A single design streams continuously and finishes without any candidate sw
   assert.equal(events.filter(e=>e.type==='part').length,2)
 })
 
-test('Every visible DIY carries geometry hints in both generation and review',async()=>{
-  const {DIY_DISPLAY_CATALOG}=await import('../lib/diy-catalog.js')
+test('Every catalog DIY carries geometry hints in both generation and review',async()=>{
+  const {DIY_CATALOG:DIY_DISPLAY_CATALOG}=await import('../lib/diy-catalog.js')
   const {shapeHints}=await import('../lib/diy-shapes.js')
   const generate=taskMessages('mobil',{quality:'Detail'})[0].content
   const review=taskMessages('mobil',{review:true,base,validator:measure(base).report})[0].content

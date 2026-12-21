@@ -890,7 +890,6 @@ export default function App() {
     const brief = prompt
     const mode = resume?.quality || quality
     const fresh = !target && !revise && !resume && !recheck
-    if (fresh) setDraft([])
     if(!recheck)setInput('')
     setPlaying(false)
     setTab('Chat')
@@ -911,7 +910,8 @@ export default function App() {
     setMessages((m) => [...m, user])
     let last = 0
     const preview = (partial, complete, reference, enhancement) => {
-      setDraft(partial)
+      // Latar: jangan tampilkan draf/tinjauan yang belum selesai.
+      // Model baru terbuka sesudah build() selesai 100%.
       if (!complete && Date.now() - last < 1200 && partial.length !== 1) return
       last = Date.now()
       const checkpoint = complete || {

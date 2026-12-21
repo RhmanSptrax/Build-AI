@@ -15,6 +15,7 @@ import { DEFAULT_MODEL, effortFor } from '../lib/model.js'
 import { fitDeck } from './panel-fit.js'
 import { fitBuilding, seatDoors } from './building-fit.js'
 import { fitShip } from './ship-fit.js'
+import { fitGeminiLessons } from './gemini-fit.js'
 import { fitHoodTrim, joinGlazing, orientProfiles, formulaProfiles, orientAxles } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
@@ -377,7 +378,7 @@ export function refineSaved(model) {
   const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
   if(parts.some(p=>p.joint)) result.parts=groundAssembly(reflow(parts),description)
   else fitLocal(result,model.brief||description,quality,description,building,'',new AbortController().signal,()=>{})
-  let updated=seatCabin(alignAxes(fitArchTrim(result.parts,description),description),description)
+  let updated=seatCabin(alignAxes(fitArchTrim(fitGeminiLessons(result.parts),description),description),description)
   updated=repairWindows(updated,description)
   if (building && !updated.some(p=>p.joint) && !updated[0].module) updated=construction(updated)
   if (updated===parts || JSON.stringify(updated)===JSON.stringify(parts)) return
@@ -400,6 +401,11 @@ function fitLocal(result, brief, quality, description, building, note, signal, r
     if (deduped !== parts) {
       notes.push( ' ' + (parts.length - deduped.length) + ' bagian duplikat persis dibuang.')
       parts = validateParts(deduped)
+    }
+    const gemini = fitGeminiLessons(parts)
+    if (gemini !== parts) {
+      parts = validateParts(gemini)
+      notes.push(' Roda, bumper, layar, dan kipas diperbaiki mengikuti pelajaran model Gemini.')
     }
     const labeled = relabelDirections(parts, brief)
     const relabeled = /\b\d+\s*(bagian|parts?|komponen)\b/i.test(brief) ? labeled : completePairs(labeled, brief)

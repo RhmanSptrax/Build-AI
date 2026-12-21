@@ -263,7 +263,8 @@ export function makeDiyMesh(name, color = '#ffffff', textureName = 'No texture',
   const mat = new THREE.MeshStandardMaterial({
     color, map, roughness: textureName === 'Glowing' ? 0.35 : 0.65,
     metalness: ['Gold','Silver','Alloy','Aluminum foil'].includes(textureName) ? 0.55 : 0.02,
-    emissive: textureName === 'Glowing' ? color : 0,
+    emissive: textureName === 'Glowing' || ['Light','Cone light','Cube Light'].includes(name) ? color : 0,
+    emissiveIntensity: ['Light','Cone light','Cube Light'].includes(name) ? 0.85 : 1,
     side: THREE.DoubleSide,
     depthWrite: name !== 'Invisible Wall' && textureName !== 'Translucent',
     transparent: name === 'Invisible Wall' || textureName === 'Translucent', opacity: name === 'Invisible Wall' ? 0.45 : textureName === 'Translucent' ? 0.55 : 1,
@@ -321,6 +322,12 @@ function buildGeometry(name) {
     case 'Right hand': { const g=new THREE.SphereGeometry(0.42,24,18); g.scale(0.82,1.12,0.72); return g }
     case 'Left hand': { const g=new THREE.SphereGeometry(0.42,24,18); g.scale(0.82,1.12,0.72); return g }
     case 'Head': { const g=new THREE.SphereGeometry(0.47,28,22); g.scale(0.9,1.1,0.94); return g }
+    case 'Picture': return new THREE.BoxGeometry(1, 0.75, 0.06)
+    case 'GIF': return new THREE.BoxGeometry(1, 0.75, 0.06)
+    case 'Text': return new THREE.BoxGeometry(1, 0.32, 0.06)
+    case 'Light': return new THREE.SphereGeometry(0.42, 28, 20)
+    case 'Cone light': return new THREE.ConeGeometry(0.55, 1, 36)
+    case 'Cube Light': return new THREE.BoxGeometry(0.85, 0.85, 0.85)
     case 'Thin Hollow Cylinder': return hollowCyl(0.43)
     case 'Thick Hollow Cylinder': return hollowCyl(0.25)
     case 'Thin Hollow Frustum': return hollowFrustum(0.3, 0.22)
