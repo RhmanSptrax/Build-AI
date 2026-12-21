@@ -6,7 +6,7 @@ import { fitShip } from './ship-fit.js'
 import { joinGlazing, orientProfiles, formulaProfiles, orientAxles } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
-import { construction, audit, inspection, looseParts, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
+import { construction, audit, inspection, looseParts, attachedAdditions, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
 
 export async function build({
@@ -124,10 +124,11 @@ export async function build({
   let result, previousUsage
   let note = ''
   let attemptEffort = effort
+  let jsonFix
   let partial = resume?.parts || []
   const show = (parts, complete) => preview(parts, complete, reference, enhancement)
   if (resume) show(partial)
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     const prefix = partial.slice()
     const progress = (e) => {
       if (e.type === 'enhanced') enhancement = e.enhancement
@@ -145,7 +146,7 @@ export async function build({
     }
     try {
       result = await invoke(
-        { quality, effort: attemptEffort, image, retry: attempt > 0, reference, base: prefix.length ? prefix : undefined,
+        { quality, effort: attemptEffort, image, retry: attempt > 0, jsonFix, reference, base: prefix.length ? prefix : undefined,
           enhance: enhance && !resume && attempt === 0, design: enhancement?.detail },
         progress,
       )
@@ -167,7 +168,7 @@ export async function build({
       previousUsage = e.usage || {}
       if (
         !partial.length &&
-        attempt === 0 &&
+        attempt < 2 &&
         ['provider_timeout', 'invalid_model', 'empty_output', 'output_limit'].includes(e.code) &&
         quality !== 'Cepat'
       ) {
@@ -175,6 +176,7 @@ export async function build({
         // Retry once without reasoning at the same quality target instead of
         // failing the build outright.
         if (e.code === 'output_limit') attemptEffort = 'none'
+        if (e.code === 'invalid_model') jsonFix = e.message
         report({ type: 'retry' })
         note = e.code === 'output_limit'
           ? 'Batas token tercapai sebelum bagian keluar. Menyusun ulang tanpa reasoning, kualitas dipertahankan.'
@@ -223,91 +225,138 @@ export async function build({
     reference,
     effort,
   }
-  signal.throwIfAborted()
-  report({ type: 'fit', count: result.parts.length, total: result.parts.length, label: null })
-  const deduped = dedupeParts(result.parts)
-  if (deduped !== result.parts) {
-    result.original ??= result.parts
-    note += ' ' + (result.parts.length - deduped.length) + ' bagian duplikat persis dibuang.'
-    result.parts = validateParts(deduped)
+  // Deterministic fitting chain, shared by the first build and every
+  // repair round so a repaired program is judged on the same footing.
+  const fitAll = (input, title) => {
+    let parts = input
+    const notes = []
+    signal.throwIfAborted()
+    report({ type: 'fit', count: parts.length, total: parts.length, label: null })
+    const deduped = dedupeParts(parts)
+    if (deduped !== parts) {
+      notes.push( ' ' + (parts.length - deduped.length) + ' bagian duplikat persis dibuang.')
+      parts = validateParts(deduped)
+    }
+    const labeled = relabelDirections(parts, brief)
+    const relabeled = /\b\d+\s*(bagian|parts?|komponen)\b/i.test(brief) ? labeled : completePairs(labeled, brief)
+    if (relabeled !== parts) {
+      parts = validateParts(relabeled)
+    }
+    signal.throwIfAborted()
+    const aligned = alignPairs(parts, description)
+    if (aligned !== parts) {
+      parts = aligned
+      notes.push( ' Pasangan kiri dan kanan diselaraskan.')
+    }
+    const axles = orientAxles(parts, description)
+    if (axles !== parts && inspection(axles).length <= inspection(parts).length) {
+      parts = validateParts(axles)
+      notes.push( ' Arah poros roda diselaraskan.')
+    }
+    const profiles = formulaProfiles(orientProfiles(parts, description), description)
+    const previousWarnings = profiles === parts ? null : new Set(inspection(parts).map(w => JSON.stringify(w)))
+    if (previousWarnings && inspection(profiles).every(w => previousWarnings.has(JSON.stringify(w)))) {
+      parts = validateParts(profiles)
+      notes.push( ' Arah profil disesuaikan dengan ukuran kendaraan.')
+    }
+    const fitted = fitVehicle(parts, description)
+    if (fitted !== parts) {
+      parts = fitted
+      notes.push( ' Sambungan kendaraan dirapatkan.')
+    }
+    const grounded = groundVehicle(parts, description)
+    if (grounded !== parts) {
+      notes.push( ' Posisi kendaraan disesuaikan ke tanah.')
+      parts = grounded
+    }
+    if (building && !parts[0].module) parts = construction(parts)
+    const glazing = joinGlazing(parts, description)
+    if (glazing !== parts) {
+      const originalIssues = new Set(audit(parts).map(x => [x.id, x.reason].join(':')))
+      if (audit(glazing).every(x => originalIssues.has([x.id, x.reason].join(':')))) {
+        parts = validateParts(glazing)
+        notes.push( ' Kaca samping disambungkan ke pilar dengan panel sudut DIY.')
+      }
+    }
+    const deck = fitDeck(parts, description)
+    if (deck !== parts) {
+      const before = new Set(inspection(parts).map(w => JSON.stringify(w)))
+      if (inspection(deck).every(w => before.has(JSON.stringify(w)))) {
+        parts = validateParts(deck)
+        notes.push( ' Geladak disesuaikan dengan lebar lambung.')
+      }
+    }
+    const fittedPanels = fitPanels(parts, quality, description)
+    if (fittedPanels !== parts) {
+      const count = fittedPanels.filter((p, i) => p !== parts[i]).length
+      notes.push( ' Sambungan ' + count + ' bagian dirapikan.')
+      parts = fittedPanels
+    }
+    const buildingFit = fitBuilding(parts, description)
+    if (buildingFit !== parts) {
+      parts = validateParts(buildingFit)
+      notes.push( ' Atap dan pintu depan dinormalkan.')
+    }
+    const shipFit = fitShip(parts, description)
+    if (shipFit !== parts) {
+      parts = validateParts(shipFit)
+      notes.push( ' Tiang, layar, dan tali kapal diluruskan.')
+    }
+    return { parts, notes }
   }
-  const labeled = relabelDirections(result.parts, brief)
-  const relabeled = /\b\d+\s*(bagian|parts?|komponen)\b/i.test(brief) ? labeled : completePairs(labeled, brief)
-  if (relabeled !== result.parts) {
-    result.original ??= result.parts
-    result.parts = validateParts(relabeled)
-  }
-  signal.throwIfAborted()
   const description = [brief, result.title, reference].join(' ')
-  const aligned = alignPairs(result.parts, description)
-  if (aligned !== result.parts) {
-    result.original ??= result.parts
-    result.parts = aligned
-    note += ' Pasangan kiri dan kanan diselaraskan.'
-  }
-  const axles = orientAxles(result.parts, description)
-  if (axles !== result.parts && inspection(axles).length <= inspection(result.parts).length) {
-    result.original ??= result.parts
-    result.parts = validateParts(axles)
-    note += ' Arah poros roda diselaraskan.'
-  }
-  const profiles = formulaProfiles(orientProfiles(result.parts, description), description)
-  const previousWarnings = profiles === result.parts ? null : new Set(inspection(result.parts).map(w => JSON.stringify(w)))
-  if (previousWarnings && inspection(profiles).every(w => previousWarnings.has(JSON.stringify(w)))) {
-    result.original ??= result.parts
-    result.parts = validateParts(profiles)
-    note += ' Arah profil disesuaikan dengan ukuran kendaraan.'
-  }
-  const fitted = fitVehicle(result.parts, description)
-  if (fitted !== result.parts) {
-    result.original ??= result.parts
-    result.parts = fitted
-    note += ' Sambungan kendaraan dirapatkan.'
-  }
-  const grounded = groundVehicle(result.parts, description)
-  if (grounded !== result.parts) {
-    note += ' Posisi kendaraan disesuaikan ke tanah.'
-    result.original ??= result.parts
-    result.parts = grounded
-  }
   const building = /rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
-  if (building && !result.parts[0].module) result.parts = construction(result.parts)
-  const glazing = joinGlazing(result.parts, description)
-  if (glazing !== result.parts) {
-    const originalIssues = new Set(audit(result.parts).map(x => [x.id, x.reason].join(':')))
-    if (audit(glazing).every(x => originalIssues.has([x.id, x.reason].join(':')))) {
-      result.original ??= result.parts
-      result.parts = validateParts(glazing)
-      note += ' Kaca samping disambungkan ke pilar dengan panel sudut DIY.'
+  {
+    const fittedAll = fitAll(result.parts, result.title)
+    if (fittedAll.parts !== result.parts) result.original ??= result.parts
+    result.parts = fittedAll.parts
+    note += fittedAll.notes.join('')
+  }
+  // Check-and-repair loop: the program is audited for floating,
+  // overlapping and below-ground parts BEFORE the model is final.
+  // Issues go back to the AI with its own program; it must fix the
+  // root in vars/anchors/expressions and return the whole program.
+  // A round is kept only when the audit score actually improves.
+  const auditScore = (parts) => inspection(parts).reduce((n, w) =>
+    n + (/melayang|bawah tanah/i.test(w.reason) ? 5 : w.other ? 2 : 1), 0)
+  const hardIssues = (parts) => inspection(parts).filter((w) => w.other || /melayang|bawah tanah/i.test(w.reason))
+  if (result.program && !result.grid) {
+    const rounds = quality === 'Ultra' ? 2 : 1
+    for (let round = 1; round <= rounds; round++) {
+      if (signal.aborted) break
+      const issues = hardIssues(result.parts)
+      if (!issues.length) break
+      const before = auditScore(result.parts)
+      report({ type: 'repair', round, count: result.parts.length, total: result.parts.length, label: null })
+      try {
+        const issueText = issues.slice(0, 30)
+          .map((w) => '#' + w.id + ' ' + (result.parts[w.id - 1]?.label || '') + ': ' + w.reason)
+          .join('; ')
+        const fixed = await invoke(
+          { quality, effort: 'none', image, reference, design: enhancement?.detail,
+            repair: { program: result.program, issues: issueText } },
+          special('repair'),
+        )
+        const candidate = fitAll(validateParts(fixed.parts), fixed.title || result.title)
+        const after = auditScore(candidate.parts)
+        if (after < before && candidate.parts.length >= 10) {
+          result.original ??= result.parts
+          result.parts = candidate.parts
+          result.program = fixed.program || result.program
+          result.repairUsage = fixed.usage || {}
+          note += ' Pemeriksaan tabrakan dan sambungan: ' + issues.length +
+            ' masalah diperbaiki AI di program rakitannya (skor ' + before + ' ke ' + after + ').'
+          show(result.parts, result)
+        } else {
+          note += ' Pemeriksaan tabrakan dan sambungan: ' + issues.length +
+            ' masalah ditemukan, perbaikan AI tidak lebih baik jadi hasil awal dipertahankan.'
+          break
+        }
+      } catch (e) {
+        if (!signal.aborted) note += ' Pemeriksaan perbaikan tidak tersedia. Model tetap disimpan.'
+        break
+      }
     }
-  }
-  const deck = fitDeck(result.parts, description)
-  if (deck !== result.parts) {
-    const before = new Set(inspection(result.parts).map(w => JSON.stringify(w)))
-    if (inspection(deck).every(w => before.has(JSON.stringify(w)))) {
-      result.original ??= result.parts
-      result.parts = validateParts(deck)
-      note += ' Geladak disesuaikan dengan lebar lambung.'
-    }
-  }
-  const fittedPanels = fitPanels(result.parts, quality, description)
-  if (fittedPanels !== result.parts) {
-    result.original ??= result.parts
-    const count = fittedPanels.filter((p, i) => p !== result.parts[i]).length
-    note += ' Sambungan ' + count + ' bagian dirapikan.'
-    result.parts = fittedPanels
-  }
-  const buildingFit = fitBuilding(result.parts, description)
-  if (buildingFit !== result.parts) {
-    result.original ??= result.parts
-    result.parts = validateParts(buildingFit)
-    note += ' Atap dan pintu depan dinormalkan.'
-  }
-  const shipFit = fitShip(result.parts, description)
-  if (shipFit !== result.parts) {
-    result.original ??= result.parts
-    result.parts = validateParts(shipFit)
-    note += ' Tiang, layar, dan tali kapal diluruskan.'
   }
   show(result.parts, result)
   // Detail completion: a single no-reasoning call routinely stops far below
@@ -338,10 +387,13 @@ export async function build({
         })
         if (additions.length < 5) break
         result.original ??= result.parts
-        let merged = validateParts([...result.parts, ...additions].slice(0, 300))
-        merged = fitPanels(merged, quality, description)
-        merged = validateParts(fitBuilding(merged, description))
-        merged = validateParts(fitShip(merged, description))
+        let merged = validateParts([...result.parts, ...additions.slice(0, needed + 15)].slice(0, 300))
+        merged = fitAll(merged, result.title).parts
+        // Detail additions that float are junk, not detail: drop any
+        // added part the contact graph cannot root to the model.
+        const kept = attachedAdditions(merged, result.parts.length)
+        if (kept.length - result.parts.length < 5) break
+        merged = validateParts(kept)
         const added = merged.length - result.parts.length
         result.parts = merged
         result.detailUsage = extra.usage || {}

@@ -28,6 +28,7 @@ export default function BuildStatus({ status, cancel }) {
     review: status.pass === 2 ? 'AI memeriksa ulang sambungan' : 'AI memeriksa enam sudut',
     resume: 'Melanjutkan bagian tersimpan',
     detail: 'Menambah detail khas yang kurang',
+    repair: 'Memeriksa tabrakan, sambungan, dan bagian melayang',
     edit: 'Merevisi bagian terpilih',
     sending: 'Menghubungi server',
     accepted: 'Menunggu respons AI',
@@ -63,7 +64,7 @@ export default function BuildStatus({ status, cancel }) {
                 ? 'Belum ada bagian yang dikirim'
                 : phase === 'activity' && status.outputChars
                   ? status.outputChars.toLocaleString('id-ID') + ' karakter desain · menunggu bagian pertama'
-                  : ['review', 'edit', 'describe', 'validate'].includes(phase)
+                  : ['review', 'edit', 'describe', 'validate', 'repair'].includes(phase)
                     ? 'Menunggu hasil'
                     : 'Menunggu bagian pertama'}
         </small>

@@ -5,12 +5,13 @@ import { taskMessages } from '../lib/tasks.js'
 import { audit, completePairs, relabelDirections } from '../src/geometry.js'
 import { build } from '../src/pipeline.js'
 
-test('Ultra floor is mandatory and planned by component groups', () => {
+test('Ultra floor is mandatory and built as a parametric program', () => {
   const system = taskMessages('mobil merah kecil sederhana dengan empat roda hitam', { quality: 'Ultra', effort: 'max' })[0].content
   assert.match(system, /120-180/)
   assert.match(system, /lantai detail yang wajib dicapai/)
-  assert.match(system, /"plan":\{"dims"/)
-  assert.match(system, /menjumlah tepat ke totalParts/)
+  assert.match(system, /\["vars"/)
+  assert.match(system, /\["pair", bagian\]/)
+  assert.match(system, /totalParts menghitung SEMUA bagian hasil ekspansi/)
   assert.doesNotMatch(system, /Minimal .*jenis DIY/)
   assert.match(system, /kaca depan belakang dan samping kiri kanan/)
 })
@@ -22,7 +23,7 @@ test('Ultra model that stops below the floor gets a detail pass, not a rebuild',
   })))
   const detail = validateParts(Array.from({ length: 80 }, (_, i) => ({
     diy: 'Square board', label: 'Detail ' + i,
-    pos: [(i % 10) - 4.5, 0.25 + Math.floor(i / 10) * 0.5, 4], scale: [0.4, 0.4, 0.1],
+    pos: [-3, 3.8 + i * 0.05, 3], scale: [0.4, 0.1, 0.4],
   })))
   const jobs = []
   t.mock.method(globalThis, 'fetch', async (_, req) => {

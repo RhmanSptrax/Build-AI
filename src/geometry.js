@@ -91,7 +91,8 @@ function contacts(parts, padding = .018, nearLink = false) {
         bucket.push(i)
       }
     for (const j of candidates) {
-      if (shapes[j].bounds.min.y > max.y + 0.08 || shapes[j].bounds.max.y < min.y - 0.08) continue
+      const ySlack = nearLink ? 0.2 : 0.08
+      if (shapes[j].bounds.min.y > max.y + ySlack || shapes[j].bounds.max.y < min.y - ySlack) continue
       const b = shapes[j]
       if (!a.outer.intersectsOBB(b.outer)) {
         // Near contact (<=12 cm AABB gap) still supports: hull shells and
@@ -356,6 +357,16 @@ function fitLowerTrim(parts) {
 
 // Run before and after AI review. Keep the previous geometry if a
 // surface fit breaks a connection or creates a new overlap.
+// Additions reachable from the existing model through near contact.
+// A detail that touches nothing is junk, however detailed its label.
+export function attachedAdditions(parts, baseCount) {
+  const { connected, links } = contacts(parts, .018, true)
+  const reachable = new Set(connected)
+  for (let i = 0; i < Math.min(baseCount, parts.length); i++) reachable.add(i)
+  for (const i of reachable) for (const j of links[i]) reachable.add(j)
+  return parts.filter((_, i) => i < baseCount || reachable.has(i))
+}
+
 export function looseParts(parts) {
   const rooted = supported(contacts(parts, .00025))
   return parts.filter((_, i) => !rooted.has(i))
