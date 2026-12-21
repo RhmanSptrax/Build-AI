@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { validateParts } from '../lib/build-core.js'
 import { physicalSize } from '../lib/recipe.js'
 import { taskMessages } from '../lib/tasks.js'
-import { fitBuilding } from '../src/building-fit.js'
+import { fitBuilding, roofWarnings } from '../src/building-fit.js'
 
 // Reproduce the bad Ultra result: two roof slopes in different colours,
 // asymmetric and crossing the ridge, plus a door lying at an angle.
@@ -81,7 +81,7 @@ test('House prompt carries normal roof and door recipes', () => {
   assert.match(system, /ATAP WAJIB NORMAL/)
   assert.match(system, /warna dan tekstur keduanya SAMA PERSIS/)
   assert.match(system, /PINTU WAJIB NORMAL/)
-  assert.match(system, /daun pintu Square board size \[0\.98,2\.12,0\.09\]/)
+  assert.match(system, /daun pintu Cube size \[0\.98,2\.12,0\.09\]/)
   assert.match(system, /Jangan putar, rebahkan, miringkan, atau lengkungkan daun pintu/)
 })
 
@@ -89,4 +89,23 @@ test('Non-building and asymmetric briefs are untouched', () => {
   const parts = badHouse()
   assert.equal(fitBuilding(parts, 'mobil merah'), parts)
   assert.equal(fitBuilding(parts, 'rumah asimetris modern'), parts)
+})
+
+test('A low roof and vertical ridge are detected independently of connected parts',()=>{
+  const house=validateParts([
+    {diy:'Cube',label:'Dinding atas',pos:[0,2.5,0],scale:[6,5,5]},
+    {diy:'Regular prism',label:'Dinding segitiga atap',pos:[0,6,2.4],scale:[10,3,.1]},
+    ...[-1,1].map(s=>({diy:'Square board',label:'Atap pelana',pos:[1.6*s,5,0],scale:[3.6,1,5.5],rot:[0,0,-30*s]})),
+    {diy:'Cylinder',label:'Nok atap',pos:[0,6,0],scale:[.15,5,.15]}
+  ])
+  assert.ok(roofWarnings(house).some(w=>w.reason.includes('Dinding')))
+  assert.ok(roofWarnings(house).some(w=>w.reason.includes('tegak')))
+  const fitted=fitBuilding(house,'rumah atap biru')
+  assert.deepEqual(roofWarnings(fitted),[])
+  assert.equal(fitted[1].color,house[1].color)
+  assert.equal(physicalSize(fitted[1])[0],6)
+  assert.deepEqual(fitted[4].rot,[90,0,0])
+  const roof=fitted[2], a=Math.PI/6
+  const underside=roof.pos[1]+(-3-roof.pos[0])*Math.tan(a)-physicalSize(roof)[1]/2/Math.cos(a)
+  assert.ok(Math.abs(underside-5)<.003)
 })

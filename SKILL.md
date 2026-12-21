@@ -177,9 +177,17 @@ Gunakan pusat bagian sebagai pivot. Urutan transformasi titik ialah ukuran lokal
 
 Prompt A membatasi hasil setelah ekspansi menjadi 30 bagian untuk Cepat, 60 untuk Detail dan 90 untuk Ultra. Tetapkan ukuran dan 3 sampai 8 massa terlebih dahulu. Katalog generasi hanya memuat 43 bentuk yang terlihat. Ukuran size dalam meter, scale pada JSON akhir adalah pengali mesh.
 
-Saat tinjauan aktif, bandingkan tiga kandidat independen untuk build baru. Hitung kontak pada toleransi 0,5 mm dan anchor melalui jalur dari tanah. Anchor 0 menandai tanah, null menandai bagian tanpa jalur penopang. Bandingkan tampak depan, kedua sisi, atas, belakang dan sudut miring. Periksa celah, tonjolan dan detail tertutup walaupun tidak ada peringatan.
+Pertahankan satu rancangan dari pratinjau sampai hasil akhir. Perbaiki kelompok yang gagal tanpa mengganti desain. Hitung kontak pada toleransi 0,5 mm dan anchor melalui jalur dari tanah. Anchor 0 menandai tanah, null menandai bagian tanpa jalur penopang. Bandingkan tampak depan, kedua sisi, atas, belakang dan sudut miring. Periksa celah, tonjolan dan detail tertutup walaupun tidak ada peringatan.
 
 Prompt B hanya mengubah transformasi bagian yang dilaporkan dan tetangga langsung. Hapus hanya ornamen bermasalah. Pertahankan warna, jarak sumbu roda dan rentang dimensi 3%. Batasi dua putaran untuk Cepat dan Detail serta tiga untuk Ultra. Catat angka sebelum dan sesudah serta alasan. Laporkan masalah tersisa.
+
+### Sambungan antarbagian
+
+Beri penopang key unik. Gunakan join dengan nama penopang, muka lokal, sumbu tebal, dua koordinat relatif dari -1 hingga 1 serta kedalaman pemasangan dalam meter. Jangan masukkan posisi absolut untuk komponen terkait. Susun penopang sebelum turunan. Saat ukuran atau rotasi penopang berubah, perbarui turunan menurut urutan ketergantungan. Periksa bahwa tidak ada siklus atau sambungan yang kehilangan induk.
+
+Pakai follow untuk ukuran relatif terhadap ukuran induk dengan selisih tetap per sumbu dan edges untuk merapatkan sisi tertentu, misalnya ambang bawah ke lantai.
+
+Gunakan gable hanya untuk atap pelana di atas bidang horizontal persegi panjang. Turunkan dua bidang miring, dua dinding segitiga dan satu bubungan dari ukuran bidang penopang. Jangan menggandakan bagian yang dihasilkan. Periksa warna dari referensi dan ukur penetrasi dinding terhadap bidang atap.
 
 ## Verifikasi wajib sebelum bilang selesai
 

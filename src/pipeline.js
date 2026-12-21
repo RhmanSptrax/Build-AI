@@ -1,3 +1,4 @@
+import {reflow} from '../lib/joints.js'
 import {groundAssembly,measure,repair} from './mechanical.js'
 import {caps} from '../lib/assembly.js'
 import {fitVehicleSurfaces} from './vehicle-surfaces.js'
@@ -27,7 +28,6 @@ export async function build({
   enhance = true,
   singleAttempt = false,
   reviewEnabled = true,
-  candidateCount = 1,
   image,
   signal,
   report,
@@ -109,18 +109,19 @@ export async function build({
     const parts = applyChanges(base.parts, changes, target)
     if (JSON.stringify(parts[target - 1]) === JSON.stringify(base.parts[target - 1]))
       throw Error('Bagian belum berubah. Perjelas warna, ukuran atau posisinya.')
+    const changed=parts.filter((p,i)=>JSON.stringify(p)!==JSON.stringify(base.parts[i])).map(p=>p.id)
     return {
       result: {
         ...base,
         aiModel,
         parts,
-        changed: [target],
+        changed,
         usage,
         effort,
         original: undefined,
         source: 'server',
       },
-      note: 'Hanya bagian #' + target + ' yang direvisi.',
+      note: changed.length>1 ? 'Bagian #'+target+' dan '+(changed.length-1)+' bagian terkait diselaraskan.' : 'Hanya bagian #' + target + ' yang direvisi.',
     }
   }
   let enhancement = resume?.enhancement
@@ -238,51 +239,30 @@ export async function build({
     reference,
     effort: attemptEffort,
   }
-  const pool=[result]
-  const failures=[]
-  if(!resume && !singleAttempt && !result.grid && reviewEnabled){
-    for(let variant=2;variant<=Math.min(3,candidateCount);variant++){
-      signal.throwIfAborted()
-      report({type:'fit',label:'Kandidat '+variant+' / 3',count:variant,total:3})
-      try{
-        const next=await invoke({quality,effort:attemptEffort,image,reference,variant,enhance,design:enhancement?.detail},special('candidate'))
-        if(!next.grid)pool.push(next)
-      }catch(e){signal.throwIfAborted();failures.push(e.usage||{})}
-    }
+  const description=[brief,result.title,reference].join(' ')
+  const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
+  const original=result.parts
+  const constrained=original.some(p=>p.joint)
+  if (constrained) result.parts=reflow(original)
+  else {
+    note+=fitLocal(result,brief,quality,description,building,'',signal,report)
+    if(building&&!result.parts[0].module)result.parts=construction(result.parts)
   }
-  const candidates=pool.map((raw,i)=>{
-    const item={...raw}
-    const description=[brief,item.title,reference].join(' ')
-    const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
-    let message=fitLocal(item,brief,quality,description,building,'',signal,report)
-    if(building&&!item.parts[0].module)item.parts=construction(item.parts)
-    if(!item.grid){
-      const baseline=groundAssembly(raw.parts,description)
-      item.parts=groundAssembly(item.parts,description)
-      if(item.parts.length>caps[quality] && baseline.length<=caps[quality] ||
-        (raw.rencana && measure(item.parts,raw.rencana,quality,brief).cost>measure(baseline,raw.rencana,quality,brief).cost)){
-        item.parts=baseline
-        message=' Susunan dasar dipertahankan setelah validasi.'
-      }
+  if(!result.grid){
+    const baseline=groundAssembly(original,description)
+    result.parts=groundAssembly(result.parts,description)
+    if((result.parts.length>caps[quality] && baseline.length<=caps[quality]) ||
+      (result.rencana && measure(result.parts,result.rencana,quality,brief).cost>measure(baseline,result.rencana,quality,brief).cost)){
+      result.parts=baseline
+      note='Susunan dasar dipertahankan setelah validasi.'
     }
-    const check=measure(item.parts,item.rencana,quality,brief)
-    return {item,message,index:i,cost:check.cost+(check.report.deviasi.includes(null)?10:0)}
-  }).sort((a,b)=>a.cost-b.cost)
-  const winner=candidates.find(c=>resume || c.item.grid || c.item.parts.length<=caps[quality])
-  if(!winner)throw Error('Semua kandidat melebihi batas '+caps[quality]+' bagian. Tidak ada model yang dipotong.')
-  const metadata={aiModel,previousUsage,enhancement,imageUsage,brief,quality,reference,effort:attemptEffort}
-  result={...winner.item,...metadata}
-  note+=winner.message
-  if(pool.length>1||failures.length){
-    result.alternativeUsage=[...pool.filter((_,i)=>i!==winner.index).map(x=>x.usage||{}),...failures]
-    result.candidates=candidates.map(c=>({index:c.index+1,cost:c.cost,count:c.item.parts.length}))
-    note+=' Kandidat '+(winner.index+1)+' terpilih dari '+pool.length+' hasil valid.'
-    if(failures.length)note+=' '+failures.length+' permintaan kandidat gagal.'
+    if(!resume && result.parts.length>caps[quality])throw Error('Desain melebihi batas '+caps[quality]+' bagian. Model tidak dipotong.')
   }
   show(result.parts, result)
   const passes = !reviewEnabled || singleAttempt || result.grid || typeof document==='undefined'
     ? 0 : ({Cepat:2,Detail:2,Ultra:3}[quality] || 1)
   const repairBaseline=measure(result.parts,result.rencana,quality,brief).report
+  let pendingVisual
   let bestReviewed
   const seen = new Set([JSON.stringify(result.parts)])
   for (let pass = 1; pass <= passes; pass++) {
@@ -295,10 +275,11 @@ export async function build({
         .map((x) => '#' + x.id + ' ' + x.reason)
         .join(', ')
       const validator=measure(result.parts,result.rencana,quality,brief).report
+      if(pendingVisual)validator.verifikasi=pendingVisual.defects
       const screenshot = render(
         result.parts,
-        [0, 0.76, [Math.PI / 2, 0], [Math.PI, 0], [-Math.PI / 2, 0], [0, Math.PI / 2], [-2.38,.3], [.55,.05]],
-        320,
+        [0, 0.76, [Math.PI / 2, 0], [Math.PI, 0], [-Math.PI / 2, 0], [0, Math.PI / 2], [0,-Math.PI / 2], [-2.38,.3]],
+        384, null, 4,
       ).toDataURL('image/jpeg', 0.82)
       const response = await invoke(
         { quality, reference, design: enhancement?.detail, review: true, validator, sourceImage: image, image: screenshot, base: result.parts, issues },
@@ -306,6 +287,11 @@ export async function build({
       )
       result[usageKey] = response.usage || {}
       const score=visualScore(response.scores)
+      if(pendingVisual){
+        if(score===null || score<=pendingVisual.score || response.teratasi!==true)break
+        note+=' Koreksi visual dikonfirmasi pada render berikutnya.'
+        pendingVisual=undefined
+      }
       if(score!==null){
         const cost=measure(result.parts,result.rencana,quality,brief).cost
         if(bestReviewed && score<bestReviewed.score && bestReviewed.cost<=cost){
@@ -317,13 +303,15 @@ export async function build({
         bestReviewed={parts:result.parts,score,cost,rounds:result.koreksi?.length||0}
       }
       const {changes=[]} = response
-      const {parts:revised,table}=repair(result.parts,response,result.rencana,quality,brief,repairBaseline)
+      const {parts:revised,table,visual}=repair(result.parts,response,result.rencana,quality,brief,repairBaseline,pass<passes && score!==null)
       if(Array.isArray(response.keraguan))result.keraguan=response.keraguan.filter(x=>typeof x==='string').slice(0,10)
       const key=JSON.stringify(revised)
       const count=seen.has(key)?0:Math.max(Math.abs(result.parts.length-revised.length),
         revised.filter((p,i)=>JSON.stringify(p)!==JSON.stringify(result.parts[i])).length)
       seen.add(key)
       if (count) {
+        if(visual)pendingVisual={parts:result.parts,score,original:result.original,rounds:result.koreksi?.length||0,
+          defects:table.map(row=>({id:row.id,alasan:row.alasan,sudut:changes.find(c=>c.id===row.id)?.sudut}))}
         result.original ??= result.parts
         result.parts = revised
         result.koreksi??=[]
@@ -332,12 +320,12 @@ export async function build({
       note +=
         ' ' +
         (count
-          ? 'AI memperbaiki ' + count + ' bagian setelah memeriksa render.'
+          ? visual ? 'Menguji koreksi visual.' : 'AI memperbaiki ' + count + ' bagian setelah memeriksa render.'
           : changes.length
             ? 'Koreksi AI dilewati karena berisiko mengubah struktur.'
             : 'Render diperiksa AI tanpa perubahan.')
       if (!count || pass === passes || (measure(result.parts,result.rencana,quality,brief).cost===0 && score===null)) break
-      show(result.parts, result)
+      if(!pendingVisual)show(result.parts, result)
     } catch (e) {
       result[usageKey] = e.usage || {}
       note += signal.aborted
@@ -345,6 +333,12 @@ export async function build({
         : ' Pemeriksaan visual AI tidak tersedia. Model tetap disimpan.'
       break
     }
+  }
+  if(pendingVisual){
+    result.parts=pendingVisual.parts
+    result.original=pendingVisual.original
+    result.koreksi=result.koreksi?.slice(0,pendingVisual.rounds)
+    note+=' Koreksi visual belum terbukti lebih baik. Versi sebelumnya dipertahankan.'
   }
   if (result.grid && /\b(map|peta|kota|city)\b/i.test(brief)) {
     const mapped = expandMap(result.parts, result.grid)
@@ -356,13 +350,14 @@ export async function build({
   }
   if(!result.grid){
     result.qualityCheck=auditDesign(result.parts)
-    if(bestReviewed && JSON.stringify(bestReviewed.parts)===JSON.stringify(result.parts))
+    if(!result.qualityCheck.issues.length && bestReviewed && JSON.stringify(bestReviewed.parts)===JSON.stringify(result.parts))
       result.qualityCheck.visualScore=bestReviewed.score
     const {report:check,anchors}=measure(result.parts,result.rencana,quality,brief)
     result.parts=result.parts.map((p,i)=>({...p,anchor:anchors[i]}))
     const [lebar,tinggi,panjang]=check.ukuran
     result.pemeriksaan={...check,jumlah_part:result.parts.length,ukuran_akhir:{panjang,lebar,tinggi},
       part_tanpa_anchor:check.tanpa_penopang,part_menyentuh_tanah:check.kontak_tanah,keraguan:result.keraguan||[]}
+    if(check.atap.length)note+=' Atap masih perlu diperiksa.'
     if(check.tumpang_tindih.length)note+=' Ada dugaan tumpang tindih.'
     if(check.terkubur.length)note+=' Periksa '+check.terkubur.length+' bagian yang tertutup penuh.'
     if(check.jumlah>check.batas)note+=' Anggaran bagian terlampaui.'
@@ -382,9 +377,10 @@ export function refineSaved(model) {
   const description=[model.brief,model.title].filter(Boolean).join(' ')
   const result={parts}
   const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
-  fitLocal(result,model.brief||description,quality,description,building,'',new AbortController().signal,()=>{})
+  if(parts.some(p=>p.joint)) result.parts=groundAssembly(reflow(parts),description)
+  else fitLocal(result,model.brief||description,quality,description,building,'',new AbortController().signal,()=>{})
   let updated=result.parts
-  if (building && !updated[0].module) updated=construction(updated)
+  if (building && !updated.some(p=>p.joint) && !updated[0].module) updated=construction(updated)
   if (updated===parts || JSON.stringify(updated)===JSON.stringify(parts)) return
   if (updated.length!==parts.length) {
     if (parts.some(p=>p.anchor)) updated=construction(updated)

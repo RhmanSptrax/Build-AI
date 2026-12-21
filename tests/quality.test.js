@@ -175,3 +175,38 @@ test('Old drafts resume on DeepSeek with a supported reasoning setting', async t
   assert.equal(result.parts.length,2)
   assert.equal(result.aiModel,DEFAULT_MODEL)
 })
+
+test('One generation, eight views, visual-only patches need a better confirmed re-render',async t=>{
+  const original=globalThis.document
+  t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document})
+  const frames=[]
+  globalThis.document={createElement:()=>({
+    getContext:()=>({createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),putImageData(_,x,y){frames.push([x,y])}}),
+    toDataURL:()=> 'data:image/jpeg;base64,/9j/test'
+  })}
+  const parts=parseModelReply(JSON.stringify({parts:[
+    {d:'Cube',key:'body',size:[2,1,1],p:[0,.5,0]},
+    {d:'Cube',size:[.3,.3,.05],join:['body','+z','z',.1,0]}
+  ]})).parts
+  let calls,reviews,score,confirmed
+  t.mock.method(globalThis,'fetch',async(_,req)=>{
+    const job=JSON.parse(req.body)
+    if(!job.review){calls++;return Response.json({parts})}
+    reviews++
+    assert.deepEqual(job.validator.boleh_ubah,[])
+    if(reviews===1)return Response.json({scores:Array(8).fill(72),changes:[{id:2,sudut:1,uv:[0,0],alasan:'Geser 0.1 m ke tengah.'}]})
+    assert.equal(job.validator.verifikasi[0].id,2)
+    assert.equal(job.base[1].pos[0],0)
+    if(!score)throw Error('provider failed')
+    return Response.json({scores:Array(8).fill(score),teratasi:confirmed,changes:[]})
+  })
+  for(const [n,ok,x] of [[86,true,0],[70,true,.1],[86,false,.1],[0,false,.1]]){
+    calls=reviews=frames.length=0
+    score=n;confirmed=ok
+    const {result}=await build({brief:'panel',quality:'Detail',report(){},preview(){},signal:new AbortController().signal})
+    assert.equal(calls,1)
+    assert.equal(reviews,2)
+    assert.equal(new Set(frames.map(v=>v.join())).size,8)
+    assert.equal(result.parts[1].pos[0],x)
+  }
+})

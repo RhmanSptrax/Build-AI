@@ -24,8 +24,9 @@ export function fitBuilding(parts, description = '') {
       !/mobil|roda|ban|velg/i.test(p.label),
   )
   if (structural.length < 4) return parts
-  const walls = structural.filter((p) => /dinding|wall|fasad/i.test(p.label))
-  const frame = walls.length >= 2 ? walls : structural
+  const walls = structural.filter(p => /dinding|wall|fasad/i.test(p.label) &&
+    !/segitiga|gable|gunungan|pelana|kanopi|balkon|parapet/i.test(p.label) && p.diy!=='Regular prism')
+  const frame = walls.length ? walls : structural
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, wallTop = -Infinity
   for (const p of frame) {
     const h = halfExtents(p)
@@ -55,7 +56,7 @@ export function fitBuilding(parts, description = '') {
   const roofLabel = /atap|roof|genteng/i
   const planes = out
     .filter((p) => {
-      if (!roofLabel.test(p.label) || /mobil|garasi/i.test(p.label) || p.locked) return false
+      if (!roofLabel.test(p.label) || /mobil|garasi|strip|lisplang|tepi atap|kanopi|bubungan|nok atap/i.test(p.label) || p.locked) return false
       if (!['Square board', 'Cube', 'Round rectangle'].includes(p.diy)) return false
       const s = physicalSize(p)
       return Math.max(...s) >= 2 && Math.min(...s) <= 0.3 && Math.abs(p.rot[2]) >= 8 && Math.abs(p.rot[2]) <= 75
@@ -67,14 +68,17 @@ export function fitBuilding(parts, description = '') {
   let eaveY = null
   let eaveHalf = null
   let angle = null
-  if (left && right) {
+  if (left && right && planes.length===2 && !/limas|mansard|bertingkat ganda|multi.gable/i.test(description)) {
     const tudor = /tudor/i.test(description)
-    angle = Math.min(56, Math.max(tudor ? 38 : 28, (Math.abs(left.rot[2]) + Math.abs(right.rot[2])) / 2))
+    angle = Math.min(56, Math.max(tudor ? 38 : 8, (Math.abs(left.rot[2]) + Math.abs(right.rot[2])) / 2))
     const rad = (angle * Math.PI) / 180
     const eaves = [left, right].map((p) => p.pos[1] - (physicalSize(p)[0] / 2) * Math.sin(rad))
     eaveY = eaves.reduce((a, b) => a + b, 0) / 2
-    if (Number.isFinite(wallTop)) eaveY = Math.min(wallTop + 0.45, Math.max(wallTop - 0.25, eaveY))
-    eaveHalf = width / 2 + 0.38
+    // The underside at the outside wall edge meets the wall top.
+    // Eaves extend beyond that edge and must sit lower, not at wall height.
+    const overhang = Math.min(.55,Math.max(.15,width*.055))
+    eaveHalf = width / 2 + overhang
+    if (Number.isFinite(wallTop)) eaveY = wallTop + .07/Math.cos(rad) - overhang*Math.tan(rad) - .002
     ridgeY = eaveY + eaveHalf * Math.tan(rad)
     const slope = eaveHalf / Math.cos(rad)
     const roofDepth = depth + 0.7
@@ -95,7 +99,7 @@ export function fitBuilding(parts, description = '') {
     // Ridge beam, fascia, gables and chimney follow the same measured roof.
     for (const p of out.slice()) {
       if (p.locked || p === out[left.id - 1] || p === out[right.id - 1]) continue
-      if (/bubungan|ridge/i.test(p.label)) {
+      if (/bubungan|ridge|wuwung|nok atap|atap nok|puncak atap/i.test(p.label)) {
         const base = { ...p, diy: ['Tube', 'Cylinder'].includes(p.diy) ? p.diy : 'Tube', ...finish,
           pos: [round(centerX), round(ridgeY + 0.04), round(centerZ)], rot: [90, 0, 0] }
         replace(p, sized(base, [0.2, roofDepth, 0.2]))
@@ -104,12 +108,14 @@ export function fitBuilding(parts, description = '') {
         const base = { ...p, diy: 'Square board',
           pos: [round(centerX + sign * eaveHalf), round(eaveY - 0.06), round(centerZ)], rot: [0, 0, 0] }
         replace(p, sized(base, [0.12, 0.24, roofDepth]))
-      } else if (/gable/i.test(p.label)) {
+      } else if (/gable|dinding segitiga|segitiga atap|gunungan/i.test(p.label)) {
         const front = p.pos[2] >= centerZ
+        const bottom = Number.isFinite(wallTop) ? wallTop-.002 : eaveY
+        const rise = ridgeY - .07/Math.cos(rad) - bottom + .003
         const base = { ...p, diy: 'Regular prism',
-          pos: [round(centerX), round((eaveY + ridgeY) / 2 - 0.02), round(front ? maxZ - 0.09 : minZ + 0.09)],
+          pos: [round(centerX), round(bottom+rise/2), round(front ? maxZ - 0.09 : minZ + 0.09)],
           rot: [0, 0, 0] }
-        replace(p, sized(base, [width, Math.max(0.4, ridgeY - eaveY), 0.18]))
+        replace(p, sized(base, [width, rise, 0.18]))
       } else if (/cerobong|chimney/i.test(p.label)) {
         const s = physicalSize(p)
         const x = Math.min(maxX - 0.5, Math.max(minX + 0.5, p.pos[0]))
@@ -131,7 +137,7 @@ export function fitBuilding(parts, description = '') {
       } else if (/lis atap/i.test(p.label) && Math.abs(p.pos[0] - centerX) < eaveHalf * 0.6) {
         out[p.id - 1] = null
         changed = true
-      } else if (roofLabel.test(p.label) && !/mobil|garasi/i.test(p.label)) {
+      } else if (!walls.includes(p) && roofLabel.test(p.label) && !/mobil|garasi/i.test(p.label)) {
         // Tile rows / extra roof strips: same finish as the slopes, and
         // drop strips that stick past the ridge or the eaves.
         if (p.pos[1] > ridgeY + 0.05 || Math.abs(p.pos[0] - centerX) > eaveHalf + 0.1) {
@@ -253,4 +259,44 @@ export function seatDoors(parts) {
     return {...sized(p,[w,h,depth]),pos:[p.pos[0],p.pos[1],round(outer-depth/2)]}
   })
   return changed?result:parts
+}
+
+// Check both wall corners against the upper surface of a simple pitched roof.
+// These defects can exist even when every part belongs to one contact graph.
+export function roofWarnings(parts) {
+  const slopes=parts.filter(p=>/atap|roof|genteng/i.test(p.label)&&
+    !/strip|lisplang|kanopi|tepi atap|garasi|mobil/i.test(p.label)&&
+    ['Cube','Square board'].includes(p.diy)&&Math.abs(p.rot[2])>=8&&Math.abs(p.rot[2])<=75&&
+    !p.rot[0]&&!p.rot[1]&&physicalSize(p)[0]>=1.5&&physicalSize(p)[1]<=.3)
+    .sort((a,b)=>a.pos[0]-b.pos[0])
+  if(slopes.length!==2)return []
+  const [left,right]=slopes
+  const warnings=[]
+  const edge=(p,side)=>{
+    const a=p.rot[2]*Math.PI/180,r=physicalSize(p)[0]/2
+    return [p.pos[0]+side*r*Math.cos(a),p.pos[1]+side*r*Math.sin(a)]
+  }
+  const [x,y]=edge(left,1),[u,v]=edge(right,-1)
+  if(left.rot[2]<0||right.rot[2]>0||Math.hypot(x-u,y-v)>.02)
+    warnings.push({id:left.id,other:right.id,reason:'Bidang atap tidak bertemu di bubungan'})
+  for(const p of parts){
+    const h=halfExtents(p)
+    if(/bubungan|ridge|wuwung|nok atap|atap nok|puncak atap/i.test(p.label)&&h[1]>Math.max(.25,h[2]))
+      warnings.push({id:p.id,reason:'Bubungan tegak, periksa sumbu panjangnya'})
+    if(!/dinding|wall|fasad/i.test(p.label)||/segitiga|gable|gunungan|pelana|balkon|parapet/i.test(p.label)||
+       !['Cube','Square board'].includes(p.diy))continue
+    for(const panel of slopes){
+      if(Math.abs(p.pos[2]-panel.pos[2])>h[2]+halfExtents(panel)[2])continue
+      const a=panel.rot[2]*Math.PI/180
+      const corner=p.pos[0]+(panel===left?-1:1)*h[0]
+      if(corner<edge(panel,-1)[0]||corner>edge(panel,1)[0])continue
+      const top=panel.pos[1]+Math.tan(a)*(corner-panel.pos[0])+physicalSize(panel)[1]/(2*Math.cos(a))
+      const excess=p.pos[1]+h[1]-top
+      if(excess>.0005){
+        warnings.push({id:p.id,other:panel.id,reason:'Dinding melewati permukaan atap '+Math.round(excess*1000)+' mm'})
+        break
+      }
+    }
+  }
+  return warnings
 }

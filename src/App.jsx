@@ -556,7 +556,7 @@ function restore(rows) {
 function exportJson(model) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(
-    new Blob([JSON.stringify({ title: model.title, brief: model.brief, parts: model.parts, ...(!model.changed && model.pemeriksaan ? {rencana:model.rencana,pemeriksaan:model.pemeriksaan,koreksi:model.koreksi,candidates:model.candidates}: {}) })], {
+    new Blob([JSON.stringify({ title: model.title, brief: model.brief, parts: model.parts, ...(!model.changed && model.pemeriksaan ? {rencana:model.rencana,pemeriksaan:model.pemeriksaan,koreksi:model.koreksi}: {}) })], {
       type: 'application/json',
     }),
   )
@@ -903,7 +903,6 @@ export default function App() {
         quality: mode,
         effort: effortFor(mode, resume?.effort || effort),
         reviewEnabled,
-        candidateCount: reviewEnabled ? 3 : 1,
         enhance,
         base: target || revise ? model : undefined,
         scope: scopeId,
@@ -1013,10 +1012,13 @@ export default function App() {
           <PartEditor
             part={editing}
             save={(patch) => {
-              const parts = applyChanges(model.parts, [patch], editing.id)
+              let parts
+              try { parts=applyChanges(model.parts,[patch],editing.id) }
+              catch(error){setWarning(error.message);editor.current.close();return}
+              const changed=parts.filter((p,i)=>JSON.stringify(p)!==JSON.stringify(model.parts[i])).map(p=>p.id)
               editor.current.close()
               record(
-                { ...model, parts, changed: [editing.id], original: undefined, source: 'manual' },
+                { ...model, parts, changed, original: undefined, source: 'manual' },
                 'Perubahan #' + editing.id + ' · ' + editing.label,
               )
             }}
@@ -1143,7 +1145,7 @@ export default function App() {
                                 </div>
                               ))}
                               <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:260,overflow:'auto'}}>{JSON.stringify({
-                                rencana:m.result.rencana, pemeriksaan:m.result.pemeriksaan, kandidat:m.result.candidates,
+                                rencana:m.result.rencana, pemeriksaan:m.result.pemeriksaan,
                                 koreksi:m.result.koreksi, parts:m.result.parts
                               },null,2)}</pre>
                             </details>

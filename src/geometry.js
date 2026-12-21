@@ -1,3 +1,4 @@
+import {roofWarnings} from './building-fit.js'
 import { wheelWarnings } from './wheel-openings.js'
 import { measuredBox, surfaceGap, shallowJoint } from './surface-bounds.js'
 import { closeGroups, supportChanges } from './contact-fit.js'
@@ -389,7 +390,7 @@ export function looseParts(parts) {
 export function inspection(parts) {
   const warnings = audit(parts)
   if (parts.length > 300) return warnings
-  warnings.push(...wheelWarnings(parts))
+  warnings.push(...wheelWarnings(parts),...roofWarnings(parts))
   const flagged = new Set(warnings.filter(w => !w.other).map(w => w.id))
   for (const p of looseParts(parts)) {
     if (!flagged.has(p.id))
@@ -519,10 +520,10 @@ export function attachedDetails(parts, additions, quality, description, replaced
 }
 
 // Orthographic depth-buffer renderer for visual checks and devices without WebGL.
-export function render(parts, views = [0, 0.76], width = 380, selected = null) {
+export function render(parts, views = [0, 0.76], width = 380, selected = null, columns = views.length) {
   const canvas = document.createElement('canvas')
-  canvas.width = width * views.length
-  canvas.height = width
+  canvas.width = width * columns
+  canvas.height = width * Math.ceil(views.length / columns)
   const ctx = canvas.getContext('2d')
   const shapes = parts.map(p => shape(p))
   const box = new T.Box3()
@@ -594,7 +595,7 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
         }
       }
     })
-    ctx.putImageData(image, index * width, 0)
+    ctx.putImageData(image, (index % columns) * width, Math.floor(index / columns) * width)
   })
   return canvas
 }

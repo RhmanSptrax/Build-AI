@@ -376,3 +376,33 @@ test('Enhance flag never adds extra calls', async () => {
     assert.ok(sent[0].messages[1].content.startsWith((extra.prompt || 'kapal biru').trim()))
   }
 })
+
+test('503 before output retries the same payload once and can recover', async () => {
+  const calls=[]
+  const handler=createGenerateHandler({env:{KELONTONG_API_KEY:'test'},fetchImpl:async (_,init)=>{
+    calls.push(init.body)
+    if(calls.length===1)return new Response(null,{status:503,headers:{'Retry-After':'0'}})
+    return Response.json({choices:[{message:{content:JSON.stringify({parts:[{diy:'Cube'}]})}}]})
+  }})
+  const res=mockRes()
+  await handler(req(),res)
+  assert.equal(res.statusCode,200)
+  assert.equal(calls.length,2)
+  assert.equal(calls[0],calls[1])
+})
+test('Persistent 503 stops, respects long Retry-After and never leaks upstream body',async()=>{
+  for(const [delay,count] of [['0',2],['60',1]]){
+    let calls=0
+    const handler=createGenerateHandler({env:{KELONTONG_API_KEY:'test'},fetchImpl:async()=>{
+      calls++
+      return new Response('private',{status:503,headers:{'Retry-After':delay}})
+    }})
+    const res=mockRes()
+    await handler(req(),res)
+    assert.equal(calls,count)
+    assert.equal(res.statusCode,503)
+    assert.equal(res.headers['retry-after'],delay)
+    assert.equal(res.json().code,'provider_unavailable')
+    assert.doesNotMatch(res.body,/private/)
+  }
+})

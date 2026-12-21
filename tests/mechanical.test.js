@@ -55,15 +55,22 @@ test('Prompt B accepts only local measured repairs and keeps colors and wheelbas
   const wheels=base.map((p,i)=>({...p,label:'Ban '+i}))
   assert.equal(repair(wheels,{changes:[{...change,pos:[2,.5,.01]}]},plan,'Detail','mobil').parts,wheels)
 })
-test('Three candidate builds rank measured contacts before visual review',async t=>{
+test('A single design streams continuously and finishes without any candidate swap',async t=>{
+  const visible=[],events=[]
   let calls=0
   t.mock.method(globalThis,'fetch',async()=>{
-    calls++
-    return Response.json({parts:calls===2?[base[0],cube(2,.5)]:base,rencana:plan,title:'Rak '+calls})
+    const n=++calls
+    const parts=[base[0],cube(2,.5)]
+    const rows=parts.map((part,i)=>({type:'part',count:i+1,total:2,part}))
+    rows.push({type:'result',result:{title:'Rak '+n,parts,rencana:plan}})
+    return new Response(rows.map(row=>JSON.stringify(row)).join('\n')+'\n',{headers:{'Content-Type':'application/x-ndjson'}})
   })
-  const {result}=await build({brief:'rak',quality:'Detail',candidateCount:3,signal:new AbortController().signal,preview(){},report(){}})
-  assert.equal(calls,3)
-  assert.equal(result.title,'Rak 2')
+  const {result}=await build({brief:'rak',quality:'Detail',signal:new AbortController().signal,
+    preview:(p,item)=>visible.push(item?.title??p.length),report:e=>events.push(e)})
+  assert.equal(calls,1)
+  assert.deepEqual(visible,[1,2,'Rak 1'])
+  assert.equal(result.title,'Rak 1')
   assert.deepEqual(result.pemeriksaan.deviasi,[0,0,0])
   assert.deepEqual(result.parts.map(p=>p.anchor),[0,0])
+  assert.equal(events.filter(e=>e.type==='part').length,2)
 })

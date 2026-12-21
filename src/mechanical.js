@@ -1,3 +1,4 @@
+import {roofWarnings} from './building-fit.js'
 import {contacts} from './geometry.js'
 import {applyChanges} from '../lib/edits.js'
 import {caps} from '../lib/assembly.js'
@@ -38,7 +39,8 @@ export function measure(parts,plan,quality,brief=''){
   const deviasi=['lebar','tinggi','panjang'].map((k,i)=>Number.isFinite(target?.[k])&&target[k]>0?round(ukuran[i]/target[k]-1):null)
   const unsupported=parts.filter(p=>!queue.has(p.id)).map(p=>p.id)
   const isolated=parts.filter((_,i)=>!links[i].length).map(p=>p.id)
-  const bad=new Set([...unsupported,...issues.flatMap(w=>[w.id,w.other].filter(Boolean))])
+  const atap=roofWarnings(parts)
+  const bad=new Set([...unsupported,...atap.flatMap(w=>[w.id,w.other].filter(Boolean)),...issues.flatMap(w=>[w.id,w.other].filter(Boolean))])
   const buried=[]
   // Containment in a solid box is certain if all eight corners of the
   // child's world bounding box are inside the parent's local solid.
@@ -54,40 +56,56 @@ export function measure(parts,plan,quality,brief=''){
   if(parts.length>limit)for(const p of parts.filter(ornament))bad.add(p.id)
   const allowed=new Set(bad)
   for(const id of bad)for(const j of links[id-1])allowed.add(j+1)
-  const report={toleransi_mm:.5,ukuran,y_terendah:round(min('y')),kontak_tanah:ground,komponen,terisolasi:isolated,
+  const report={atap,toleransi_mm:.5,ukuran,y_terendah:round(min('y')),kontak_tanah:ground,komponen,terisolasi:isolated,
     tanpa_penopang:unsupported,terkubur:buried,tumpang_tindih:issues.slice(0,50),deviasi,batas:limit,jumlah:parts.length,
     jarak_sumbu:wheels.length>1?round(Math.max(...wheels)-Math.min(...wheels)):null,
     boleh_ubah:parts.filter(p=>allowed.has(p.id)&&!p.locked).map(p=>p.id),
     boleh_hapus:parts.filter(p=>bad.has(p.id)&&ornament(p)&&!p.locked).map(p=>p.id)}
-  const cost=(airborne(brief)?0:unsupported.length*5)+issues.length*2+buried.length+
+  const cost=atap.length*25+(airborne(brief)?0:unsupported.length*5)+issues.length*2+buried.length+
     deviasi.filter(v=>Math.abs(v)>.03).length*10+Math.max(0,parts.length-limit)*20
   return {report,anchors,cost}
 }
 
-export function repair(parts,response,plan,quality,brief,initial){
+export function repair(parts,response,plan,quality,brief,initial,allowVisual=false){
   const baseline=measure(parts,plan,quality,brief)
   const unchanged={parts,table:[]}
   const {report}=baseline
   const reference=initial||report
   const numeric=s=>typeof s==='string'&&/\d/.test(s)&&s.length<=350
-  const changes=(Array.isArray(response.changes)?response.changes:[]).filter(c=>report.boleh_ubah.includes(c?.id)&&numeric(c.alasan))
-    .map(c=>Object.fromEntries(Object.entries(c).filter(([k,v])=>k==='id'||(['pos','rot','scale'].includes(k)&&Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)))))
+  const proposals=Array.isArray(response.changes)?response.changes:[]
+  const visual=allowVisual && baseline.cost===0
+  const scope=visual?proposals.filter(c=>Number.isInteger(c?.sudut)&&c.sudut>=1&&c.sudut<=8&&
+    Number.isInteger(c.id)&&parts[c.id-1]&&!parts[c.id-1].locked&&numeric(c.alasan)).slice(0,4).map(c=>c.id):report.boleh_ubah
+  const changes=proposals.filter(c=>scope.includes(c?.id)&&numeric(c.alasan)).map(c=>{
+    const patch=Object.fromEntries(Object.entries(c).filter(([k,v])=>k==='id'||(['pos','rot','scale'].includes(k)&&Array.isArray(v)&&v.length===3&&v.every(Number.isFinite))))
+    const part=parts[c.id-1]
+    if(part.joint&&!part.joint.roof&&Array.isArray(c.uv)&&c.uv.length===2&&c.uv.every(n=>Number.isFinite(n)&&Math.abs(n)<=1))
+      patch.joint={...part.joint,u:c.uv[0],v:c.uv[1]}
+    return patch
+  })
   const remove=(Array.isArray(response.remove)?response.remove:[]).filter(id=>report.boleh_hapus.includes(id)&&numeric(response.alasan_hapus?.[id]))
   if(!changes.length&&!remove.length)return unchanged
-  const trial=applyChanges(parts,changes).filter(p=>!remove.includes(p.id))
+  let trial
+  try { trial=applyChanges(parts,changes).filter(p=>!remove.includes(p.id)) }
+  catch {return unchanged}
+  if(trial.some(p=>p.joint?.parent!==parts[p.id-1].joint?.parent||p.joint&&!trial.some(q=>q.nodeKey===p.joint.parent)))return unchanged
   if(!trial.length||trial.some(p=>wheel(p)&&p.pos[2]!==parts[p.id-1].pos[2]))return unchanged
   const state=p=>({pos:p.pos,scale:p.scale,rot:p.rot})
   const table=parts.flatMap(p=>{
     const next=trial.find(q=>q.id===p.id)
     if(next&&JSON.stringify(state(p))===JSON.stringify(state(next)))return []
     return [{id:p.id,tindakan:next?'ubah':'hapus',lama:state(p),baru:next?state(next):null,
-      alasan:next?response.changes.find(c=>c.id===p.id).alasan:response.alasan_hapus[p.id]}]
+      alasan:next?response.changes.find(c=>c.id===p.id)?.alasan??("Mengikuti penopang "+p.joint?.parent):response.alasan_hapus[p.id]}]
   })
+  if(table.some(row=>!scope.includes(row.id)))return unchanged
   const result=trial.map((p,i)=>({...p,id:i+1}))
   const after=measure(result,plan,quality,brief)
-  if(after.report.y_terendah<-.0005||after.cost>=baseline.cost||after.report.jarak_sumbu!==report.jarak_sumbu||
+  if(visual && table.some(({lama,baru})=>!baru ||
+    lama.pos.some((v,i)=>Math.abs(v-baru.pos[i])>report.ukuran[i]*.08)||
+    lama.scale.some((v,i)=>Math.abs(v-baru.scale[i])>v*.25)))return unchanged
+  if(after.report.atap.length>report.atap.length||after.report.y_terendah<-.0005||(visual?after.cost!==0:after.cost>=baseline.cost)||after.report.jarak_sumbu!==report.jarak_sumbu||
     after.report.ukuran.some((v,i)=>Math.abs(v-reference.ukuran[i])>reference.ukuran[i]*.03)||
     after.report.tanpa_penopang.some(id=>!report.tanpa_penopang.includes(trial[id-1].id))||
     after.report.deviasi.some((v,i)=>Math.abs(v)>.03&&Math.abs(v)>Math.abs(report.deviasi[i])))return unchanged
-  return {parts:result,table}
+  return {parts:result,table,visual}
 }

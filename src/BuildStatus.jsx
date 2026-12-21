@@ -19,13 +19,13 @@ export default function BuildStatus({ status, cancel }) {
   const { start, activity, contact, phase, count = 0, total, label, stage, diy } = status
   const elapsed = Math.max(0, Math.floor((clock - start) / 1000))
   const idle = Math.floor((clock - activity) / 1000)
-  const percent = total ? Math.min(99, Math.floor((count * 100) / total)) : null
+  const percent = phase === "part" && total && count < total ? Math.floor((count * 100) / total) : null
   const title = {
     retry: 'Mencoba lagi dengan kualitas yang sama',
     fit: 'Menyelaraskan permukaan dan sambungan',
     describe: 'Membaca gambar',
     reference: 'Referensi siap',
-    review: status.pass === 2 ? 'AI memeriksa ulang sambungan' : 'AI memeriksa enam sudut',
+    review: 'Memeriksa 8 sudut, putaran '+status.pass,
     resume: 'Melanjutkan bagian tersimpan',
     detail: 'Menambah detail khas yang kurang',
     repair: 'Memeriksa tabrakan, sambungan, dan bagian melayang',
