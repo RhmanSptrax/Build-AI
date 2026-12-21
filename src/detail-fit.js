@@ -1,4 +1,4 @@
-import { expandRow } from '../lib/build-core.js'
+import { expandRow, expandProgram } from '../lib/build-core.js'
 import { caps } from '../lib/assembly.js'
 import { diyScale, physicalSize, halfExtents } from '../lib/recipe.js'
 import { dedupeParts, looseParts, inspection } from './geometry.js'
@@ -209,7 +209,110 @@ function entrance(parts, terrace, limit, brief) {
   return out
 }
 
+// A valid connected model can still be missing an explicitly requested feature.
+// Only infer dimensions when there is one unambiguous solid exterior volume.
+function completeShell(parts, limit, brief) {
+  const wall = single(parts.filter((p) => box(p) && /^dinding( rumah| utama)?$/i.test(p.label)))
+  if (!wall || /tanpa|jangan (buat|tambahkan)|terbuka|open roof|hanya|only/i.test(brief)) return parts
+  const [w, h, d] = physicalSize(wall)
+  if (w < 3 || h < 1.8 || d < 1.5) return parts
+  const [x, y, z] = wall.pos
+  const out = parts.slice()
+  if (
+    /atap pelana|gable roof/i.test(brief) &&
+    !parts.some((p) => /atap|plafon|roof|bubungan/i.test(p.label) || edge(p, 1) > edge(wall, 1) + 0.01) &&
+    limit - out.length >= 5
+  ) {
+    const color = /(?:atap (?:pelana )?(?:warna )?merah|red (?:gable )?roof)/i.test(brief) ? '#cd2c37' : wall.color
+    let roof
+    try {
+      roof = expandProgram([
+        ['Cube', wall.label, x, y, z, w, h, d, wall.color],
+        ['gable', 0, 30, Math.min(0.3, w * 0.05), 0.1, color],
+      ])
+    } catch {
+      return parts
+    }
+    if (roof?.length === 6) out.push(...roof.slice(1).map((p) => ({ ...p, step: wall.step, stepName: wall.stepName })))
+  }
+  const door = single(parts.filter((p) => box(p) && /^(daun )?pintu( utama)?$/i.test(p.label)))
+  if (
+    door &&
+    near(door.pos[0], x, 0.05) &&
+    near(edge(door, 2, -1), edge(wall, 2), 0.08) &&
+    /\b(2|dua|two) (buah )?(jendela|windows)\b/i.test(brief) &&
+    !/samping|belakang|side|rear/i.test(brief) &&
+    !parts.some((p) => /kaca|jendela|window/i.test(p.label)) &&
+    limit - out.length >= 2
+  ) {
+    const free = (w - physicalSize(door)[0]) / 2
+    if (free >= 0.8)
+      for (const sign of [-1, 1]) {
+        out.push(
+          piece(
+            wall,
+            'Kaca jendela ' + (sign < 0 ? 'kiri' : 'kanan'),
+            [x + (sign * (w - free)) / 2, y, edge(wall, 2) + 0.03],
+            [Math.min(1.3, free * 0.55), Math.min(h * 0.42, 1.4), 0.06],
+            'Cube',
+            [0, 0, 0],
+            '#89cbf5',
+          ),
+        )
+      }
+  }
+  return out
+}
+
+// Close only a symmetric unfilled interval between solid facade panels
+// and a framed door underneath a matching lintel.
+function closeDoorGaps(parts, brief) {
+  if (/terbuka|celah|open|sidelight|kaca samping pintu/i.test(brief)) return parts
+  const find = (name) => single(parts.filter((p) => box(p) && p.label.toLowerCase() === name))
+  const lintel = find('dinding atas pintu'),
+    door = find('daun pintu')
+  if (!lintel || !door || !near(door.pos[0], lintel.pos[0])) return parts
+  const changes = new Map()
+  for (const sign of [-1, 1]) {
+    const side = sign < 0 ? ' kiri' : ' kanan'
+    const wall = find('dinding depan' + side),
+      frame = find('kusen pintu vertikal' + side)
+    if (
+      !wall ||
+      !frame ||
+      !near(edge(wall, 0, -sign), edge(lintel, 0, sign)) ||
+      !near(wall.pos[2], lintel.pos[2]) ||
+      !near(edge(wall, 1), edge(lintel, 1)) ||
+      !near(edge(frame, 0, -sign), edge(door, 0, sign), 0.05) ||
+      !near(edge(frame, 2, -1), edge(wall, 2), 0.1)
+    )
+      return parts
+    const gap = (edge(wall, 0, -sign) - edge(door, 0, sign)) * sign
+    if (gap <= 0.05 || gap > 1.5) return parts
+    const [x, y, z] = wall.pos,
+      [w, h, d] = physicalSize(wall)
+    if (
+      parts.some(
+        (p) =>
+          p !== wall &&
+          p !== frame &&
+          p !== lintel &&
+          p !== door &&
+          Math.abs(p.pos[2] - z) < 0.16 &&
+          Math.abs(p.pos[0] - (edge(door, 0, sign) + (sign * gap) / 2)) < gap / 2 &&
+          p.pos[1] > edge(wall, 1, -1) &&
+          p.pos[1] < edge(lintel, 1, -1),
+      )
+    )
+      return parts
+    changes.set(wall, size(wall, [x - (sign * gap) / 2, y, z], [w + gap, h, d]))
+  }
+  changes.set(lintel, size(lintel, lintel.pos, [physicalSize(door)[0], ...physicalSize(lintel).slice(1)]))
+  return parts.map((p) => changes.get(p) ?? p)
+}
+
 function building(parts, limit, brief, simple) {
+  parts = closeDoorGaps(completeShell(parts, limit, brief), brief)
   const floor = single(parts.filter((p) => box(p) && /^lantai( rumah| dasar)?$/i.test(p.label)))
   const roof = single(parts.filter((p) => p.diy === 'Cylinder' && has(p, /bubungan|ridge/i)))
   let out = parts

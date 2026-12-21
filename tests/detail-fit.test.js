@@ -145,3 +145,33 @@ test('Ultra exposes recessed glass and avoids changing intentional block styles'
   assert.equal(ultraFit(parts, 'rumah voxel'), parts)
   assert.equal(ultraFit(next, 'rumah'), next)
 })
+
+test('A simple connected shell still needs its requested gable and two windows', () => {
+  const shell = expandProgram([
+    cube('Fondasi', 0, 0.15, 0, 6, 0.3, 5),
+    cube('Dinding', 0, 1.7, 0, 5.6, 2.8, 4.6),
+    cube('Pintu', 0, 1, 2.35, 1, 2, 0.1),
+  ])
+  const brief = 'rumah simpel atap pelana merah dan dua jendela'
+  const parts = fitDetails(shell, brief, 'Cepat')
+  assert.equal(parts.length, 10)
+  assert.equal(named(parts, 'Atap kiri').color, '#cd2c37')
+  assert.equal(parts.filter((p) => p.label.startsWith('Kaca jendela')).length, 2)
+  assert.equal(looseParts(parts).length, 0)
+  assert.equal(fitDetails(parts, brief, 'Cepat'), parts)
+  assert.equal(fitDetails(shell, 'rumah tanpa atap pelana dan dua jendela', 'Cepat'), shell)
+})
+test('Facade panels close the space under a wide lintel without covering the door', () => {
+  const shell = expandProgram([
+    cube('Dinding depan kiri', -3.1, 1.35, 0, 3, 2.7, 0.2),
+    cube('Dinding depan kanan', 3.1, 1.35, 0, 3, 2.7, 0.2),
+    cube('Dinding atas pintu', 0, 2.35, 0, 3.2, 0.7, 0.2),
+    cube('Daun pintu', 0, 1, 0.13, 1.2, 2, 0.08),
+    cube('Kusen pintu vertikal kiri', -0.68, 1, 0.12, 0.12, 2, 0.14),
+    cube('Kusen pintu vertikal kanan', 0.68, 1, 0.12, 0.12, 2, 0.14),
+  ])
+  const out = fitDetails(shell, 'rumah')
+  close(edge(out[0], 0), edge(out[3], 0, -1))
+  close(edge(out[1], 0, -1), edge(out[2], 0))
+  assert.equal(fitDetails(shell, 'rumah dengan kaca samping pintu'), shell)
+})
