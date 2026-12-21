@@ -220,6 +220,12 @@ export async function build({
       signal.throwIfAborted()
       if (singleAttempt) throw e
       previousUsage = e.usage || {}
+      // Never continue a hollow scaffold as if its structural stages exist.
+      if (e.code === 'incomplete_program' && !prefix.length && attempt < 2) {
+        partial = []
+        report({ type: 'retry', count: 0 })
+        continue
+      }
       if (
         !partial.length &&
         attempt < 2 &&
