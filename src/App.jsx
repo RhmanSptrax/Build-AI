@@ -1,159 +1,244 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
 import { DIY_CATALOG, MESH_ASLI, makeDiyMesh } from './diy.js'
 import { generateLocal, generateWithAI, generateWithBackend } from './generator.js'
 
-function Scene({ parts, progress, selectedId, onSelect }) {
+function releaseMesh(mesh) {
+  mesh.material.map?.dispose()
+  mesh.material.dispose()
+  if (mesh.material.map) mesh.geometry.dispose()
+}
+
+function Scene({ commands, parts, progress, selectedId, onSelect }) {
+  const [failed, setFailed] = useState(false)
   const mountRef = useRef(null)
   const stateRef = useRef({})
   useEffect(() => {
     const mount = mountRef.current
-    const renderer = new THREE.WebGLRenderer({ antialias: true })
+    let renderer
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true })
+    } catch {
+      setFailed(true)
+      return
+    }
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     renderer.shadowMap.enabled = true
     mount.appendChild(renderer.domElement)
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#bfe3f2')
-    scene.fog = new THREE.Fog('#bfe3f2', 45, 90)
-    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200)
-    scene.add(new THREE.HemisphereLight('#ffffff', '#8a9a6a', 1.15))
+    scene.background = new THREE.Color('#e7edf7')
+    scene.fog = new THREE.Fog('#e7edf7', 65, 180)
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 1200)
+    scene.add(new THREE.HemisphereLight('#ffffff', '#8a9a6a', 1.9))
     const sun = new THREE.DirectionalLight('#ffffff', 2.2)
-    sun.position.set(14, 20, 10); sun.castShadow = true
+    sun.position.set(14, 20, 10)
+    sun.castShadow = true
+    sun.shadow.normalBias = 0.025
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
     sun.shadow.mapSize.set(2048, 2048)
-    sun.shadow.camera.left = -18; sun.shadow.camera.right = 18
-    sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18
+    sun.shadow.camera.left = -18
+    sun.shadow.camera.right = 18
+    sun.shadow.camera.top = 18
+    sun.shadow.camera.bottom = -18
     scene.add(sun)
-    // lantai build kotak-kotak seperti editor Uni
-    const fc = document.createElement('canvas'); fc.width = fc.height = 128
-    const fx = fc.getContext('2d')
-    fx.fillStyle = '#d9e1ee'; fx.fillRect(0, 0, 128, 128)
-    fx.fillStyle = '#aebdd4'; fx.fillRect(0, 0, 64, 64); fx.fillRect(64, 64, 64, 64)
-    fx.strokeStyle = 'rgba(255,255,255,0.55)'; fx.lineWidth = 2
-    fx.strokeRect(0, 0, 64, 64); fx.strokeRect(64, 0, 64, 64)
-    fx.strokeRect(0, 64, 64, 64); fx.strokeRect(64, 64, 64, 64)
-    const ftex = new THREE.CanvasTexture(fc)
-    ftex.wrapS = ftex.wrapT = THREE.RepeatWrapping; ftex.repeat.set(60, 60)
-    ftex.anisotropy = 8
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120),
-      new THREE.MeshStandardMaterial({ map: ftex, roughness: 1 }))
-    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true
-    scene.add(ground)
-    const group = new THREE.Group(); scene.add(group)
-    let az = 0.7, pol = 1.05, dist = 24, tx = 0, ty = 2.2
-    const applyCam = () => {
-      camera.position.set(tx + dist * Math.sin(pol) * Math.sin(az),
-        ty + dist * Math.cos(pol), dist * Math.sin(pol) * Math.cos(az))
-      camera.lookAt(tx, ty, 0)
-    }
-    let drag = null
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(500, 500),
+      new THREE.ShadowMaterial({ opacity: 0.16 }),
+    )
+    ground.rotation.x = -Math.PI / 2
+    ground.position.y = -0.015
+    ground.receiveShadow = true
+    const grid = new THREE.GridHelper(240, 240, 0x97adcc, 0xbccde5)
+    grid.material.transparent = true
+    grid.material.opacity = 0.52
+    grid.position.y = -0.01
+    scene.add(ground, grid, sun.target)
+    const group = new THREE.Group()
+    scene.add(group)
     const el = renderer.domElement
-    el.style.touchAction = 'none'; el.style.cursor = 'grab'
-    el.onpointerdown = e => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; el.setPointerCapture(e.pointerId) }
-    el.onpointermove = e => {
-      if (!drag) return
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y
-      drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY
-      az -= dx * 0.008; pol = Math.min(1.45, Math.max(0.25, pol - dy * 0.006)); applyCam()
+    const controls = new OrbitControls(camera, el)
+    controls.maxPolarAngle = Math.PI / 2 - 0.03
+    controls.minDistance = 0.5
+    controls.maxDistance = 850
+    const draw = () => renderer.render(scene, camera)
+    controls.addEventListener('change', draw)
+    let start
+    el.onpointerdown = (e) => {
+      start = e.isPrimary ? [e.clientX, e.clientY] : null
     }
-    el.onpointerup = e => {
-      if (drag && drag.moved < 6) {
+    el.onpointerup = (e) => {
+      if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) {
         const r = el.getBoundingClientRect()
-        const mouse = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1,
-          -((e.clientY - r.top) / r.height) * 2 + 1)
-        const ray = new THREE.Raycaster(); ray.setFromCamera(mouse, camera)
-        const hit = ray.intersectObjects(group.children.filter(c => c.visible), false)[0]
+        const mouse = new THREE.Vector2(
+          ((e.clientX - r.left) / r.width) * 2 - 1,
+          -((e.clientY - r.top) / r.height) * 2 + 1,
+        )
+        const ray = new THREE.Raycaster()
+        ray.setFromCamera(mouse, camera)
+        const hit = ray.intersectObjects(
+          group.children.filter((c) => c.visible),
+          false,
+        )[0]
         if (hit) stateRef.current.onSelect?.(hit.object.userData.partId)
       }
-      drag = null
+      start = null
     }
-    el.onwheel = e => { e.preventDefault(); dist = Math.min(55, Math.max(8, dist + e.deltaY * 0.03)); applyCam() }
+    const fit = (front = false) => {
+      const { center, radius } = stateRef.current
+      if (!center) return
+      const half = THREE.MathUtils.degToRad(camera.fov / 2)
+      const dist = (radius * 1.07) / Math.sin(Math.min(half, Math.atan(Math.tan(half) * camera.aspect)))
+      controls.target.copy(center)
+      camera.position
+        .copy(front ? new THREE.Vector3(0, 0.03, 1) : new THREE.Vector3(0.58, 0.47, 1))
+        .setLength(dist)
+        .add(center)
+      sun.target.position.copy(center)
+      sun.position.copy(center).add(new THREE.Vector3(1, 2, 1.3).multiplyScalar(radius * 2))
+      Object.assign(sun.shadow.camera, {
+        left: -radius,
+        right: radius,
+        top: radius,
+        bottom: -radius,
+        far: radius * 10,
+      })
+      sun.shadow.camera.updateProjectionMatrix()
+      scene.fog.near = dist + radius * 1.25
+      scene.fog.far = dist + radius * 5
+      controls.update()
+      draw()
+    }
+    commands.current = (action) => {
+      if (typeof action === 'number') {
+        camera.position.sub(controls.target).multiplyScalar(action).add(controls.target)
+        controls.update()
+      } else fit(action === 'front')
+    }
     const resize = () => {
-      const w = mount.clientWidth, h = mount.clientHeight
-      renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix()
+      const w = mount.clientWidth,
+        h = mount.clientHeight
+      if (!w || !h) return
+      renderer.setSize(w, h)
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+      fit()
     }
-    resize(); applyCam()
-    const ro = new ResizeObserver(resize); ro.observe(mount)
-    let raf
-    const loop = () => { renderer.render(scene, camera); raf = requestAnimationFrame(loop) }
-    loop()
-    stateRef.current = { ...stateRef.current, scene, group, renderer, camera,
-      setDist: d => { dist = d; applyCam() } }
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); mount.removeChild(el) }
-  }, [])
+    resize()
+    const ro = new ResizeObserver(resize)
+    ro.observe(mount)
+    stateRef.current = { group, fit, draw }
+    return () => {
+      ro.disconnect()
+      controls.dispose()
+      group.children.forEach(releaseMesh)
+      for (const m of [grid, ground]) {
+        m.geometry.dispose()
+        m.material.dispose()
+      }
+      sun.shadow.dispose()
+      renderer.dispose()
+      mount.removeChild(el)
+    }
+  }, [commands])
 
-  useEffect(() => { stateRef.current.onSelect = onSelect }, [onSelect])
+  useEffect(() => {
+    stateRef.current.onSelect = onSelect
+  }, [onSelect])
 
   useEffect(() => {
     const { group } = stateRef.current
     if (!group) return
+    group.children.forEach(releaseMesh)
     group.clear()
     parts.forEach((p, i) => {
       const mesh = makeDiyMesh(p.diy, p.color)
       mesh.position.set(...p.pos)
       mesh.scale.set(...p.scale)
-      mesh.rotation.set(...p.rot.map(d => d * Math.PI / 180))
-      mesh.userData = { partId: p.id, index: i, baseY: p.pos[1] }
+      mesh.rotation.set(...p.rot.map((d) => (d * Math.PI) / 180))
+      mesh.userData = { opacity: mesh.material.opacity, partId: p.id, index: i, baseY: p.pos[1] }
       group.add(mesh)
     })
-    // jarak kamera mengikuti ukuran model
-    const box = new THREE.Box3().setFromObject(group)
-    const size = box.getSize(new THREE.Vector3()).length()
-    stateRef.current.setDist?.(Math.min(50, Math.max(14, size * 1.15)))
+    const sphere = new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere())
+    Object.assign(stateRef.current, sphere)
+    stateRef.current.fit()
   }, [parts])
 
   useEffect(() => {
     const { group } = stateRef.current
     if (!group) return
-    group.children.forEach(mesh => {
+    group.children.forEach((mesh) => {
       const t = progress - mesh.userData.index // 0..1 animasi jatuh
       mesh.visible = t > 0
       if (t > 0 && t < 1) {
         const e = 1 - Math.pow(1 - t, 3)
         mesh.position.y = mesh.userData.baseY + (1 - e) * 6
-        mesh.material.transparent = true; mesh.material.opacity = e
+        mesh.material.transparent = true
+        mesh.material.opacity = e * mesh.userData.opacity
       } else if (t >= 1) {
         mesh.position.y = mesh.userData.baseY
         if (mesh.material.opacity !== undefined && !mesh.userData.keepOpacity) {
-          mesh.material.transparent = false; mesh.material.opacity = 1
+          mesh.material.transparent = mesh.userData.opacity < 1
+          mesh.material.opacity = mesh.userData.opacity
         }
       }
       const sel = mesh.userData.partId === selectedId
-      if (mesh.material.emissive) mesh.material.emissive.set(sel ? '#2f7d32' : '#000000')
+      if (mesh.material.emissive) mesh.material.emissive.set(sel ? '#6044ae' : '#000000')
     })
+    stateRef.current.draw()
   }, [progress, selectedId, parts])
 
-  return <div ref={mountRef} className="scene" />
+  return (
+    <div ref={mountRef} className="scene">
+      {failed && <p>WebGL tidak tersedia. Buka Panduan untuk melihat semua ukuran.</p>}
+    </div>
+  )
 }
 
 function Catalog({ usedCounts, onPick }) {
   const [thumbs, setThumbs] = useState({})
   useEffect(() => {
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
+    let renderer
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    } catch {
+      return
+    }
     renderer.setSize(160, 140)
     const scene = new THREE.Scene()
     scene.add(new THREE.HemisphereLight('#ffffff', '#666666', 1.3))
-    const sun = new THREE.DirectionalLight('#ffffff', 2.4); sun.position.set(3, 5, 4); scene.add(sun)
+    const sun = new THREE.DirectionalLight('#ffffff', 2.4)
+    sun.position.set(3, 5, 4)
+    scene.add(sun)
     const camera = new THREE.PerspectiveCamera(38, 160 / 140, 0.1, 50)
-    camera.position.set(1.9, 1.5, 2.4); camera.lookAt(0, 0, 0)
+    camera.position.set(1.9, 1.5, 2.4)
+    camera.lookAt(0, 0, 0)
     const out = {}
-    DIY_CATALOG.forEach(name => {
+    DIY_CATALOG.forEach((name) => {
       const mesh = makeDiyMesh(name, name === 'Invisible Wall' ? '#e05252' : '#ffffff')
-      scene.add(mesh); renderer.render(scene, camera)
+      scene.add(mesh)
+      renderer.render(scene, camera)
       out[name] = renderer.domElement.toDataURL()
       scene.remove(mesh)
+      releaseMesh(mesh)
     })
     renderer.dispose()
     setThumbs(out)
   }, [])
   return (
     <div className="catalog">
-      <div className="catalog-head">DIY</div>
+      <div className="catalog-head">54 bentuk DIY</div>
       <div className="catalog-grid">
-        {DIY_CATALOG.map(name => {
+        {DIY_CATALOG.map((name) => {
           const count = usedCounts[name] || 0
           return (
-            <button key={name} className={'diy-cell' + (count ? ' used' : '')}
-              onClick={() => onPick(name)} title={MESH_ASLI.has(name) ? 'Mesh asli terekstrak' : 'Gambar ulang dari screenshot'}>
+            <button
+              disabled={!count}
+              key={name}
+              className={'diy-cell' + (count ? ' used' : '')}
+              onClick={() => onPick(name)}
+              title={MESH_ASLI.has(name) ? 'Mesh asli terekstrak' : 'Gambar ulang dari screenshot'}
+            >
               {thumbs[name] ? <img src={thumbs[name]} alt={name} /> : <span className="diy-wait" />}
               <span className="diy-name">{name}</span>
               <span className="diy-count">{count ? 'dipakai ×' + count : 'belum dipakai'}</span>
@@ -161,206 +246,436 @@ function Catalog({ usedCounts, onPick }) {
           )
         })}
       </div>
-      <p className="catalog-note">54 bentuk persis panel DIY Uni. Mesh asli terekstrak: Cube, Cylinder, Sphere, Pyramid. Sisanya gambar ulang.</p>
+      <p className="catalog-note">
+        54 bentuk persis panel DIY Uni. Mesh asli terekstrak: Cube, Cylinder, Sphere, Pyramid. Sisanya gambar
+        ulang.
+      </p>
     </div>
   )
 }
 
-const CHIPS = ['Buatkan rumah', 'Buatkan mobil sport merah',
-  'Buatkan kapal layar', 'Buatkan map kota kecil', 'Buatkan kastil', 'Buatkan jembatan',
-  'Buatkan menara jam', 'Buatkan robot lucu']
+const ideas = [
+  'Rumah dua lantai atap biru',
+  'Mobil merah',
+  'Kapal layar',
+  'Kastil',
+  'Map kota kecil',
+  'Robot lucu',
+]
+const format = (values) => values.map((v) => Number(v.toFixed(3))).join(' / ')
+const source = { lokal: 'Contoh lokal', server: 'AI server', byok: 'AI pribadi' }
+
+function download(model) {
+  const rows = model.parts.map((p) =>
+    [
+      p.id + '. ' + p.label + ' — ' + p.diy + ' ' + p.color,
+      'Tahap ' + p.step + ' • ' + p.stepName,
+      'Posisi ' + format(p.pos) + ' | Skala ' + format(p.scale) + ' | Rotasi ' + format(p.rot),
+    ].join('\n'),
+  )
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(
+    new Blob(
+      [
+        [model.title, 'Urutan X / Y / Z. Posisi pusat (m), skala DIY, rotasi (°). Y ke atas.', ...rows].join(
+          '\n\n',
+        ),
+      ],
+      { type: 'text/plain;charset=utf-8' },
+    ),
+  )
+  link.download = 'Panduan-Uni.txt'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
 
 export default function App() {
-  const [messages, setMessages] = useState([
-    { role: 'ai', text: 'Halo! Ketik mau dibuatkan apa, misalnya rumah, mobil, kapal, atau map kota. Aku susun dari 54 DIY Uni lewat AI server situs ini, kamu tidak perlu API key. Pengaturan AI hanya opsional kalau mau pakai key sendiri.' },
-  ])
+  const [model, setModel] = useState(() => ({
+    ...generateLocal('rumah'),
+    brief: 'Rumah satu lantai atap merah',
+  }))
+  const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
-  const [model, setModel] = useState(() => generateLocal('rumah'))
-  const [progress, setProgress] = useState(0)
-  const [playing, setPlaying] = useState(true)
-  const [speed, setSpeed] = useState(0.5)
-  const [selectedId, setSelectedId] = useState(null)
-  const [showSettings, setShowSettings] = useState(false)
-  const [cfg, setCfg] = useState(() => ({
-    baseUrl: localStorage.getItem('buildai.baseUrl') || 'https://api.kelontongai.id/v1',
-    model: localStorage.getItem('buildai.model') || 'gpt-6.2-sol',
-    apiKey: localStorage.getItem('buildai.apiKey') || '',
-  }))
-  const chatRef = useRef(null)
+  const [tab, setTab] = useState('Chat')
+  const [revise, setRevise] = useState(false)
+  const [cfg, setCfg] = useState({
+    baseUrl: 'https://api.kelontongai.id/v1',
+    model: 'deepseek-v4.1-flash',
+    apiKey: '',
+  })
+  const [progress, setProgress] = useState(model.parts.length)
+  const [playing, setPlaying] = useState(false)
+  const [speed, setSpeed] = useState(1)
+  const [focus, setFocus] = useState(null)
+  const chat = useRef(null),
+    commands = useRef(null),
+    settings = useRef(null),
+    active = useRef(null)
   const parts = model.parts
-  const steps = useMemo(() => [...new Set(parts.map(p => p.step))].sort((a, b) => a - b), [parts])
-  const usedCounts = useMemo(() => {
-    const c = {}; parts.forEach(p => { c[p.diy] = (c[p.diy] || 0) + 1 }); return c
-  }, [parts])
-  const currentStep = useMemo(() => {
-    const shown = parts.slice(0, Math.ceil(progress))
-    return shown.length ? shown[shown.length - 1] : null
-  }, [parts, progress])
-  const selected = parts.find(p => p.id === selectedId)
+  const index = Math.max(0, Math.ceil(progress) - 1)
+  const current = parts[index]
+  const selected = focus || (tab === 'Panduan' && progress > 0 ? current.id : null)
+  const counts = useMemo(() => parts.reduce((c, p) => ({ ...c, [p.diy]: (c[p.diy] || 0) + 1 }), {}), [parts])
+  const steps = useMemo(() => parts.filter((p, i) => p.step !== parts[i - 1]?.step), [parts])
+  const context = revise ? 'Desain sebelumnya: ' + model.brief + '\nRevisi: ' : ''
+  const limit = 500 - context.length
 
-  useEffect(() => { setProgress(0); setPlaying(true); setSelectedId(null) }, [model])
+  useEffect(() => {
+    try {
+      localStorage.removeItem('buildai.apiKey')
+    } catch {}
+  }, [])
+  useEffect(() => {
+    if (chat.current) chat.current.scrollTop = chat.current.scrollHeight
+  }, [messages, tab, busy])
+  useEffect(() => {
+    if (tab === 'Panduan') active.current?.scrollIntoView({ block: 'nearest' })
+  }, [tab, index, selected])
   useEffect(() => {
     if (!playing) return
-    let raf, last = performance.now()
-    const tick = now => {
-      const dt = (now - last) / 1000; last = now
-      setProgress(p => {
-        const next = p + dt * speed * 2.2
-        if (next >= parts.length) { setPlaying(false); return parts.length }
-        return next
-      })
-      raf = requestAnimationFrame(tick)
+    let frame,
+      last = performance.now()
+    const tick = (now) => {
+      const dt = Math.min(100, now - last) / 1000
+      last = now
+      setProgress((p) => Math.min(parts.length, p + dt * speed))
+      frame = requestAnimationFrame(tick)
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [playing, speed, parts.length])
-  useEffect(() => { chatRef.current?.scrollTo({ top: 1e9 }) }, [messages])
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [playing, speed, parts])
+  useEffect(() => {
+    if (progress >= parts.length) setPlaying(false)
+  }, [progress, parts])
 
-  const saveCfg = next => {
-    setCfg(next)
-    localStorage.setItem('buildai.baseUrl', next.baseUrl)
-    localStorage.setItem('buildai.model', next.model)
-    localStorage.setItem('buildai.apiKey', next.apiKey)
+  function seek(n) {
+    setPlaying(false)
+    setFocus(null)
+    setProgress(Math.max(0, Math.min(parts.length, n)))
   }
-
-  async function send(text) {
-    const prompt = (text ?? input).trim()
-    if (!prompt || busy) return
-    setInput(''); setBusy(true)
-    setMessages(m => [...m, { role: 'user', text: prompt }])
+  function inspect(id) {
+    seek(Math.max(id, Math.ceil(progress)))
+    setFocus(id)
+    setTab('Panduan')
+  }
+  function open(result) {
+    setModel(result)
+    setProgress(result.parts.length)
+    setFocus(null)
+    setPlaying(false)
+    setRevise(false)
+  }
+  async function send(value = input) {
+    const prompt = value.trim()
+    if (!prompt || busy || prompt.length > limit) return
+    const brief = context + prompt
+    setInput('')
+    setBusy(true)
+    setMessages((m) => [...m, { text: (revise ? 'Revisi · ' : '') + prompt, user: true }])
     try {
-      let result
-      let note = ''
+      let result,
+        note = ''
       if (cfg.apiKey.trim()) {
-        result = await generateWithAI(prompt, cfg)
+        if (new URL(cfg.baseUrl).protocol !== 'https:') throw Error('Gunakan alamat HTTPS untuk key pribadi.')
+        result = await generateWithAI(brief, cfg)
       } else {
         try {
-          result = await generateWithBackend(prompt)
+          result = await generateWithBackend(brief)
         } catch (e) {
-          if (e.code === 'rate_limited') throw e
-          // Backend belum siap (mis. key server belum dipasang): bilang
-          // jujur, lalu tetap beri model generator lokal supaya bisa dicoba.
-          note = e.message + ' Sementara ini model dari generator lokal. '
-          result = generateLocal(prompt)
+          if (e.code === 'rate_limited' || e.status === 400) throw e
+          note = 'AI belum menghasilkan model. Contoh lokal hanya mengikuti sebagian permintaan.'
+          try {
+            result = generateLocal(brief)
+          } catch (err) {
+            throw Error('AI belum tersedia. ' + err.message)
+          }
         }
       }
-      setModel(result)
-      const diyUsed = Object.keys(result.parts.reduce((c, p) => (c[p.diy] = 1, c), {})).length
-      const sourceText = result.source === 'server' ? 'Dibuat AI server dari katalog DIY.'
-        : result.source === 'byok' ? 'Dibuat AI dengan key kamu sendiri.'
-        : 'Dibuat generator lokal.'
-      setMessages(m => [...m, { role: 'ai', text:
-        note + `${result.title} jadi: ${result.parts.length} bagian dari ${diyUsed} jenis DIY, ${new Set(result.parts.map(p => p.step)).size} tahap. ` +
-        sourceText +
-        ' Tekan Bangun untuk animasi step by step, geser kecepatan untuk memperlambat.' }])
+      result = { ...result, brief }
+      open(result)
+      setMessages((m) => [...m, { text: note, result }])
     } catch (e) {
-      setMessages(m => [...m, { role: 'ai', text: 'Gagal: ' + e.message +
-        (cfg.apiKey.trim() ? ' Cek API key, Base URL, dan nama model di Pengaturan AI.' : '') }])
-    } finally { setBusy(false) }
-  }
-
-  const jumpStep = dir => {
-    setPlaying(false)
-    const bounds = steps.map(s => parts.filter(p => p.step <= s).length)
-    if (dir > 0) {
-      const next = bounds.find(b => b > progress + 0.01)
-      setProgress(next ?? parts.length)
-    } else {
-      const prev = [...bounds].reverse().find(b => b < progress - 0.01)
-      setProgress(prev ?? 0)
+      setInput(prompt)
+      setMessages((m) => [...m, { error: true, text: e.message + ' Pratinjau tetap seperti sebelumnya.' }])
+    } finally {
+      setBusy(false)
     }
   }
 
   return (
-    <div className="layout">
+    <div className="app">
       <header>
-        <div className="logo">🧱</div>
-        <div>
-          <h1>Build AI DIY Uni</h1>
-          <p>Chat, lalu AI menyusun map, kendaraan, dan bangunan dari 54 DIY Uni</p>
-        </div>
-        <button className="ghost" onClick={() => setShowSettings(s => !s)}>Pengaturan AI</button>
+        <svg width="34" height="36" viewBox="0 0 34 36" aria-hidden="true">
+          <path fill="#947fff" d="M17 0 33 9 17 18 1 9Z" />
+          <path fill="#6849ee" d="M1 11 16 20V36L1 27Z" />
+          <path fill="#432abb" d="M33 11 18 20V36L33 27Z" />
+        </svg>
+        <strong>
+          Build <em>AI</em>
+        </strong>
+        <small>DIY Uni Studio</small>
+        <button onClick={() => settings.current.showModal()}>Pengaturan AI</button>
       </header>
-
-      {showSettings && (
-        <section className="settings">
-          <label>API key (BYOK, tersimpan di browser ini saja)
-            <input type="password" value={cfg.apiKey} placeholder="sk-..."
-              onChange={e => saveCfg({ ...cfg, apiKey: e.target.value })} /></label>
-          <label>Base URL (OpenAI-compatible)
-            <input value={cfg.baseUrl} onChange={e => saveCfg({ ...cfg, baseUrl: e.target.value })} /></label>
-          <label>Model
-            <input value={cfg.model} onChange={e => saveCfg({ ...cfg, model: e.target.value })} /></label>
-          <p>{cfg.apiKey ? 'Mode key sendiri aktif.' : 'Kosong = pakai AI server situs ini, tanpa key pengunjung.'} Key sendiri tersimpan di browser ini saja dan langsung ke penyedia AI, tidak ke server situs.</p>
-        </section>
-      )}
-
+      <dialog ref={settings}>
+        <form method="dialog">
+          <h2>AI pribadi</h2>
+          <p>
+            Kosongkan key untuk memakai server situs. Key pribadi hanya aktif selama halaman terbuka dan
+            dikirim langsung ke alamat HTTPS di bawah. Gunakan penyedia tepercaya.
+          </p>
+          {Object.entries({ baseUrl: 'Alamat API', model: 'Model', apiKey: 'API key' }).map(([k, label]) => (
+            <label key={k}>
+              {label}
+              <input
+                type={k === 'apiKey' ? 'password' : 'text'}
+                autoComplete="off"
+                value={cfg[k]}
+                onChange={(e) => setCfg({ ...cfg, [k]: e.target.value })}
+              />
+            </label>
+          ))}
+          <button className="primary">Selesai</button>
+        </form>
+      </dialog>
       <main>
-        <section className="chat card">
-          <div className="messages" ref={chatRef}>
-            {messages.map((m, i) => <div key={i} className={'msg ' + m.role}>{m.text}</div>)}
-            {busy && <div className="msg ai">Menyusun DIY…</div>}
-          </div>
-          <div className="chips">
-            {CHIPS.map(c => <button key={c} onClick={() => send(c)} disabled={busy}>{c}</button>)}
-          </div>
-          <form className="composer" onSubmit={e => { e.preventDefault(); send() }}>
-            <input value={input} onChange={e => setInput(e.target.value)}
-              placeholder="Minta dibuatkan apa? mis. rumah pohon, mobil, map kota…" />
-            <button disabled={busy || !input.trim()}>Kirim</button>
-          </form>
-        </section>
-
-        <section className="stage card">
-          <div className="stage-head">
+        <aside>
+          <nav>
+            {['Chat', 'Panduan', 'Katalog'].map((t) => (
+              <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
+                {t}
+              </button>
+            ))}
+          </nav>
+          {tab === 'Chat' && (
+            <>
+              <div className="messages" ref={chat} role="log">
+                <div className="intro">
+                  <b>✦ &nbsp; ASISTEN BUILD</b>
+                  <h2>Mau bikin apa?</h2>
+                  <p>
+                    Ceritakan bentuk, warna, dan detailnya. Ikuti panduan untuk merakitnya sendiri di Uni.
+                  </p>
+                  {!messages.length && (
+                    <div className="ideas">
+                      {ideas.map((v) => (
+                        <button key={v} onClick={() => send(v)}>
+                          {v} ↗
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {messages.map((m, i) => (
+                  <div key={i} className={m.user ? 'user' : m.error ? 'error' : 'answer'}>
+                    {m.text}
+                    {m.result && (
+                      <div className="result">
+                        <strong>{m.result.title}</strong>
+                        <small>
+                          {source[m.result.source]} · {m.result.parts.length} bagian
+                        </small>
+                        <button
+                          onClick={() => {
+                            open(m.result)
+                            seekFirst()
+                          }}
+                        >
+                          Mulai panduan →
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {busy && <p role="status">✦ Menyusun bagian DIY…</p>}
+              </div>
+              <form
+                className="composer"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  send()
+                }}
+              >
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={revise}
+                    disabled={busy || model.brief.length > 425}
+                    onChange={(e) => setRevise(e.target.checked)}
+                  />{' '}
+                  Revisi dari deskripsi sebelumnya
+                </label>
+                <textarea
+                  aria-label="Deskripsi build"
+                  rows="3"
+                  value={input}
+                  disabled={busy}
+                  placeholder={
+                    revise ? 'Misalnya, ubah warna atap jadi biru…' : 'Misalnya, rumah modern dua lantai…'
+                  }
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      send()
+                    }
+                  }}
+                />
+                <div>
+                  <small>
+                    {input.length} / {limit}
+                  </small>
+                  <button className="primary" disabled={busy || !input.trim() || input.length > limit}>
+                    Kirim ↑
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
+          {tab === 'Panduan' && (
+            <>
+              <div className="guide">
+                <button className="primary" onClick={seekFirst}>
+                  Mulai dari awal
+                </button>
+                <button onClick={() => download(model)}>Unduh TXT</button>
+                <p>Urutan X / Y / Z · Y ke atas. Pilih bagian untuk melihatnya di model.</p>
+              </div>
+              <div className="list">
+                {parts.map((p, i) => (
+                  <React.Fragment key={p.id}>
+                    {p.step !== parts[i - 1]?.step && (
+                      <h3>
+                        {p.step} · {p.stepName}
+                      </h3>
+                    )}
+                    <button
+                      className="row"
+                      ref={p.id === selected ? active : null}
+                      aria-pressed={p.id === selected}
+                      onClick={() => seek(p.id)}
+                    >
+                      <span>
+                        {p.id}. {p.label}
+                      </span>
+                      <small>{p.diy}</small>
+                      {p.id === selected && (
+                        <section>
+                          Posisi pusat (m)　{format(p.pos)}
+                          <br />
+                          Skala DIY　{format(p.scale)}
+                          <br />
+                          Rotasi (°)　{format(p.rot)}
+                          <br />
+                          <i style={{ background: p.color }} /> {p.color}
+                        </section>
+                      )}
+                    </button>
+                  </React.Fragment>
+                ))}
+              </div>
+            </>
+          )}
+          {tab === 'Katalog' && (
+            <Catalog usedCounts={counts} onPick={(name) => inspect(parts.find((p) => p.diy === name).id)} />
+          )}
+        </aside>
+        <article>
+          <div className="head">
             <div>
               <h2>{model.title}</h2>
-              <p>{Math.min(parts.length, Math.floor(progress))}/{parts.length} bagian
-                {currentStep ? ` · Tahap ${currentStep.step}: ${currentStep.stepName}` : ''}</p>
+              <small>
+                {parts.length} bagian · {steps.length} tahap · {Object.keys(counts).length} jenis DIY
+              </small>
             </div>
-            <span className="badge">{model.source === 'server' ? 'AI server' : model.source === 'byok' ? 'Key sendiri' : 'Lokal'}</span>
+            <b>{source[model.source]}</b>
           </div>
-          <Scene parts={parts} progress={progress} selectedId={selectedId} onSelect={setSelectedId} />
-          <div className="controls">
-            <button onClick={() => { if (progress >= parts.length) setProgress(0); setPlaying(p => !p) }}>
-              {playing ? '⏸ Jeda' : '▶ Bangun'}</button>
-            <button onClick={() => jumpStep(-1)}>◀ Tahap</button>
-            <button onClick={() => jumpStep(1)}>Tahap ▶</button>
-            <input type="range" min="0" max={parts.length} step="0.01" value={progress}
-              onChange={e => { setPlaying(false); setProgress(+e.target.value) }} />
-          </div>
-          <div className="controls">
-            <label>Kecepatan {speed.toFixed(2)}× {speed <= 0.3 ? '(sangat pelan)' : speed < 1 ? '(pelan)' : ''}
-              <input type="range" min="0.15" max="2" step="0.05" value={speed}
-                onChange={e => setSpeed(+e.target.value)} /></label>
-            <span className="hint">Seret untuk memutar, scroll untuk zoom, klik bagian untuk detail. Satuan dianggap meter.</span>
-          </div>
-          {selected && (
-            <div className="detail">
-              <b>{selected.label}</b> · DIY: {selected.diy} · ukuran {selected.scale.map(v => (+v).toFixed(2)).join(' × ')} m
-              · posisi {selected.pos.map(v => (+v).toFixed(2)).join(', ')} · tahap {selected.step} {selected.stepName}
+          <div className="view">
+            <Scene
+              commands={commands}
+              parts={parts}
+              progress={progress}
+              selectedId={selected}
+              onSelect={inspect}
+            />
+            <div className="tools">
+              {[
+                ['Perbesar', 0.8, '+'],
+                ['Perkecil', 1.25, '−'],
+                ['Tampak depan', 'front', 'Depan'],
+                ['Atur ulang kamera', 'home', 'Reset'],
+              ].map(([title, action, label]) => (
+                <button
+                  key={title}
+                  aria-label={title}
+                  title={title}
+                  onClick={() => commands.current?.(action)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-          )}
-          <details className="parts-list">
-            <summary>Daftar bagian step by step ({parts.length})</summary>
-            <table><thead><tr><th>Tahap</th><th>Bagian</th><th>DIY Uni</th><th>Ukuran (m)</th></tr></thead>
-              <tbody>{parts.map(p => (
-                <tr key={p.id} className={p.id === selectedId ? 'sel' : ''} onClick={() => setSelectedId(p.id)}>
-                  <td>{p.step}. {p.stepName}</td><td>{p.label}</td><td>{p.diy}</td>
-                  <td>{p.scale.map(v => (+v).toFixed(2)).join(' × ')}</td></tr>))}
-              </tbody></table>
-          </details>
-        </section>
-
-        <aside className="side card">
-          <Catalog usedCounts={usedCounts} onPick={name => {
-            const p = parts.find(x => x.diy === name)
-            if (p) setSelectedId(p.id)
-          }} />
-        </aside>
+            <small>Seret untuk memutar · Klik bagian untuk detail</small>
+          </div>
+          <div className="playback">
+            <div>
+              <strong>{progress ? current.step + ' · ' + current.stepName : 'Siap merakit'}</strong>
+              <small>
+                {Math.ceil(progress)} / {parts.length}
+              </small>
+            </div>
+            <input
+              aria-label="Bagian terlihat"
+              type="range"
+              min="0"
+              max={parts.length}
+              value={Math.ceil(progress)}
+              onChange={(e) => seek(+e.target.value)}
+            />
+            <div>
+              <button
+                className="primary"
+                onClick={() => {
+                  if (progress >= parts.length) setProgress(0)
+                  setFocus(null)
+                  setPlaying(!playing)
+                }}
+              >
+                {playing ? 'Ⅱ Jeda' : '▶ Putar'}
+              </button>
+              <button
+                aria-label="Bagian sebelumnya"
+                disabled={!progress}
+                onClick={() => seek(Math.ceil(progress) - 1)}
+              >
+                ‹
+              </button>
+              <button
+                aria-label="Bagian berikutnya"
+                disabled={progress >= parts.length}
+                onClick={() => seek(Math.floor(progress) + 1)}
+              >
+                ›
+              </button>
+              <select aria-label="Kecepatan" value={speed} onChange={(e) => setSpeed(+e.target.value)}>
+                {[0.25, 0.5, 1, 2, 4].map((v) => (
+                  <option key={v} value={v}>
+                    {v}×
+                  </option>
+                ))}
+              </select>
+              <button className="go" onClick={tab === 'Panduan' ? () => seek(parts.length) : seekFirst}>
+                {tab === 'Panduan' ? 'Hasil akhir' : 'Panduan →'}
+              </button>
+            </div>
+          </div>
+        </article>
       </main>
-      <footer>Proyek terpisah dari Script AI. Hasil preview untuk resep bangun manual di Uni, belum bisa masuk editor Uni otomatis.</footer>
     </div>
   )
+
+  function seekFirst() {
+    seek(1)
+    setTab('Panduan')
+  }
 }
