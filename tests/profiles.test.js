@@ -75,7 +75,7 @@ test('Early prompt reaches ordinary generations without local example coordinate
     const system=taskMessages(prompt,{quality})[0].content
     assert.match(system,/Rancang siluet dan proporsi dahulu/)
     assert.doesNotMatch(system,/Aruna|1,425|KELONTONG|npm test|sumber-rakit/)
-    assert.equal(system.includes('archFill'),false)
+    assert.equal(system.includes('archFill'),/motor|mobil/.test(prompt))
   }
 })
 test('Only DeepSeek is used, one direct assembly call',async()=>{

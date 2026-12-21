@@ -236,3 +236,21 @@ export function fitBuilding(parts, description = '') {
   if (!changed) return parts
   return out.filter(Boolean).map((p, i) => ({ ...p, id: i + 1 }))
 }
+
+// Preserve the outside face and handle while reducing penetration into a backing board.
+export function seatDoors(parts) {
+  let changed=false
+  const result=parts.map(p=>{
+    if(p.locked||p.module||p.diy!=='Cube'||!/^pintu depan/i.test(p.label)||p.rot.some(Boolean))return p
+    const frame=parts.find(q=>/^kusen pintu depan/i.test(q.label)&&q.diy==='Cube'&&!q.rot.some(Boolean)&&
+      Math.abs(q.pos[0]-p.pos[0])<.01&&Math.abs(q.pos[1]-p.pos[1])<.15&&Math.abs(q.pos[2]-p.pos[2])<.1)
+    if(!frame)return p
+    const [w,h,d]=physicalSize(p)
+    const outer=p.pos[2]+d/2
+    const depth=outer-frame.pos[2]-halfExtents(frame)[2]+.002
+    if(depth<.02||depth>=d*.8||d>.2||physicalSize(frame)[0]<w)return p
+    changed=true
+    return {...sized(p,[w,h,depth]),pos:[p.pos[0],p.pos[1],round(outer-depth/2)]}
+  })
+  return changed?result:parts
+}

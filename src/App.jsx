@@ -541,13 +541,13 @@ function download(model) {
 function restore(rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length > 20000) throw Error('Jumlah bagian tidak valid.')
   return rows.map((r, i) => {
-    const part = validateParts([r])?.[0]
+    const part = validateParts([r], {legacy:true})?.[0]
     if (!part) throw Error('DIY tidak terdaftar.')
     return {
       ...part,
       id: i + 1,
       uid: Number.isSafeInteger(r.uid) && r.uid > 0 ? r.uid : i + 1,
-      ...(Number.isInteger(r.anchor) && r.anchor > 0 && r.anchor <= i ? { anchor: r.anchor } : {}),
+      ...(Number.isInteger(r.anchor) && r.anchor >= 0 && r.anchor <= rows.length && r.anchor !== i+1 ? { anchor: r.anchor } : {}),
       ...(typeof r.module === 'string' ? { module: r.module.slice(0, 50) } : {}),
       ...(Number.isInteger(r.copyOf) && r.copyOf > 0 && r.copyOf <= i ? { copyOf: r.copyOf } : {}),
     }
@@ -556,7 +556,7 @@ function restore(rows) {
 function exportJson(model) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(
-    new Blob([JSON.stringify({ title: model.title, brief: model.brief, parts: model.parts })], {
+    new Blob([JSON.stringify({ title: model.title, brief: model.brief, parts: model.parts, ...(!model.changed && model.pemeriksaan ? {rencana:model.rencana,pemeriksaan:model.pemeriksaan,koreksi:model.koreksi,candidates:model.candidates}: {}) })], {
       type: 'application/json',
     }),
   )
@@ -903,6 +903,7 @@ export default function App() {
         quality: mode,
         effort: effortFor(mode, resume?.effort || effort),
         reviewEnabled,
+        candidateCount: reviewEnabled ? 3 : 1,
         enhance,
         base: target || revise ? model : undefined,
         scope: scopeId,
@@ -1128,6 +1129,28 @@ export default function App() {
                           {m.result.effort && ' · ' + m.result.effort} · {m.result.parts.length} bagian
                         </small>
                         {m.seconds && m.result.source === 'server' && <small className="done">Selesai dalam {m.seconds} dtk</small>}
+                          {m.result.pemeriksaan && !m.result.changed && (
+                            <details>
+                              <summary>Audit geometri dan koreksi</summary>
+                              <small>{m.result.pemeriksaan.komponen.length} kelompok / {m.result.pemeriksaan.terisolasi.length} terisolasi / {m.result.pemeriksaan.tanpa_penopang.length} tanpa penopang</small>
+                              {m.result.koreksi?.map(round=>(
+                                <div key={round.pass} style={{overflowX:'auto'}}>
+                                  <table>
+                                    <caption>Koreksi putaran {round.pass}</caption>
+                                    <thead><tr><th>ID</th><th>Tindakan</th><th>Sebelum</th><th>Sesudah</th><th>Alasan</th></tr></thead>
+                                    <tbody>{round.table.map(row=><tr key={row.id}><td>{row.id}</td><td>{row.tindakan}</td><td>{JSON.stringify(row.lama)}</td><td>{JSON.stringify(row.baru)}</td><td>{row.alasan}</td></tr>)}</tbody>
+                                  </table>
+                                </div>
+                              ))}
+                              <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:260,overflow:'auto'}}>{JSON.stringify({
+                                rencana:m.result.rencana, pemeriksaan:m.result.pemeriksaan, kandidat:m.result.candidates,
+                                koreksi:m.result.koreksi, parts:m.result.parts
+                              },null,2)}</pre>
+                            </details>
+                          )}
+                          {m.result.qualityCheck?.visualScore != null && !m.result.changed && (
+                            <small>Penilaian visual AI {m.result.qualityCheck.visualScore}/100</small>
+                          )}
                         {m.result.source === 'server' && <details className="usage"><summary>Pemakaian token</summary>
                           {m.result.source === 'server' && Number.isSafeInteger(m.result.usage?.output) && (
                             <span className="done">
@@ -1154,8 +1177,12 @@ export default function App() {
                               ['Analisis gambar', m.result.imageUsage],
                               ['Percobaan awal', m.result.previousUsage],
                               ['Detail tambahan', m.result.detailUsage],
+                              ['Kandidat lain 1',m.result.alternativeUsage?.[0]],
+                              ['Kandidat lain 2',m.result.alternativeUsage?.[1]],
                               ['Tinjauan', m.result.reviewUsage],
                               ['Tinjauan kedua', m.result.followupUsage],
+                              ['Tinjauan ketiga', m.result.thirdUsage],
+                              ['Tinjauan keempat', m.result.fourthUsage],
                             ].map(
                               ([name, u]) =>
                                 u && (
@@ -1383,7 +1410,8 @@ export default function App() {
                         <small>{p.diy}</small>
                         {p.id === selected && (
                           <section>
-                            {p.anchor && parts[p.anchor - 1] && (
+                            {p.anchor === 0 && <span>Menapak di tanah</span>}
+                            {p.anchor > 0 && parts[p.anchor - 1] && (
                               <>
                                 Dari #{p.anchor} ·{' '}
                                 {format(p.pos.map((x, k) => x - parts[p.anchor - 1].pos[k]))} m<br />

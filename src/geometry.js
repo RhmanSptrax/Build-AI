@@ -31,7 +31,7 @@ function shape(p, padding = .018) {
   const axes = new T.Matrix3().setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(rot))
   const bounds = measuredBox(p, g, matrix)
   return {
-    name: p.diy, matrix,
+    name: p.diy, matrix, padding,
     g,
     bounds,
     outer: new OBB(center, size.clone().addScalar(padding), axes),
@@ -46,11 +46,11 @@ function archClearance(arch, tyre) {
   const axis = new T.Vector3().setFromMatrix3Column(tyre.outer.rotation,1)
   if (Math.abs(az.dot(axis)) < .999999) return false
   const delta = tyre.outer.center.clone().sub(arch.outer.center)
-  const h = arch.outer.halfSize.y - .018
+  const h = arch.outer.halfSize.y - arch.padding
   const offset = Math.hypot(delta.dot(ax),delta.dot(ay)+h)
-  const radius = Math.max(tyre.outer.halfSize.x,tyre.outer.halfSize.z) - .018
+  const radius = Math.max(tyre.outer.halfSize.x,tyre.outer.halfSize.z) - tyre.padding
   // Thin Arch has 0.515 inner radius at 0.55 outer radius (see diy.js).
-  return radius + offset < Math.min(arch.outer.halfSize.x-.018,2*h)*(.515/.55)*.998
+  return radius + offset < Math.min(arch.outer.halfSize.x-arch.padding,2*h)*(.515/.55)*.998
 }
 function substantial(a, b) {
   // Concentric details (hub inside tyre, lamp inside housing) share
@@ -64,7 +64,7 @@ function substantial(a, b) {
     B = axes(b.outer)
   const gap = a.outer.center.clone().sub(b.outer.center)
   const extent = (u, frame, box) =>
-    frame.reduce((v, axis, i) => v + Math.abs(axis.dot(u)) * (box.halfSize.getComponent(i) - 0.018), 0)
+    frame.reduce((v, axis, i) => v + Math.abs(axis.dot(u)) * (box.halfSize.getComponent(i) - a.padding), 0)
   for (const u of [...A, ...B]) {
     const x = extent(u, A, a.outer),
       y = extent(u, B, b.outer)
@@ -73,7 +73,7 @@ function substantial(a, b) {
   return true
 }
 // Spatial buckets avoid comparing every window to every other block.
-function contacts(parts, padding = .018, nearLink = false) {
+export function contacts(parts, padding = .018, nearLink = false) {
   const buckets = new Map()
   const shapes = parts.map(p => shape(p, padding))
   const links = parts.map(() => [])
@@ -106,7 +106,7 @@ function contacts(parts, padding = .018, nearLink = false) {
       if (parts.length <= 300 && surfaceGap(a, b, 2 * padding + .000001)) continue
       links[i].push(j)
       links[j].push(i)
-      if (padding === .018 && substantial(a, b))
+      if (substantial(a, b))
         issues.push({ id: i + 1, other: j + 1, reason: 'Mungkin bertumpuk dengan #' + (j + 1) })
     }
   }
@@ -479,7 +479,7 @@ export function corrected(parts, changes) {
 
 // Additional detail must join the existing model, not just the ground.
 // Keep base IDs stable while checking a whole chain of new attachments.
-export function attachedDetails(parts, additions, quality, description) {
+export function attachedDetails(parts, additions, quality, description, replaced = []) {
   if (!parts.length || !additions.length) return parts
   const start = parts.length
   const proposed = additions.slice(0, 300-start).map((p,i) => ({ ...p, id:start+i+1 }))
@@ -495,6 +495,7 @@ export function attachedDetails(parts, additions, quality, description) {
     accepted.add(i)
     box.union(shapes[i].bounds)
   }
+  for (const previous of replaced) box.union(shape(previous).bounds)
   const dimensions = box.getSize(new T.Vector3())
   const floor = Math.min(-.002, box.min.y - .002)
   box.expandByVector(dimensions.multiplyScalar(.055).clampScalar(.015, .16))
@@ -631,9 +632,9 @@ export function groundVehicle(parts, description) {
   )
     return parts
   const min = Math.min(...parts.map((p) => shape(p).bounds.min.y))
-  if (!Number.isFinite(min) || min <= 0.04) return parts
+  if (!Number.isFinite(min) || min <= 0.00025) return parts
   const lowered = parts.map((p) => ({ ...p, pos: [p.pos[0], Number((p.pos[1] - min).toFixed(5)), p.pos[2]] }))
-  return audit(lowered).length < audit(parts).length ? lowered : parts
+  return looseParts(lowered).length < looseParts(parts).length && audit(lowered).length <= audit(parts).length ? lowered : parts
 }
 
 // For buildings, place only reachable pieces first. Never move an entire

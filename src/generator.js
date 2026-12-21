@@ -60,6 +60,7 @@ export async function generateWithBackend(prompt, report, signal, job = {}) {
     ...(data.enhancement ? { enhancement: data.enhancement } : {}),
     ...(data.planning ? { planning: data.planning } : {}),
     ...(data.grid ? { grid: data.grid } : {}),
+    ...(data.rencana ? {rencana:data.rencana} : {}),
     ...(data.program ? { program: data.program } : {}),
     ...(data.usage ? { usage: data.usage } : {}),
   }

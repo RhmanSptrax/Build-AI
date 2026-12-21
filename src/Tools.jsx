@@ -91,6 +91,7 @@ export function Options({
         </button>}
         {children}
       </div>
+      {showEnhance && reviewEnabled && <small>3 generasi + hingga {quality==='Ultra'?3:2} tinjauan AI. Token ekstra.</small>}
       {error && <p className="paste-error" role="alert">{error}</p>}
       <dialog ref={dialog} className="build-settings" aria-labelledby="settings-heading">
         <div className="setting-title">
@@ -98,10 +99,10 @@ export function Options({
           <button type="button" aria-label="Tutup pengaturan" onClick={() => dialog.current.close()}>×</button>
         </div>
         <Choice title="Kualitas model" labels={['Cepat','Detail','Ultra'].map(v=>[v,v])}
-          value={quality} change={setQuality} hint={{
-            Cepat:'Bentuk utama dan sambungan dasar, tanpa tinjauan render.',
+          value={quality} change={v=>{setQuality(v);setEffort(effortFor(v))}} hint={{
+            Cepat:'Bentuk utama dan sambungan dasar.',
             Detail:'Bentuk, lekukan, dan detail permukaan yang seimbang.',
-            Ultra:'Lebih banyak detail kecil dan pemeriksaan sambungan. Proses lebih lama.'
+            Ultra:'Kontur halus dan pemeriksaan sambungan. Proses lebih lama.'
           }[quality]} />
         <Choice title="Penalaran DeepSeek" labels={Object.entries(levels)} value={level} change={setEffort}
           hint={{
@@ -111,8 +112,8 @@ export function Options({
           }[level]} />
         <Switch label="Perjelas deskripsi singkat" hint="Tambahkan arahan bentuk untuk prompt hingga 12 kata dan 110 karakter."
           checked={enhance} change={setEnhance} />
-        {quality !== 'Cepat' && <Switch label="Tinjau hasil 3D" hint={'Periksa enam sudut dengan AI ' + (quality === 'Ultra' ? 'hingga dua kali.' : 'satu kali.')}
-          checked={reviewEnabled} change={setReviewEnabled} />}
+        <Switch label="3 kandidat dan tinjauan AI" hint={'Build baru memakai 3 generasi. Periksa 8 sudut hingga ' + ({Cepat:2,Detail:2,Ultra:3}[quality])+' kali.'}
+          checked={reviewEnabled} change={setReviewEnabled} />
         <small className="setting-cost">Opsi tambahan menggunakan token ekstra.</small>
         <button className="primary" type="button" onClick={() => dialog.current.close()}>Selesai</button>
       </dialog>

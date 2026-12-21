@@ -1,14 +1,18 @@
+import {groundAssembly,measure,repair} from './mechanical.js'
+import {caps} from '../lib/assembly.js'
+import {fitVehicleSurfaces} from './vehicle-surfaces.js'
+import { auditDesign, visualScore } from './quality.js'
 import { fitCabin, fitWheelOpenings } from './wheel-openings.js'
 import { fitCarEnvelope } from './car-envelope.js'
 import { fitCoupe } from './coupe-fit.js'
-import { DEFAULT_MODEL, effortFor, qualityFloors } from '../lib/model.js'
+import { DEFAULT_MODEL, effortFor } from '../lib/model.js'
 import { fitDeck } from './panel-fit.js'
-import { fitBuilding } from './building-fit.js'
+import { fitBuilding, seatDoors } from './building-fit.js'
 import { fitShip } from './ship-fit.js'
 import { fitHoodTrim, joinGlazing, orientProfiles, formulaProfiles, orientAxles } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
-import { attachedDetails, construction, audit, inspection, looseParts, attachedAdditions, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
+import { construction, audit, inspection, looseParts, render, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
 
 function safeFit(source,trial) {
@@ -18,11 +22,12 @@ function safeFit(source,trial) {
 
 export async function build({
   brief,
-  quality,
+  quality = 'Detail',
   effort,
   enhance = true,
   singleAttempt = false,
   reviewEnabled = true,
+  candidateCount = 1,
   image,
   signal,
   report,
@@ -233,9 +238,165 @@ export async function build({
     reference,
     effort: attemptEffort,
   }
-  // Deterministic fitting chain, shared by the first build and every
-  // repair round so a repaired program is judged on the same footing.
-  const fitAll = (input, title) => {
+  const pool=[result]
+  const failures=[]
+  if(!resume && !singleAttempt && !result.grid && reviewEnabled){
+    for(let variant=2;variant<=Math.min(3,candidateCount);variant++){
+      signal.throwIfAborted()
+      report({type:'fit',label:'Kandidat '+variant+' / 3',count:variant,total:3})
+      try{
+        const next=await invoke({quality,effort:attemptEffort,image,reference,variant,enhance,design:enhancement?.detail},special('candidate'))
+        if(!next.grid)pool.push(next)
+      }catch(e){signal.throwIfAborted();failures.push(e.usage||{})}
+    }
+  }
+  const candidates=pool.map((raw,i)=>{
+    const item={...raw}
+    const description=[brief,item.title,reference].join(' ')
+    const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
+    let message=fitLocal(item,brief,quality,description,building,'',signal,report)
+    if(building&&!item.parts[0].module)item.parts=construction(item.parts)
+    if(!item.grid){
+      const baseline=groundAssembly(raw.parts,description)
+      item.parts=groundAssembly(item.parts,description)
+      if(item.parts.length>caps[quality] && baseline.length<=caps[quality] ||
+        (raw.rencana && measure(item.parts,raw.rencana,quality,brief).cost>measure(baseline,raw.rencana,quality,brief).cost)){
+        item.parts=baseline
+        message=' Susunan dasar dipertahankan setelah validasi.'
+      }
+    }
+    const check=measure(item.parts,item.rencana,quality,brief)
+    return {item,message,index:i,cost:check.cost+(check.report.deviasi.includes(null)?10:0)}
+  }).sort((a,b)=>a.cost-b.cost)
+  const winner=candidates.find(c=>resume || c.item.grid || c.item.parts.length<=caps[quality])
+  if(!winner)throw Error('Semua kandidat melebihi batas '+caps[quality]+' bagian. Tidak ada model yang dipotong.')
+  const metadata={aiModel,previousUsage,enhancement,imageUsage,brief,quality,reference,effort:attemptEffort}
+  result={...winner.item,...metadata}
+  note+=winner.message
+  if(pool.length>1||failures.length){
+    result.alternativeUsage=[...pool.filter((_,i)=>i!==winner.index).map(x=>x.usage||{}),...failures]
+    result.candidates=candidates.map(c=>({index:c.index+1,cost:c.cost,count:c.item.parts.length}))
+    note+=' Kandidat '+(winner.index+1)+' terpilih dari '+pool.length+' hasil valid.'
+    if(failures.length)note+=' '+failures.length+' permintaan kandidat gagal.'
+  }
+  show(result.parts, result)
+  const passes = !reviewEnabled || singleAttempt || result.grid || typeof document==='undefined'
+    ? 0 : ({Cepat:2,Detail:2,Ultra:3}[quality] || 1)
+  const repairBaseline=measure(result.parts,result.rencana,quality,brief).report
+  let bestReviewed
+  const seen = new Set([JSON.stringify(result.parts)])
+  for (let pass = 1; pass <= passes; pass++) {
+    if (signal.aborted) break
+    const usageKey = ['reviewUsage','followupUsage','thirdUsage','fourthUsage'][pass-1]
+    report({ type: 'review', pass, count: result.parts.length, total: result.parts.length, label: null })
+    try {
+      const issues = inspection(result.parts)
+        .slice(0, 25)
+        .map((x) => '#' + x.id + ' ' + x.reason)
+        .join(', ')
+      const validator=measure(result.parts,result.rencana,quality,brief).report
+      const screenshot = render(
+        result.parts,
+        [0, 0.76, [Math.PI / 2, 0], [Math.PI, 0], [-Math.PI / 2, 0], [0, Math.PI / 2], [-2.38,.3], [.55,.05]],
+        320,
+      ).toDataURL('image/jpeg', 0.82)
+      const response = await invoke(
+        { quality, reference, design: enhancement?.detail, review: true, validator, sourceImage: image, image: screenshot, base: result.parts, issues },
+        special('review'),
+      )
+      result[usageKey] = response.usage || {}
+      const score=visualScore(response.scores)
+      if(score!==null){
+        const cost=measure(result.parts,result.rencana,quality,brief).cost
+        if(bestReviewed && score<bestReviewed.score && bestReviewed.cost<=cost){
+          result.parts=bestReviewed.parts
+          result.koreksi=result.koreksi?.slice(0,bestReviewed.rounds)
+          note+=' Versi sebelumnya dipertahankan karena nilai visual menurun.'
+          break
+        }
+        bestReviewed={parts:result.parts,score,cost,rounds:result.koreksi?.length||0}
+      }
+      const {changes=[]} = response
+      const {parts:revised,table}=repair(result.parts,response,result.rencana,quality,brief,repairBaseline)
+      if(Array.isArray(response.keraguan))result.keraguan=response.keraguan.filter(x=>typeof x==='string').slice(0,10)
+      const key=JSON.stringify(revised)
+      const count=seen.has(key)?0:Math.max(Math.abs(result.parts.length-revised.length),
+        revised.filter((p,i)=>JSON.stringify(p)!==JSON.stringify(result.parts[i])).length)
+      seen.add(key)
+      if (count) {
+        result.original ??= result.parts
+        result.parts = revised
+        result.koreksi??=[]
+        result.koreksi.push({pass,validator,table})
+      }
+      note +=
+        ' ' +
+        (count
+          ? 'AI memperbaiki ' + count + ' bagian setelah memeriksa render.'
+          : changes.length
+            ? 'Koreksi AI dilewati karena berisiko mengubah struktur.'
+            : 'Render diperiksa AI tanpa perubahan.')
+      if (!count || pass === passes || (measure(result.parts,result.rencana,quality,brief).cost===0 && score===null)) break
+      show(result.parts, result)
+    } catch (e) {
+      result[usageKey] = e.usage || {}
+      note += signal.aborted
+        ? ' Pemeriksaan dihentikan. Model tetap disimpan.'
+        : ' Pemeriksaan visual AI tidak tersedia. Model tetap disimpan.'
+      break
+    }
+  }
+  if (result.grid && /\b(map|peta|kota|city)\b/i.test(brief)) {
+    const mapped = expandMap(result.parts, result.grid)
+    if (mapped) {
+      note += ' ' + mapped.length / result.parts.length + ' blok dari rancangan AI. Lihat Grup & Salin.'
+      result.parts = mapped
+      if (result.original) result.original = expandMap(result.original, result.grid)
+    } else note += ' Ukuran pengulangan peta tidak valid. Satu blok tetap disimpan.'
+  }
+  if(!result.grid){
+    result.qualityCheck=auditDesign(result.parts)
+    if(bestReviewed && JSON.stringify(bestReviewed.parts)===JSON.stringify(result.parts))
+      result.qualityCheck.visualScore=bestReviewed.score
+    const {report:check,anchors}=measure(result.parts,result.rencana,quality,brief)
+    result.parts=result.parts.map((p,i)=>({...p,anchor:anchors[i]}))
+    const [lebar,tinggi,panjang]=check.ukuran
+    result.pemeriksaan={...check,jumlah_part:result.parts.length,ukuran_akhir:{panjang,lebar,tinggi},
+      part_tanpa_anchor:check.tanpa_penopang,part_menyentuh_tanah:check.kontak_tanah,keraguan:result.keraguan||[]}
+    if(check.tumpang_tindih.length)note+=' Ada dugaan tumpang tindih.'
+    if(check.terkubur.length)note+=' Periksa '+check.terkubur.length+' bagian yang tertutup penuh.'
+    if(check.jumlah>check.batas)note+=' Anggaran bagian terlampaui.'
+    if(check.deviasi.includes(null))note+=' Target ukuran tidak lengkap, toleransi belum dapat dipastikan.'
+    if(check.deviasi.some(x=>Math.abs(x)>.03))note+=' Ukuran meleset lebih dari 3%.'
+    if(check.tanpa_penopang.length)note+=' Masih ada '+check.tanpa_penopang.length+' bagian tanpa penopang.'
+  }
+  delete result.grid
+  return { result, note: note.trim() }
+}
+
+// Reapply the geometry checks to a saved model. No AI request and no
+// template. The caller records a separate, reversible history entry.
+export function refineSaved(model) {
+  const {parts,quality='Detail'}=model
+  if (!parts.length || parts.length>300 || parts.some(p=>p.locked || p.module) || model.source==='draft') return
+  const description=[model.brief,model.title].filter(Boolean).join(' ')
+  const result={parts}
+  const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
+  fitLocal(result,model.brief||description,quality,description,building,'',new AbortController().signal,()=>{})
+  let updated=result.parts
+  if (building && !updated[0].module) updated=construction(updated)
+  if (updated===parts || JSON.stringify(updated)===JSON.stringify(parts)) return
+  if (updated.length!==parts.length) {
+    if (parts.some(p=>p.anchor)) updated=construction(updated)
+    updated=updated.map((p,i)=>({...p,id:i+1,uid:i+1}))
+  }
+  return {...model,parts:updated,qualityCheck:auditDesign(updated),source:'fitted',aiModel:undefined,original:undefined,changed:undefined}
+}
+
+function fitLocal(result, brief, quality, description, building, note, signal, report) {
+  const initialParts = result.parts
+  const initialNote = note
+  const fitAll = (input) => {
     let parts = input
     const notes = []
     signal.throwIfAborted()
@@ -312,29 +473,11 @@ export async function build({
     }
     return { parts, notes }
   }
-  const description = [brief, result.title, reference].join(' ')
-  const building = /rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
   {
-    const fittedAll = fitAll(result.parts, result.title)
+    const fittedAll = fitAll(result.parts)
     if (fittedAll.parts !== result.parts) result.original ??= result.parts
     result.parts = fittedAll.parts
     note += fittedAll.notes.join('')
-  }
-  const deck = fitDeck(result.parts, description)
-  if (deck !== result.parts) {
-    const before = new Set(inspection(result.parts).map(w => JSON.stringify(w)))
-    if (inspection(deck).every(w => before.has(JSON.stringify(w)))) {
-      result.original ??= result.parts
-      result.parts = validateParts(deck)
-      note += ' Geladak disesuaikan dengan lebar lambung.'
-    }
-  }
-  const fittedPanels = fitPanels(result.parts, quality, description)
-  if (fittedPanels !== result.parts) {
-    result.original ??= result.parts
-    const count = fittedPanels.filter((p, i) => p !== result.parts[i]).length
-    note += ' Sambungan ' + count + ' bagian dirapikan.'
-    result.parts = fittedPanels
   }
   const coupe = fitCoupe(result.parts, description)
   if (coupe !== result.parts && inspection(coupe).length <= inspection(result.parts).length &&
@@ -342,99 +485,6 @@ export async function build({
     result.original ??= result.parts
     result.parts = coupe
     note += ' Kabin coupe diselaraskan dengan bodi dan garis atap.'
-  }
-  const buildingFit = fitBuilding(result.parts, description)
-  if (buildingFit !== result.parts) {
-    result.original ??= result.parts
-    result.parts = validateParts(buildingFit)
-    note += ' Atap dan pintu depan dinormalkan.'
-  }
-  const shipFit = fitShip(result.parts, description)
-  if (shipFit !== result.parts) {
-    result.original ??= result.parts
-    result.parts = validateParts(shipFit)
-    note += ' Tiang, layar, dan tali kapal diluruskan.'
-  }
-  show(result.parts, result)
-  // One optional refinement. Part count is a budget, never a goal.
-  const floor = qualityFloors[quality] || 0
-  const explicitCount = /\b\d+\s*(bagian|parts?|komponen)\b/i.test(brief)
-  if (!singleAttempt && quality !== 'Cepat' && !explicitCount && !result.grid &&
-      result.parts.length >= 20 && result.parts.length < floor && !signal.aborted &&
-      !/sederhana|minimalis|simple|tanpa (detail|ornamen)/i.test(brief)) {
-      const needed = Math.min(quality === 'Ultra' ? 48 : 24, floor - result.parts.length)
-      report({ type: 'detail', count: result.parts.length, total: floor, label: null })
-      try {
-        const extra = await invoke(
-          { quality, effort: 'low', image, reference, design: enhancement?.detail, base: result.parts, detailPass: needed },
-          special('detail'),
-        )
-        const keys = new Set(result.parts.map((p) => JSON.stringify([p.diy, p.pos, p.scale, p.rot])))
-        const additions = (extra.parts || []).filter((p) => {
-          const key = JSON.stringify([p.diy, p.pos, p.scale, p.rot])
-          if (keys.has(key)) return false
-          keys.add(key)
-          return true
-        })
-        result.detailUsage = extra.usage || {}
-        const merged = attachedDetails(result.parts, additions, quality, description)
-        if (merged === result.parts) note += ' Detail tambahan tidak lolos pemeriksaan sambungan.'
-        else {
-          result.original ??= result.parts
-          const added = merged.length - result.parts.length
-          result.parts = validateParts(merged)
-          note += ' Ditambah ' + added + ' detail yang tersambung.'
-          show(result.parts, result)
-        }
-      } catch (e) {
-        result.detailUsage = e.usage
-        note += ' Detail tambahan tidak tersedia. Model tetap disimpan.'
-      }
-  }
-  const passes = !reviewEnabled || quality === 'Cepat' ? 0 : quality === 'Ultra' ? 2 : 1
-  for (let pass = 1; pass <= passes; pass++) {
-    if (signal.aborted) break
-    const usageKey = pass === 1 ? 'reviewUsage' : 'followupUsage'
-    report({ type: 'review', pass, count: result.parts.length, total: result.parts.length, label: null })
-    try {
-      const issues = inspection(result.parts)
-        .slice(0, 25)
-        .map((x) => '#' + x.id + ' ' + x.reason)
-        .join(', ')
-      const screenshot = render(
-        result.parts,
-        [0, 0.76, [Math.PI / 2, 0], [Math.PI, 0], [-Math.PI / 2, 0], [0, Math.PI / 2]],
-        384,
-      ).toDataURL('image/jpeg', 0.82)
-      const { changes, usage } = await invoke(
-        { quality, reference, design: enhancement?.detail, review: true, sourceImage: image, image: screenshot, base: result.parts, issues },
-        special('review'),
-      )
-      result[usageKey] = usage || {}
-      const proposal = corrected(result.parts, changes)
-      const trial = proposal === result.parts ? proposal : fitPanels(proposal, quality, description)
-      const revised = looseParts(trial).length > looseParts(result.parts).length ? result.parts : trial
-      const count = revised.filter((p, i) => JSON.stringify(p) !== JSON.stringify(result.parts[i])).length
-      if (count) {
-        result.original ??= result.parts
-        result.parts = revised
-      }
-      note +=
-        ' ' +
-        (count
-          ? 'AI memperbaiki ' + count + ' bagian setelah memeriksa render.'
-          : changes.length
-            ? 'Koreksi AI dilewati karena berisiko mengubah struktur.'
-            : 'Render diperiksa AI tanpa perubahan.')
-      if (!count || pass === passes || !looseParts(result.parts).length) break
-      show(result.parts, result)
-    } catch (e) {
-      result[usageKey] = e.usage || {}
-      note += signal.aborted
-        ? ' Pemeriksaan dihentikan. Model tetap disimpan.'
-        : ' Pemeriksaan visual AI tidak tersedia. Model tetap disimpan.'
-      break
-    }
   }
   const envelope = fitCarEnvelope(result.parts, description)
   if (envelope !== result.parts && inspection(envelope).length <= inspection(result.parts).length &&
@@ -480,37 +530,27 @@ export async function build({
     result.original ??= result.parts
     result.parts = finalFit
   }
-  if (building && !result.parts[0].module) result.parts = construction(result.parts)
-  if (result.grid && /\b(map|peta|kota|city)\b/i.test(brief)) {
-    const mapped = expandMap(result.parts, result.grid)
-    if (mapped) {
-      note += ' ' + mapped.length / result.parts.length + ' blok dari rancangan AI. Lihat Grup & Salin.'
-      result.parts = mapped
-      if (result.original) result.original = expandMap(result.original, result.grid)
-    } else note += ' Ukuran pengulangan peta tidak valid. Satu blok tetap disimpan.'
+  const surfaced = fitVehicleSurfaces(result.parts, description)
+  if (safeFit(result.parts,surfaced)) {
+    result.original ??= result.parts
+    result.parts = surfaced
+    note += ' Posisi detail mengikuti permukaan kendaraan.'
   }
-  delete result.grid
-  return { result, note: note.trim() }
-}
-
-// Reapply the geometry checks to a saved model. No AI request and no
-// template. The caller records a separate, reversible history entry.
-export function refineSaved(model) {
-  const {parts,quality='Detail'}=model
-  if (!parts.length || parts.length>300 || parts.some(p=>p.locked || p.module) || model.source==='draft') return
-  const description=[model.brief,model.title].filter(Boolean).join(' ')
-  const countRequested=/\b\d+\s*(bagian|parts?|komponen)\b/i.test(description)
-  const original=countRequested ? parts : dedupeParts(parts)
-  const cabin=fitCabin(original,description)
-  const shell=safeFit(original,cabin)?cabin:original
-  const openings=fitWheelOpenings(shell,description)
-  const repaired=safeFit(shell,openings)?openings:shell
-  const aligned=alignPairs(fitPanels(repaired,quality,description),description)
-  let updated=safeFit(repaired,aligned)?aligned:repaired
-  if (updated===parts) return
-  if (updated.length!==parts.length) {
-    if (parts.some(p=>p.anchor)) updated=construction(updated)
-    updated=updated.map((p,i)=>({...p,id:i+1,uid:i+1}))
+  if (initialParts !== result.parts) {
+    const before = auditDesign(initialParts)
+    const after = auditDesign(result.parts)
+    if (after.cost > before.cost || after.issues.length > before.issues.length) {
+      result.parts = initialParts
+      if (result.original === initialParts) delete result.original
+      note = initialNote + ' Susunan awal dipertahankan karena koreksi lokal menambah masalah.'
+    }
   }
-  return {...model,parts:updated,source:'fitted',aiModel:undefined,original:undefined,changed:undefined}
+  if (building) {
+    const seated=seatDoors(result.parts)
+    if (safeFit(result.parts,seated)) {
+      result.original ??= result.parts
+      result.parts=seated
+    }
+  }
+  return note
 }

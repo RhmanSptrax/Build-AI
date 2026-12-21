@@ -165,6 +165,22 @@ klaim 100% identik Uni.**
 
 Gunakan pusat bagian sebagai pivot. Urutan transformasi titik ialah ukuran lokal, rotasi Euler XYZ (derajat di JSON), lalu posisi dunia. Pada panel miring, arahkan sumbu tipis tegak lurus permukaan. Uji kedua ujung dan keempat sudut terhadap tepi bidang penopang. Koreksi panjang atau kemiringan sebelum menggeser pusat. Sisakan ruang untuk seluruh lintasan roda di dalam lengkung.
 
+## Pemeriksaan desain parametrik
+
+- Mulai desain baru dari ukuran dan siluet referensi. Tentukan bidang simetri, garis tanah, batas volume, lalu titik sambungan bersama. Bedakan rongga yang disengaja dari celah salah pasang.
+- Nyatakan ukuran fisik dalam meter lewat size. Gunakan vars dan anchors untuk berbagi ukuran dan ujung antarbagian. Periksa arah sumbu lokal DIY sebelum memasang panel.
+- Pilih profil bawaan yang paling dekat. Gunakan curve untuk lengkungan, sweep untuk jalur ruang, orbit untuk susunan radial. Pakai mirror hanya pada pasangan simetris. Hindari lapisan ganda yang menutupi kesalahan.
+- Semua mode harus menghasilkan struktur utuh. Tambahkan detail hanya bila memperjelas fungsi atau siluet. Tidak ada kuota jenis DIY maupun jumlah minimum dekorasi.
+- Periksa delapan sudut saat tinjauan aktif. Nilai siluet, proporsi, sambungan, kontinuitas, orientasi, pilihan DIY, detail dan efisiensi dengan bobot 25/15/20/15/10/5/5/5. Perbaiki kelompok bermasalah saja. Berhenti jika koreksi berulang atau tidak aman.
+
+## Generasi dan koreksi berbasis laporan
+
+Prompt A membatasi hasil setelah ekspansi menjadi 30 bagian untuk Cepat, 60 untuk Detail dan 90 untuk Ultra. Tetapkan ukuran dan 3 sampai 8 massa terlebih dahulu. Katalog generasi hanya memuat 43 bentuk yang terlihat. Ukuran size dalam meter, scale pada JSON akhir adalah pengali mesh.
+
+Saat tinjauan aktif, bandingkan tiga kandidat independen untuk build baru. Hitung kontak pada toleransi 0,5 mm dan anchor melalui jalur dari tanah. Anchor 0 menandai tanah, null menandai bagian tanpa jalur penopang. Bandingkan tampak depan, kedua sisi, atas, belakang dan sudut miring. Periksa celah, tonjolan dan detail tertutup walaupun tidak ada peringatan.
+
+Prompt B hanya mengubah transformasi bagian yang dilaporkan dan tetangga langsung. Hapus hanya ornamen bermasalah. Pertahankan warna, jarak sumbu roda dan rentang dimensi 3%. Batasi dua putaran untuk Cepat dan Detail serta tiga untuk Ultra. Catat angka sebelum dan sesudah serta alasan. Laporkan masalah tersisa.
+
 ## Verifikasi wajib sebelum bilang selesai
 
 - **Screenshot dilihat sendiri ukuran penuh**, minimal sudut miring, depan,

@@ -52,11 +52,11 @@ test('Expression parser is arithmetic only', () => {
 
 test('Generation prompt teaches named object rows, silhouette first', () => {
   const system = taskMessages('mobil merah', { quality: 'Ultra' })[0].content
-  assert.match(system, /75-125/)
+  assert.match(system, /Maksimal 90/)
   assert.match(system, /Siluet dulu/)
   assert.match(system, /"d":"Cube","l":"Lantai","p":/)
   assert.match(system, /q opsional/)
-  assert.doesNotMatch(system, /PROGRAM RAKITAN|\["vars"/)
+  assert.match(system, /PROGRAM RAKITAN|\["vars"/)
 })
 
 test('One direct assembly call, no planner or repair program job', async (t) => {

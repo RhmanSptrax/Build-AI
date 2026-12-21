@@ -7,12 +7,12 @@ import { build } from '../src/pipeline.js'
 
 test('Ultra uses the early neat budget and named object rows', () => {
   const system = taskMessages('mobil merah kecil sederhana dengan empat roda hitam', { quality: 'Ultra', effort: 'max' })[0].content
-  assert.match(system, /75-125/)
+  assert.match(system, /Maksimal 90/)
   assert.match(system, /Siluet dulu/)
   assert.match(system, /"d":"Cube","l":"Lantai","p":/)
   assert.match(system, /q opsional/)
   assert.match(system, /Hitung semua salinan dalam totalParts/)
-  assert.match(system, /Minimal 10 jenis DIY/)
+  assert.doesNotMatch(system, /Minimal 10 jenis DIY/)
   assert.match(system, /kaca depan belakang dan samping kiri kanan/)
 })
 
@@ -35,11 +35,8 @@ test('Ultra rejects unconnected extras, keeping original geometry', async (t) =>
     brief: 'buatkan kapal layar', quality: 'Ultra', effort: 'none',
     reviewEnabled: false, signal: new AbortController().signal, report() {}, preview() {},
   })
-  assert.equal(jobs.length, 2)
-  assert.equal(jobs[1].detailPass, 32)
-  assert.equal(jobs[1].base.length, 43)
+  assert.equal(jobs.length, 1)
   assert.equal(result.parts.length, 43)
-  assert.match(note, /tidak lolos pemeriksaan/)
 })
 
 test('Direction labels follow position and missing paired side is completed', () => {
@@ -87,11 +84,11 @@ test('A low count alone never triggers regeneration or adds unrelated floating p
 })
 
 test('House prompt carries measured gable roof recipe and full catalogs', async () => {
-  const { DIY_CATALOG } = await import('../lib/diy-catalog.js')
+  const { DIY_DISPLAY_CATALOG } = await import('../lib/diy-catalog.js')
   const { UNI_BASIC_PALETTE } = await import('../lib/palette.js')
   const { UNI_TEXTURE_NAMES } = await import('../lib/textures.js')
   const system = taskMessages('rumah pedesaan Tudor dua lantai', { quality: 'Ultra', effort: 'high' })[0].content
-  for (const name of DIY_CATALOG) assert.ok(system.includes(name), name)
+  for (const name of DIY_DISPLAY_CATALOG) assert.ok(system.includes(name), name)
   for (const hex of UNI_BASIC_PALETTE) assert.ok(system.includes(hex), hex)
   for (const name of UNI_TEXTURE_NAMES) assert.ok(system.includes(name), name)
   assert.match(system, /Bidang atap kiri/)

@@ -9,10 +9,10 @@ import { alignPairs, audit, corrected, fitVehicle } from '../src/geometry.js'
 import { build } from '../src/pipeline.js'
 
 test('Legacy inputs and three reasoning levels for all three quality levels', () => {
-  for (const [quality, auto] of Object.entries({ Cepat: 'none', Detail: 'low', Ultra: 'low' })) {
+  for (const [quality, auto] of Object.entries({ Cepat: 'low', Detail: 'low', Ultra: 'high' })) {
     for (const effort of ['auto', 'none', 'low', 'high', 'max']) {
       const job = cleanJob({ quality, effort })
-      assert.equal(job.effort, effort === 'auto' ? auto : effort)
+      assert.equal(job.effort, ['auto','none'].includes(effort) ? auto : effort)
       const system = taskMessages('mobil merah', job)[0].content
       assert.doesNotMatch(system, /"car"/)
       assert.match(system, /FOKUS MODEL UTAMA/)
@@ -72,13 +72,13 @@ test('Small placement errors are repaired without breaking locks or symmetry', (
   assert.equal(alignPairs(parts, 'mobil'), parts)
 })
 
-test('Only Ultra retries visual review after a safe but incomplete repair', async (t) => {
-  const parts = validateParts([0, 2, 4].map((x) => ({ diy: 'Cube', pos: [x, x ? 1 : .5, 0] })))
+test('Reviews retry numeric scoped corrections while preserving overall dimensions', async (t) => {
+  const parts = validateParts([0, 2, 4].map((x) => ({ diy: 'Cube', scale:[1,x?1:2,1],pos: [x,1,0] })))
   let reviews
   t.mock.method(globalThis, 'fetch', async (_, request) => {
     if (!JSON.parse(request.body).review) return Response.json({ parts })
     reviews++
-    return Response.json({ changes: [{ id: reviews + 1, pos: [reviews * 2, .5, 0] }], usage: { output: 10 } })
+    return Response.json({ changes: [{ id: reviews + 1, pos: [reviews * 2, .5, 0], alasan: "Turunkan 0.5 meter." }], usage: { output: 10 } })
   })
   const original = globalThis.document
   t.after(() => { if (original) globalThis.document = original; else delete globalThis.document })
@@ -86,7 +86,7 @@ test('Only Ultra retries visual review after a safe but incomplete repair', asyn
     getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8Array(w*h*4) }), putImageData() {} }),
     toDataURL: () => 'data:image/jpeg;base64,/9j/test',
   }) }
-  for (const [quality, expected] of Object.entries({ Cepat: 0, Detail: 1, Ultra: 2 })) {
+  for (const [quality, expected] of Object.entries({ Cepat: 2, Detail: 2, Ultra: 2 })) {
     reviews = 0
     const { result } = await build({ brief: 'uji', quality, report() {}, preview() {}, signal: new AbortController().signal })
     assert.equal(reviews, expected)

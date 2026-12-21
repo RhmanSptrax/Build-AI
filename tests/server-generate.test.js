@@ -192,8 +192,8 @@ test('Reasoning goes straight into one assembly call', async () => {
     assert.equal(res.statusCode, 200)
     assert.equal(sent.length, 1)
     assert.equal(sent[0].max_tokens, 32768)
-    assert.equal(sent[0].reasoning_effort, effort)
-    if (effort === 'none') assert.equal(sent[0].thinking.type, 'disabled')
+    assert.equal(sent[0].reasoning_effort, effort==='none' ? 'high' : effort)
+    assert.notEqual(sent[0].thinking?.type, 'disabled')
     assert(!res.body.includes('PRIVATE'))
   }
 })
