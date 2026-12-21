@@ -1,4 +1,5 @@
 import { DEFAULT_MODEL, effortFor } from '../lib/model.js'
+import { qualityFloors } from '../lib/tasks.js'
 import { fitDeck } from './panel-fit.js'
 import { fitBuilding } from './building-fit.js'
 import { fitShip } from './ship-fit.js'
@@ -304,6 +305,50 @@ export async function build({
     note += ' Tiang, layar, dan tali kapal diluruskan.'
   }
   show(result.parts, result)
+  // Detail completion: a single no-reasoning call routinely stops far below
+  // the quality floor (a 43-part Ultra ship against a 120-180 target), and
+  // the render review may only move existing parts, never add missing ones.
+  // Workspace models reach their quality by iterating; this is the same
+  // loop, bounded: up to two passes that may only add attached detail.
+  const floor = qualityFloors[quality] || 0
+  const explicitCount = /\b\d+\s*(bagian|parts?|komponen)\b/i.test(brief)
+  // Below ~20 parts the model either built a genuinely simple object or
+  // failed outright; padding either with detail would add junk, not quality.
+  if (quality !== 'Cepat' && !explicitCount && !result.grid && result.parts.length >= 20) {
+    for (let pass = 0; pass < 2 && result.parts.length < floor; pass++) {
+      if (signal.aborted) break
+      const needed = floor - result.parts.length
+      report({ type: 'detail', count: result.parts.length, total: floor, label: null })
+      try {
+        const extra = await invoke(
+          { quality, effort: 'none', image, reference, design: enhancement?.detail, base: result.parts, detailPass: needed },
+          special('detail'),
+        )
+        const keys = new Set(result.parts.map((p) => JSON.stringify([p.diy, p.pos, p.scale, p.rot])))
+        const additions = (extra.parts || []).filter((p) => {
+          const key = JSON.stringify([p.diy, p.pos, p.scale, p.rot])
+          if (keys.has(key)) return false
+          keys.add(key)
+          return true
+        })
+        if (additions.length < 5) break
+        result.original ??= result.parts
+        let merged = validateParts([...result.parts, ...additions].slice(0, 300))
+        merged = fitPanels(merged, quality, description)
+        merged = validateParts(fitBuilding(merged, description))
+        merged = validateParts(fitShip(merged, description))
+        const added = merged.length - result.parts.length
+        result.parts = merged
+        result.detailUsage = extra.usage || {}
+        note += ' Ditambah ' + added + ' detail khas agar mencapai lantai kualitas ' + quality + '.'
+        show(result.parts, result)
+      } catch (e) {
+        if (signal.aborted) break
+        note += ' Pass penambah detail tidak tersedia. Model tetap disimpan.'
+        break
+      }
+    }
+  }
   const passes = !reviewEnabled || quality === 'Cepat' ? 0 : quality === 'Ultra' ? 2 : 1
   for (let pass = 1; pass <= passes; pass++) {
     if (signal.aborted) break
@@ -317,7 +362,7 @@ export async function build({
       const screenshot = render(
         result.parts,
         [0, 0.76, [Math.PI / 2, 0], [Math.PI, 0], [-Math.PI / 2, 0], [0, Math.PI / 2]],
-        288,
+        384,
       ).toDataURL('image/jpeg', 0.82)
       const { changes, usage } = await invoke(
         { quality, reference, design: enhancement?.detail, review: true, sourceImage: image, image: screenshot, base: result.parts, issues },

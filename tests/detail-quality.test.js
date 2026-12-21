@@ -5,12 +5,40 @@ import { taskMessages } from '../lib/tasks.js'
 import { audit, completePairs, relabelDirections } from '../src/geometry.js'
 import { build } from '../src/pipeline.js'
 
-test('Ultra prioritizes seams over part quotas', () => {
+test('Ultra floor is mandatory and planned by component groups', () => {
   const system = taskMessages('mobil merah kecil sederhana dengan empat roda hitam', { quality: 'Ultra', effort: 'max' })[0].content
   assert.match(system, /120-180/)
-  assert.match(system, /sambungan di atas jumlah/)
+  assert.match(system, /lantai detail yang wajib dicapai/)
+  assert.match(system, /"plan":\{"dims"/)
+  assert.match(system, /menjumlah tepat ke totalParts/)
   assert.doesNotMatch(system, /Minimal .*jenis DIY/)
   assert.match(system, /kaca depan belakang dan samping kiri kanan/)
+})
+
+test('Ultra model that stops below the floor gets a detail pass, not a rebuild', async (t) => {
+  const main = validateParts(Array.from({ length: 43 }, (_, i) => ({
+    diy: 'Cube', label: 'Bagian ' + i,
+    pos: [(i % 7) - 3, 0.5 + Math.floor(i / 7) * 0.5, Math.floor(i / 7) - 3], scale: [0.5, 0.5, 0.5],
+  })))
+  const detail = validateParts(Array.from({ length: 80 }, (_, i) => ({
+    diy: 'Square board', label: 'Detail ' + i,
+    pos: [(i % 10) - 4.5, 0.25 + Math.floor(i / 10) * 0.5, 4], scale: [0.4, 0.4, 0.1],
+  })))
+  const jobs = []
+  t.mock.method(globalThis, 'fetch', async (_, req) => {
+    const job = JSON.parse(req.body)
+    jobs.push(job)
+    return Response.json({ title: 'Kapal', parts: job.detailPass ? detail : main })
+  })
+  const { result, note } = await build({
+    brief: 'buatkan kapal layar', quality: 'Ultra', effort: 'none',
+    reviewEnabled: false, signal: new AbortController().signal, report() {}, preview() {},
+  })
+  assert.equal(jobs.length, 2)
+  assert.equal(jobs[1].detailPass, 120 - 43)
+  assert.equal(jobs[1].base.length, 43)
+  assert.ok(result.parts.length >= 120, result.parts.length)
+  assert.match(note, /Ditambah \d+ detail/)
 })
 
 test('Direction labels follow position and missing paired side is completed', () => {

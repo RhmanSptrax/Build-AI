@@ -27,6 +27,7 @@ export default function BuildStatus({ status, cancel }) {
     reference: 'Referensi siap',
     review: status.pass === 2 ? 'AI memeriksa ulang sambungan' : 'AI memeriksa enam sudut',
     resume: 'Melanjutkan bagian tersimpan',
+    detail: 'Menambah detail khas yang kurang',
     edit: 'Merevisi bagian terpilih',
     sending: 'Menghubungi server',
     accepted: 'Menunggu respons AI',
