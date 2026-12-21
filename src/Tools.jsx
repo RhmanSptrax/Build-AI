@@ -1,4 +1,4 @@
-import {reviewLimits,reviewTokens} from '../lib/assembly.js'
+import {reviewLimits} from '../lib/assembly.js'
 import { maxScale, physicalSize, diyScale } from '../lib/recipe.js'
 import { modelNames, DEFAULT_MODEL, effortFor } from '../lib/model.js'
 import React, { useState, useEffect, useRef } from 'react'
@@ -45,16 +45,9 @@ function Choice({ title, labels, value, change, hint }) {
   </fieldset>
 }
 
-function Switch({ label, hint, checked, change }) {
-  return <label className="setting-switch">
-    <span>{label}<small>{hint}</small></span>
-    <input type="checkbox" role="switch" checked={checked} onChange={e => change(e.target.checked)} />
-  </label>
-}
-
 export function Options({
-  quality, effort, setEffort, showEnhance, enhance, setEnhance,
-  reviewEnabled, setReviewEnabled, setQuality, image, setImage, busy, setReading, children,
+  quality, effort, setEffort, showSettings,
+  setQuality, image, setImage, busy, setReading, children,
 }) {
   const [error, setError] = useState('')
   const dialog = useRef(null)
@@ -82,7 +75,7 @@ export function Options({
               finally { setReading(false) }
             }} />
         </label>
-        {showEnhance && <button type="button" disabled={busy} className="build-config"
+        {showSettings && <button type="button" disabled={busy} className="build-config"
           aria-haspopup="dialog" title="Pengaturan build" aria-label={'Pengaturan build, ' + quality + ', ' + levels[level]}
           onClick={() => dialog.current.showModal()}>
           <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.9" fill="none" aria-hidden="true">
@@ -92,8 +85,7 @@ export function Options({
         </button>}
         {children}
       </div>
-      {showEnhance && !reviewEnabled && <small>Tinjauan AI nonaktif · hanya cek geometri</small>}
-      {showEnhance && reviewEnabled && <small>1 rancangan + hingga {reviewLimits[quality]} tinjauan AI. Token ekstra.</small>}
+      {showSettings && <small>1 rancangan + hingga {reviewLimits[quality]} tinjauan AI. Token ekstra.</small>}
       {error && <p className="paste-error" role="alert">{error}</p>}
       <dialog ref={dialog} className="build-settings" aria-labelledby="settings-heading">
         <div className="setting-title">
@@ -112,11 +104,6 @@ export function Options({
             high:'Perencanaan lebih lama untuk proporsi dan sudut antarbagiannya.',
             max:'Waktu perencanaan terpanjang untuk bentuk kompleks. Token bisa meningkat.',
           }[level]} />
-        <Switch label="Perjelas deskripsi singkat" hint="Tambahkan arahan bentuk untuk prompt hingga 12 kata dan 110 karakter."
-          checked={enhance} change={setEnhance} />
-        <Switch label="Tinjauan AI" hint={'Periksa satu rancangan dari 8 sudut hingga ' + reviewLimits[quality]+' kali. Maksimal '+(reviewLimits[quality]*reviewTokens[level]).toLocaleString('id-ID')+' token output tinjauan.'}
-          checked={reviewEnabled} change={setReviewEnabled} />
-        <small className="setting-cost">Opsi tambahan menggunakan token ekstra.</small>
         <button className="primary" type="button" onClick={() => dialog.current.close()}>Selesai</button>
       </dialog>
     </>

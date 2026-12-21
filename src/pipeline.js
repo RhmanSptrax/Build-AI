@@ -47,10 +47,8 @@ export async function build({
   brief,
   quality = 'Detail',
   effort,
-  enhance = true,
   singleAttempt = false,
   recheck = false,
-  reviewEnabled = true,
   image,
   signal,
   report,
@@ -70,8 +68,8 @@ export async function build({
     const edited=out.result
     for(const k of ['reviews','reviewScore','reviewUsage','followupUsage','thirdUsage','fourthUsage','qualityCheck','pemeriksaan','koreksi'])delete edited[k]
     edited.verified=false
-    edited.reviewSkipped=!reviewEnabled?"Tinjauan AI dimatikan.":"Tinjauan visual tidak dijalankan."
-    if(reviewEnabled && !singleAttempt && typeof document!=='undefined' && edited.parts.length<=300)
+    edited.reviewSkipped="Tinjauan visual tidak dijalankan."
+    if(typeof document!=='undefined' && edited.parts.length<=300)
       out.note+=await reviewDesign(edited,{brief,quality,effort,signal,report,readOnly:true,sourceImage:image,
         invoke:job=>invoke(job,special('review'))})
     return out
@@ -198,7 +196,7 @@ export async function build({
     try {
       result = await invoke(
         { quality, effort: attemptEffort, image, retry: attempt > 0, jsonFix, reference, base: prefix.length ? prefix : undefined,
-          enhance: enhance && !resume && attempt === 0, design: enhancement?.detail },
+          enhance: !resume && attempt === 0, design: enhancement?.detail },
         progress,
       )
       enhancement = result.enhancement || enhancement
@@ -337,12 +335,12 @@ export async function build({
     note+=' Arah dan posisi bagian diselaraskan dengan penopangnya.'
   }
   show(result.parts, result)
-  if(reviewEnabled && !singleAttempt && typeof document!=='undefined'){
+  if(typeof document!=='undefined'){
     note+=await reviewDesign(result,{brief,quality,effort,signal,report,show,directReview:!!sedan,reference,sourceImage:image,
       design:enhancement?.detail,invoke:job=>invoke(job,special('review'))})
   }else{
     result.verified=false
-    result.reviewSkipped=!reviewEnabled?'Tinjauan AI dimatikan.': 'Tinjauan visual tidak dijalankan.'
+    result.reviewSkipped= 'Tinjauan visual tidak dijalankan.'
     note+=' '+result.reviewSkipped
   }
   if (result.grid && /\b(map|peta|kota|city)\b/i.test(brief)) {

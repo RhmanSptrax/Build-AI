@@ -667,8 +667,6 @@ export default function App() {
     commands = useRef(null),
     active = useRef(null)
   const [effort, setEffort] = useState('low')
-  const [enhance, setEnhance] = useState(true)
-  const [reviewEnabled, setReviewEnabled] = useState(true)
   const [quality, setQuality] = useState('Detail')
   const [image, setImage] = useState(null)
   const [imageError, setImageError] = useState('')
@@ -845,10 +843,6 @@ export default function App() {
   })
   function switchChat(item) {
     if (busy) return
-    if (!item) {
-      setEnhance(true)
-      setReviewEnabled(true)
-    }
     setImage(null)
     const thread = item?.messages || []
     setChatId(item?.id || crypto.randomUUID())
@@ -945,7 +939,6 @@ export default function App() {
         quality: mode,
         aiModel: DEFAULT_MODEL,
         effort: effortFor(mode, resume?.effort || effort),
-        reviewEnabled,
         reference,
         enhancement,
         needsImage: !!image && !reference,
@@ -973,9 +966,7 @@ export default function App() {
         brief,
         quality: mode,
         effort: effortFor(mode, resume?.effort || effort),
-        reviewEnabled:recheck||reviewEnabled,
         recheck,
-        enhance,
         base: target || revise || recheck ? model : undefined,
         scope: scopeId,
         revise: revise && !resume && !target && !recheck,
@@ -1396,11 +1387,7 @@ export default function App() {
                     quality={quality}
                     effort={effort}
                     setEffort={setEffort}
-                    showEnhance={!revise}
-                    enhance={enhance}
-                    setEnhance={setEnhance}
-                    reviewEnabled={reviewEnabled}
-                    setReviewEnabled={setReviewEnabled}
+                    showSettings={!revise}
                     setQuality={setQuality}
                     image={image}
                     setImage={setImage}
