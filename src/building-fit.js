@@ -155,8 +155,12 @@ export function fitBuilding(parts, description = '') {
         changed = true
       } else if (!walls.includes(p) && roofLabel.test(p.label) && !/mobil|garasi|lumut|moss/i.test(p.label)) {
         // Tile rows / extra roof strips: same finish as the slopes, and
-        // drop strips that stick past the ridge or the eaves.
-        if (p.pos[1] > ridgeY + 0.05 || Math.abs(p.pos[0] - centerX) > eaveHalf + 0.1) {
+        // drop strips that stick past the ridge or the eaves. A flat
+        // full-width roof slab under fitted slopes is a leftover too.
+        const s = physicalSize(p)
+        if (p.pos[1] > ridgeY + 0.05 || Math.abs(p.pos[0] - centerX) > eaveHalf + 0.1 ||
+            (!p.rot[2] && s[0] >= width * 0.8 && s[2] >= depth * 0.8 &&
+             p.pos[1] > (Number.isFinite(wallTop) ? wallTop : eaveY) - 0.1)) {
           out[p.id - 1] = null
           changed = true
         } else if (p.color !== finish.color || p.texture !== finish.texture) {
