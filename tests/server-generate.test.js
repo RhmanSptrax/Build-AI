@@ -198,7 +198,7 @@ test('One direct generation call, no separate planning loop', async () => {
     assert.equal(sent.length, 1)
     assert.equal(sent[0].max_tokens, 131072)
     assert.equal(sent[0].reasoning_effort, effort)
-    if (effort === 'none') assert.equal(sent[0].thinking, undefined)
+    if (effort === 'none') assert.equal(sent[0].thinking.type, 'disabled')
     assert.equal(res.json().planning, undefined)
     assert(!JSON.stringify(sent).includes('PRIVATE'))
     assert(!res.body.includes('PRIVATE'))
