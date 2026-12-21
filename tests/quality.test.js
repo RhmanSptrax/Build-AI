@@ -115,7 +115,7 @@ test('Vehicle repair uses the current AI dimensions and preserves attached modul
   }
 })
 
-test('DeepSeek is retained for reference, assembly and visual review', async t => {
+test('GLM is retained for reference, assembly and visual review', async t => {
   const calls = []
   t.mock.method(globalThis,'fetch',async (_,request) => {
     const job = JSON.parse(request.body)
@@ -160,7 +160,7 @@ test('Retry after a streamed design reuses it without another refinement', async
   assert.equal(result.brief,'kapal')
 })
 
-test('Old drafts resume on DeepSeek with a supported reasoning setting', async t => {
+test('Old drafts resume on GLM with a supported reasoning setting', async t => {
   const sent = []
   t.mock.method(globalThis,'fetch',async (_,request) => {
     sent.push(JSON.parse(request.body))

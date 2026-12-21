@@ -158,7 +158,7 @@ test('Floating vehicle is grounded as a unit, preserving intentional flight', ()
   assert.equal(groundVehicle(floating, 'mobil terbang'), floating)
 })
 
-test('DeepSeek quality and reasoning are independent', () => {
+test('GLM quality and reasoning are independent', () => {
   for (const effort of ['low', 'high', 'max', 'none']) {
     const job = cleanJob({ quality: 'Ultra', effort })
     assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, effort)

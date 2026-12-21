@@ -171,8 +171,7 @@ export async function build({
         ['provider_timeout', 'invalid_model', 'empty_output', 'output_limit'].includes(e.code) &&
         quality !== 'Cepat'
       ) {
-        // Kelontong clamps DeepSeek at 32768 tokens including reasoning, so a
-        // length cutoff before any part means reasoning ate the whole budget.
+        // A length cutoff before any part means reasoning ate the whole budget.
         // Retry once without reasoning at the same quality target instead of
         // failing the build outright.
         if (e.code === 'output_limit') attemptEffort = 'none'
