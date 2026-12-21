@@ -131,7 +131,25 @@ export function fitWheelOpenings(parts, brief) {
     const sign=Math.sign(p.pos[2]), outer=sign*edge(p,2,sign), seam=sign*edge(center,2,sign)-.003
     if (!sign || outer-seam<.1 || sign*edge(p,2,-sign)>=seam || sign*edge(p,2,-sign)<0) continue
     const [w,h]=physicalSize(p)
-    replacements.set(p,[shaped(p,[0,p.pos[1],sign*(outer+seam)/2],[w,h,outer-seam])])
+    // The rotated wedges may have been the only support for the lights
+    // and grille. Extend the existing end panel to the back of the fascia,
+    // then seat both lights on that plane, leaving the lenses exposed.
+    const lights=parts.filter(q=> (sign>0?/^lampu depan/i:/^lampu belakang/i).test(q.label) &&
+      q.diy==='Cylinder' && Math.abs(q.rot[0])===90 && q.rot[1]===0 && q.rot[2]===0 &&
+      sign*q.pos[2]>outer && sign*q.pos[2]<outer+.35 && Math.abs(q.pos[0])<w/2 &&
+      Math.abs(q.pos[1]-p.pos[1])<h/2+halfExtents(q)[1]*.65)
+    const grille=parts.find(q=>flat(q) && /^grille depan$/i.test(q.label) && sign>0 &&
+      edge(q,2,-1)>outer && edge(q,2,-1)<outer+.35 && Math.abs(q.pos[1]-p.pos[1])<h/2)
+    let end=outer
+    if(lights.length===2 && lights[0].pos[0]*lights[1].pos[0]<0) {
+      end=grille ? edge(grille,2,-1)+.002 : Math.min(...lights.map(q=>sign*edge(q,2,-sign)))+.002
+      end=Math.max(outer,end)
+      for(const q of lights){
+        const [x,y]=q.pos
+        replacements.set(q,[{...q,pos:[x,y,sign*(end+halfExtents(q)[2]-.01)]}])
+      }
+    }
+    replacements.set(p,[shaped(p,[0,p.pos[1],sign*(end+seam)/2],[w,h,end-seam])])
   }
   // A shallow central plate or diffuser should be seated on its support.
   for(const p of parts) {

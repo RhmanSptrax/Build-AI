@@ -86,3 +86,14 @@ DeepSeek V4.1 Flash adalah satu-satunya model server. Batas permintaan penyusuna
 ### Merapikan model tersimpan
 
 Buka **Cek bagian** lalu **Rapikan sambungan** untuk memeriksa model yang sudah selesai tanpa memakai token tambahan. Perubahan disimpan sebagai versi baru. Fitur ini dilewati untuk draf, peta berulang, model di atas 300 bagian dan model dengan bagian terkunci. Pada mobil simetris, pemeriksaan dapat memisahkan panel datar yang menutup sisi ban dan menyesuaikan spakbor memakai ukuran poros yang tersedia.
+
+### Referensi Three.js
+
+Tujuh panduan proyek di `.agents/skills/` berasal dari
+[CloudAI-X/threejs-skills](https://github.com/CloudAI-X/threejs-skills/tree/0e181866f095b5f06d005133876e926515390d95/skills)
+dengan lisensi [MIT](.agents/skills/CloudAI-X-LICENSE).
+Panduan membahas r186. Aplikasi memakai WebGLRenderer r160. Periksa API terhadap
+versi yang terpasang sebelum mengadopsi contoh. Referensi lengkap hanya untuk
+pengembangan. DeepSeek menerima aturan transformasi ringkas dari `SKILL.md`
+melalui `lib/design-guide.js` saat menyusun, meninjau, atau merevisi model.
+Perhitungan 3D tetap di aplikasi. Model mengirim JSON berisi komponen katalog.

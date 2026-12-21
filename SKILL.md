@@ -161,6 +161,10 @@ klaim 100% identik Uni.**
   lalu hitung transformasi secara lokal. Hindari memakai ulang susunan
   mobil sebagai pola bawaan.
 
+## Acuan transformasi Three.js
+
+Gunakan pusat bagian sebagai pivot. Urutan transformasi titik ialah ukuran lokal, rotasi Euler XYZ (derajat di JSON), lalu posisi dunia. Pada panel miring, arahkan sumbu tipis tegak lurus permukaan. Uji kedua ujung dan keempat sudut terhadap tepi bidang penopang. Koreksi panjang atau kemiringan sebelum menggeser pusat. Sisakan ruang untuk seluruh lintasan roda di dalam lengkung.
+
 ## Verifikasi wajib sebelum bilang selesai
 
 - **Screenshot dilihat sendiri ukuran penuh**, minimal sudut miring, depan,
