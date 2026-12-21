@@ -1,5 +1,5 @@
 import { maxScale } from '../lib/recipe.js'
-import { effortNames, effortFor } from '../lib/model.js'
+import { modelNames, effortNames, effortFor } from '../lib/model.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { render, reference } from './geometry.js'
 import { DIY_CATALOG } from './diy.js'
@@ -32,6 +32,8 @@ export function FlatView({ parts, progress, selected, commands }) {
 }
 
 export function Options({
+  aiModel,
+  setAiModel,
   quality,
   effort,
   setEffort,
@@ -50,6 +52,9 @@ export function Options({
   return (
     <>
       <div className="options">
+        <select aria-label="Model AI" disabled={busy} value={aiModel} onChange={e => setAiModel(e.target.value)}>
+          {Object.entries(modelNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
         <select
           aria-label="Kualitas"
           disabled={busy}
@@ -115,6 +120,7 @@ export function Options({
           Tinjau render dengan AI · {quality === 'Ultra' ? 'maks. 2 kali' : '1 kali'} · ekstra token
         </label>
       )}
+      <small><a href="/banding.html" target="_blank" rel="noreferrer">Bandingkan dua model</a></small>
       <small>
         {{
           none: 'Langsung menyusun bentuk dan sambungan utama.',

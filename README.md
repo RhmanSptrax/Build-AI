@@ -25,9 +25,24 @@ Backend memvalidasi nama bagian ke 54 DIY katalog (nama karangan
 dibuang) dan rate limit per IP 8 generate per 10 menit (memori per
 instance serverless, rem dasar anti coin habis, bukan kuota global).
 
-Jalan lokal dengan backend: `npx vercel dev` (isi env di `.env.local`,
-lihat `.env.example`). `npm run dev` saja hanya frontend, backend
-tidak tersedia untuk menghasilkan model.
+Untuk memakai backend lokal, isi KELONTONG_API_KEY di .env.local sesuai
+.env.example lalu jalankan npm run dev. Server Vite meneruskan /api/generate
+ke handler yang sama dengan produksi. Mulai ulang setelah mengganti kunci.
+Jangan masukkan kunci ke variabel VITE_ atau ke dalam kode aplikasi.
+
+## Membandingkan model
+
+Buka /banding.html di situs atau server pengembangan. Tombol Jalankan dua build
+mengirim satu permintaan berbayar per model, memakai prompt yang sama,
+kualitas yang sama, Auto, tanpa perincian, tinjauan, atau percobaan ulang.
+Periksa enam sudut dan bandingkan kecocokan desain, sambungan, waktu dan
+token. Peringatan berbasis geometri perlu diperiksa secara visual.
+Gunakan beberapa prompt dan pengulangan sebelum memilih model utama.
+
+Generator mengambil pedoman desain umum dari SKILL.md. Ukuran contoh
+Aruna GT tidak dikirim. Operasi archFill, spokes dan loft diterjemahkan
+di lib/profiles.js menjadi bagian DIY biasa. Generator memilih kapan
+menggunakannya berdasarkan desain. Hasil tetap tunduk pada batas 300 bagian.
 
 ## Perincian prompt
 Opsi Perjelas prompt singkat dengan AI aktif secara awal untuk build baru hingga 12 kata dan 110 karakter. Klien mengirim enhance bernilai true ke /api/generate. Server meminta saran visual pada model yang dipilih dengan batas 1400 token dan 22 detik. Saran menyertai permintaan asli yang tetap diprioritaskan. Bila ada gambar, saran memakai hasil analisis gambar. Tahap ini tidak mengirim ulang JPEG. Bila perincian gagal, penyusunan berjalan dengan permintaan asli. Buka Prompt yang digunakan untuk melihat teks dan saran. Draf, lanjutan dan tinjauan memakai saran yang sama. Revisi dan prompt panjang melewati perincian.
@@ -73,3 +88,5 @@ Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON t
 
 ### Pilihan model dan anggaran
 Build AI menggunakan GLM 5.3 Flash. Permintaan pembuatan dan revisi menggunakan max_tokens 131072 (metadata maxOutput Kelontong untuk model ini, dicek 21 Des 2026). Bila terpotong batas sebelum bagian keluar atau di tengah jalan, aplikasi otomatis menyusun ulang atau melanjutkan sekali tanpa reasoning pada target kualitas yang sama. Ini batas yang diminta, bukan target pemakaian. Analisis gambar dibatasi 4096 token, perubahan satu bagian 8192 dan tinjauan visual 16384. Tinjauan berjalan tanpa reasoning. Pilihan reasoning untuk penyusunan dipertahankan sepanjang permintaan. Perincian prompt singkat menambah satu panggilan bila aktif. Penyedia dapat menerapkan batas lain. Batas fungsi Vercel tetap 300 detik per permintaan.
+
+DeepSeek V4.1 Flash juga tersedia dengan batas 32.768 token per penyusunan.

@@ -632,6 +632,7 @@ export default function App() {
   const chat = useRef(null),
     commands = useRef(null),
     active = useRef(null)
+  const [aiModel, setAiModel] = useState(DEFAULT_MODEL)
   const [effort, setEffort] = useState('auto')
   const [enhance, setEnhance] = useState(true)
   const [reviewEnabled, setReviewEnabled] = useState(true)
@@ -841,6 +842,8 @@ export default function App() {
     if (!prompt || busy || reading || prompt.length > (target || resume ? 500 : limit)) return
     const brief = prompt
     const mode = resume?.quality || quality
+    const requestedModel = resume?.aiModel ?? aiModel
+    const selectedModel = Object.hasOwn(modelNames, requestedModel) ? requestedModel : DEFAULT_MODEL
     const fresh = !target && !revise && !resume
     if (fresh) setDraft([])
     setInput('')
@@ -872,7 +875,7 @@ export default function App() {
         source: 'draft',
         parts: partial,
         quality: mode,
-        aiModel: DEFAULT_MODEL,
+        aiModel: selectedModel,
         effort: effortFor(mode, resume?.effort || effort),
         reviewEnabled,
         reference,
@@ -901,7 +904,7 @@ export default function App() {
       const { result, note } = await build({
         brief,
         quality: mode,
-        aiModel: DEFAULT_MODEL,
+        aiModel: selectedModel,
         effort: effortFor(mode, resume?.effort || effort),
         reviewEnabled,
         enhance,
@@ -1213,6 +1216,8 @@ export default function App() {
                     </label>
                   )}
                   <Options
+                    aiModel={aiModel}
+                    setAiModel={setAiModel}
                     quality={quality}
                     effort={effort}
                     setEffort={setEffort}

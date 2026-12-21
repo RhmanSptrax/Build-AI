@@ -5,11 +5,9 @@ description: Cara membangun model 3D bagus dari DIY Uni di Build AI (repo RhmanS
 
 # Build AI DIY Uni — Skill Membangun Model Bagus
 
-Model bagus di Build AI bukan dari satu bentuk besar, tapi dari **banyak part
-kecil yang tepat bentuk, tepat skala, dan tepat warna/tekstur**. Patokannya:
-F1 dan Lamborghini detail yang dibuat kreator Uni dari DIY saja. Kalau hasil
-terlihat kotak-kotak dan low-poly, hampir selalu karena part terlalu sedikit,
-terlalu besar, dan terlalu banyak Cube.
+Utamakan siluet, proporsi dan sambungan. Pilih DIY yang paling dekat dengan
+profil permukaan. Tambah bagian hanya untuk memperbaiki bentuk, menopang
+komponen, atau memperjelas ciri khas objek.
 
 ## Data wajib (jangan mengarang di luar ini)
 
@@ -58,12 +56,10 @@ klaim 100% identik Uni.**
    panjang sekitar 4,5 m, F1 5,6 x 2,0 m wheelbase 3,6 m ban diameter
    0,72 m, pintu 2 m, lantai rumah 8x6 m dinding tinggi 3 m. Skala yang
    benar membuat detail terbaca benar.
-3. **Part kecil banyak, bukan part besar sedikit.** Batas sistem 300 part.
-   Model detail memakai 200-298 part. Satu bentuk besar polos selalu kalah
-   dari puluhan part kecil yang membentuk lekuk, panel, dan detail.
-4. **Cube adalah pilihan terakhir.** F1 versi pertama 155 Cube terlihat
-   kotak; versi bagus Cube tinggal 3. Sebelum memakai Cube, tanya: bentuk
-   melengkung/miring mana yang lebih mirip aslinya?
+3. **Anggaran bagian.** Batas sistem 300 bagian. Sisakan ruang untuk
+   memperbaiki sambungan setelah pemeriksaan dari beberapa sudut.
+4. **Pilih berdasarkan profil.** Cube cocok untuk inti datar dan pengisi.
+   Gunakan profil yang mengikuti kontur pada permukaan luar.
    - Badan membulat: Sphere, Hemisphere, Eighth ball, Cylinder, Tube,
      Semi tube, ditumpuk dan diskala tidak seragam (X/Y/Z beda).
    - Atap, hidung, sayap miring: Wedge, Corner wedge, Quarter prism,
@@ -102,14 +98,68 @@ klaim 100% identik Uni.**
    tertinggi/terlebar. Siluet salah tidak bisa diselamatkan detail.
 2. **Bentuk besar membulat/miring dulu**, baru panel, baru detail kecil.
    Urutan tahap ini juga jadi urutan animasi bangun langkah demi langkah.
-3. **Isi detail sampai mendekati batas part** untuk model yang memang
-   diminta detail: roda berlapis (ban, velg, hub, baut), pengemudi, suspensi,
-   sayap berlapis, lampu, grill, knalpot. Detail yang berkaitan dengan
-   modelnya, bukan dekorasi acak.
+3. **Periksa sambungan sebelum menambah detail.** Pada mode cepat,
+   sederhanakan ornamen seperti jumlah palang atau bilah. Pertahankan titik
+   sambung, ruang gerak, penyangga dan simetri. Pada mode lebih tinggi,
+   gunakan anggaran tambahan untuk kontur, transisi dan pemeriksaan ulang.
 4. **Warna dan tekstur terakhir**, dari palet dan daftar tekstur saja.
 5. **Panduan meniru harus bisa diikuti**: tiap bagian punya nama DIY,
    ukuran, posisi, rotasi, warna/tekstur, dan tiling, supaya user bisa
    memasangnya satu per satu di Uni tanpa bolak-balik menebak.
+
+## Metode susun dari titik acuan
+
+1. Untuk tiap desain baru, tentukan sumbu, batas ukuran, garis tengah,
+   titik tumpu dan ruang kosong yang harus dipertahankan. Untuk referensi
+   foto, ukur rasio dari sudut yang paling sedikit terdistorsi dan catat
+   asumsi untuk sisi yang tidak terlihat.
+2. Tentukan titik sambung sekali. Dua panel bertetangga mengambil ujung
+   yang sama. Ubah titik acuan induk dan hitung ulang semua anak jika
+   profil berubah. Contohnya bubungan dan kaki atap rumah, sumbu garpu
+   dan roda motor, lunas dan penampang kapal.
+3. Untuk papan memanjang di Z dari A ke B pada bidang YZ, gunakan pusat
+   (A+B)/2, panjang hypot(dY,dZ), rotasi X atan2(-dY,dZ) dalam derajat.
+   Urutkan dari Z kecil ke besar. Geser lapisan sepanjang normal lokal
+   (0,cos X,sin X) dengan sudut dalam radian, agar sisi luar terlihat dan
+   sisi dalam sedikit tertanam. Untuk arah 3D, buat basis ortonormal dari
+   arah panjang dan normal, kemudian konversi ke Euler XYZ.
+4. Pakai diyScale dari lib/recipe.js pada ukuran fisik lokal sebelum
+   rotasi. Cek kembali physicalSize sesudah validateParts. Pakai
+   mirroredPart untuk sisi berlawanan agar profil asimetris seperti
+   Wedge ikut berbalik dengan benar. Ukur jarak sambungan pada permukaan
+   aktual, karena kotak pembatas juga mencakup bagian kosong pada busur.
+5. Periksa siluet dan cahaya yang lolos pada sambungan dari kedua sisi,
+   depan, belakang dan atas. Pisahkan celah yang disengaja (ruang ban,
+   bukaan jendela) dari lubang pada bodi. Periksa kilatan bidang bertumpuk
+   sambil memutar kamera. Perbaiki profil dahulu, lalu tambahkan detail.
+
+### Catatan eksperimen lokal Aruna GT
+
+- Sumbu Y ke atas, Z positif ke depan, X nol di tengah. Pusat gandar
+  di Y 0,375 m dan Z +/-1,425 m. Diameter ban 0,75 m memberi titik
+  sentuh lantai Y nol. Bangun ban, pelek, rem dan hub sepusat.
+  Palang memakai sudut 2*pi*j/7 + 0,19 radian.
+- Rakit sasis dan roda, monokok, rumah roda, kabin, hidung, pintu,
+  buritan, sayap dan corak. Kaca depan, samping dan pilar mengambil
+  acuan batas bawah dan atas yang sama. Lebar setengah kabin berubah
+  dari 0,786 ke 0,652 m saat tinggi berubah dari 0,774 ke 1,207 m.
+- Percobaan awal menyisakan lubang segitiga di atas ban. Perbaikan
+  memakai enam interval 30 derajat. Untuk sudut t dari nol hingga pi,
+  gunakan Z = Zporos - r*cos(t), Y = Yporos + r*sin(t). Radius profil
+  0,418 m melebar ke 0,425 m di kedua ujung agar bertemu bumper dan
+  ambang. Tiap interval diisi Cube dari titik tertinggi ke bahu dan
+  Wedge terbalik untuk selisih ketinggian. Thin Arch menutup tepi luar.
+  Periksa jarak terdekat ke setiap ruas, termasuk tengah ruas.
+- Ventilasi dan garis kap mengikuti kemiringan kap dari (Z,Y)
+  (1,105 m, 0,778 m) ke (2,282 m, 0,552 m). Perubahan Z menentukan
+  tinggi corak melalui interpolasi linear. Periksa sisi dan atas agar
+  garis mengikuti bidang tanpa melayang.
+- Aruna-GT.html menyimpan kode perakitan yang dapat dibaca di elemen
+  script dengan id sumber-rakit. Tombol Unduh JSON memberi seluruh
+  transformasi versi warna aktif. Angka di atas khusus eksperimen ini.
+  Untuk generator, minta AI menentukan titik dan pilihan DIY baru,
+  lalu hitung transformasi secara lokal. Hindari memakai ulang susunan
+  mobil sebagai pola bawaan.
 
 ## Verifikasi wajib sebelum bilang selesai
 
@@ -120,8 +170,11 @@ klaim 100% identik Uni.**
   tidak thumbnail kosong semua. Sudut thumbnail harus memperlihatkan ciri
   bentuknya (ketebalan arch, cekungan Half U-shaped table), bukan
   menyembunyikannya.
-- Tes repo lolos (`npm test`), build lolos (`npm run build`), lalu push dan
-  verifikasi live: HTTP 200 dan bundle berubah sesuai build lokal.
+- Untuk HTML lokal, buka file langsung dengan jaringan dinonaktifkan.
+  Uji kamera, panduan, pilihan bagian dan ekspor. Pastikan tidak ada
+  ketergantungan server. Patuhi batas lokal yang diminta pengguna.
+- Untuk perubahan aplikasi, jalankan npm test dan npm run build.
+  Push dan verifikasi live hanya bila publikasi diizinkan pengguna.
 - Laporkan jujur apa yang belum terbukti: generate AI ujung ke ujung,
   kemiripan 100%, maksimum Tiling_X/Y di Uni asli.
 

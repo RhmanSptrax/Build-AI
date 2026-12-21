@@ -1,5 +1,4 @@
-import { DEFAULT_MODEL, effortFor } from '../lib/model.js'
-import { qualityFloors } from '../lib/tasks.js'
+import { DEFAULT_MODEL, modelNames, effortFor, qualityFloors } from '../lib/model.js'
 import { fitDeck } from './panel-fit.js'
 import { fitBuilding } from './building-fit.js'
 import { fitShip } from './ship-fit.js'
@@ -11,9 +10,11 @@ import { applyChanges, reviseParts } from '../lib/edits.js'
 
 export async function build({
   brief,
+  aiModel: selectedModel,
   quality,
   effort,
   enhance = true,
+  singleAttempt = false,
   reviewEnabled = true,
   image,
   signal,
@@ -25,7 +26,8 @@ export async function build({
   scope,
   resume,
 }) {
-  const aiModel = DEFAULT_MODEL
+  const candidate = resume?.aiModel ?? selectedModel
+  const aiModel = Object.hasOwn(modelNames, candidate) ? candidate : DEFAULT_MODEL
   if (resume) effort = effortFor(resume.quality || quality, resume.effort || effort)
   const invoke = (job, progress, abort = signal) =>
     generateWithBackend(brief, progress, abort, { model: aiModel, effort, ...job })
@@ -164,6 +166,7 @@ export async function build({
       break
     } catch (e) {
       signal.throwIfAborted()
+      if (singleAttempt) throw e
       previousUsage = e.usage || {}
       if (
         !partial.length &&
@@ -177,7 +180,7 @@ export async function build({
         if (e.code === 'output_limit') attemptEffort = 'none'
         report({ type: 'retry' })
         note = e.code === 'output_limit'
-          ? 'Batas token tercapai sebelum bagian keluar. Menyusun ulang tanpa reasoning, kualitas dipertahankan.'
+          ? 'Batas token tercapai sebelum bagian keluar. Menyusun ulang dengan instruksi ringkas, kualitas dipertahankan.'
           : 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
         continue
       }
@@ -319,7 +322,7 @@ export async function build({
   const explicitCount = /\b\d+\s*(bagian|parts?|komponen)\b/i.test(brief)
   // Below ~20 parts the model either built a genuinely simple object or
   // failed outright; padding either with detail would add junk, not quality.
-  if (quality !== 'Cepat' && !explicitCount && !result.grid && result.parts.length >= 20) {
+  if (!singleAttempt && quality !== 'Cepat' && !explicitCount && !result.grid && result.parts.length >= 20) {
     for (let pass = 0; pass < 2 && result.parts.length < floor; pass++) {
       if (signal.aborted) break
       const needed = floor - result.parts.length
