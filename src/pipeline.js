@@ -1,4 +1,4 @@
-import { fitWheelOpenings } from './wheel-openings.js'
+import { fitCabin, fitWheelOpenings } from './wheel-openings.js'
 import { fitCarEnvelope } from './car-envelope.js'
 import { fitCoupe } from './coupe-fit.js'
 import { DEFAULT_MODEL, effortFor, qualityFloors } from '../lib/model.js'
@@ -10,6 +10,11 @@ import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
 import { attachedDetails, construction, audit, inspection, looseParts, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
+
+function safeFit(source,trial) {
+  return trial !== source && looseParts(trial).length <= looseParts(source).length &&
+    inspection(trial).length <= inspection(source).length
+}
 
 export async function build({
   brief,
@@ -424,16 +429,20 @@ export async function build({
     result.parts = validateParts(shipRefit)
   }
   // A late review or a new shell can invalidate an earlier alignment.
+  const cabin = fitCabin(result.parts, description)
+  if (safeFit(result.parts,cabin)) {
+    result.original ??= result.parts
+    result.parts = cabin
+    note += ' Kaca disambungkan ke tepi atap dan bodi.'
+  }
   const openings = fitWheelOpenings(result.parts, description)
-  if (openings !== result.parts && looseParts(openings).length <= looseParts(result.parts).length &&
-      inspection(openings).length <= inspection(result.parts).length) {
+  if (safeFit(result.parts,openings)) {
     result.original ??= result.parts
     result.parts = openings
     note += ' Panel bodi mengikuti bukaan roda.'
   }
   const finalFit = alignPairs(fitPanels(result.parts, quality, description), description)
-  if (finalFit !== result.parts && looseParts(finalFit).length <= looseParts(result.parts).length &&
-      inspection(finalFit).length <= inspection(result.parts).length) {
+  if (safeFit(result.parts,finalFit)) {
     result.original ??= result.parts
     result.parts = finalFit
   }
@@ -458,12 +467,12 @@ export function refineSaved(model) {
   const description=[model.brief,model.title].filter(Boolean).join(' ')
   const countRequested=/\b\d+\s*(bagian|parts?|komponen)\b/i.test(description)
   const original=countRequested ? parts : dedupeParts(parts)
-  const openings=fitWheelOpenings(original,description)
-  const safe=(source,trial)=>trial!==source && looseParts(trial).length<=looseParts(source).length &&
-    inspection(trial).length<=inspection(source).length
-  const repaired=safe(original,openings)?openings:original
+  const cabin=fitCabin(original,description)
+  const shell=safeFit(original,cabin)?cabin:original
+  const openings=fitWheelOpenings(shell,description)
+  const repaired=safeFit(shell,openings)?openings:shell
   const aligned=alignPairs(fitPanels(repaired,quality,description),description)
-  let updated=safe(repaired,aligned)?aligned:repaired
+  let updated=safeFit(repaired,aligned)?aligned:repaired
   if (updated===parts) return
   if (updated.length!==parts.length) {
     if (parts.some(p=>p.anchor)) updated=construction(updated)

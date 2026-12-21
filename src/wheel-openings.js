@@ -62,19 +62,32 @@ export function fitWheelOpenings(parts, brief) {
     for (const sign of [1,-1]) {
       const arch=parts.find(p=>p.diy==='Thin Arch' && sign*p.pos[0]>0 &&
         near(p.pos[2],a.z,a.r*.3) && near(halfExtents(p)[2],a.radius,a.r*.2))
-      if (!arch) continue
-      const prefix=arch.label.replace(/ lis$/i,'')
+      const block=!arch && parts.find(p=>flat(p) && /^(fender|spakbor|sepatbor)\b/i.test(p.label) &&
+        sign*p.pos[0]>0 && near(p.pos[2],a.z,a.r*.45) && halfExtents(p)[2]>=a.r &&
+        halfExtents(p)[2]<1.6*a.r && edge(p,1,-1)<a.y+a.r*.5 && edge(p,1)>a.y+a.r*.7)
+      const parent=arch || block
+      if (!parent) continue
+      const prefix=parent.label.replace(/ lis$/i,'')
       const fill=parts.filter(p=>p.label.startsWith(prefix+' ') && / (bahu|busur) \d+$/i.test(p.label) &&
         sign*p.pos[0]>0 && Math.abs(p.pos[2]-a.z)<a.radius+.02)
       const cap=Math.max(a.y+a.radius+.055, ...fill.map(p=>edge(p,1)),edge(center,1))
       const depth=a.skin-core+.002
-      if (cap>shoulder+.1 || depth<.055) continue
+      if (cap>shoulder+(block?a.r*.65:.1) || depth<.055) continue
       const group=expandRow({d:'Thin Arch',l:prefix,p:[sign*(a.skin-depth/2),a.y,a.z],
-        archFill:[a.radius,depth,cap],c:arch.color,t:arch.step,n:arch.stepName})
+        archFill:[a.radius,depth,cap],c:parent.color,t:parent.step,n:parent.stepName})
       if (!group.length) continue
       for (const p of fill) replacements.set(p,[])
-      replacements.set(arch,group.map(q=>({...arch,diy:q.diy,label:q.label,pos:q.pos,rot:q.rot,scale:q.scale})))
+      replacements.set(parent,group.map(q=>({...parent,diy:q.diy,label:q.label,pos:q.pos,rot:q.rot,scale:q.scale})))
       caps.set(a,cap)
+      // Align a curved shoulder with the cap, keeping it out of the tyre.
+      for(const bulge of parts.filter(p=>p.diy==='Sphere' && /^(fender|spakbor|sepatbor).*atas/i.test(p.label) &&
+          p.pos[0]*sign>core*.85 && near(p.pos[2],a.z,a.r*.45) && edge(p,1,-1)<a.y+a.radius &&
+          halfExtents(p)[1]<a.r*.5 && !p.rot.some(Boolean))){
+        const [w,h,d]=physicalSize(bulge)
+        const bottom=cap-.03
+        const height=Math.max(.055,Math.min(h*.5,edge(bulge,1)-bottom))
+        replacements.set(bulge,[shaped(bulge,[bulge.pos[0],bottom+height/2,a.z],[w,height,d])])
+      }
     }
   }
   for (const p of parts) {
@@ -88,7 +101,8 @@ export function fitWheelOpenings(parts, brief) {
     const out=[]
     const slice=(left,right,bottom,top)=>{
       if (right-left<.055 || top-bottom<.05-1e-6) return
-      out.push(shaped(p,[x,(bottom+top)/2,(left+right)/2],[w,top-bottom,right-left]))
+      const reach=!mid && /skirt|ambang/i.test(p.label) ? Math.max(0,Math.abs(x)-w/2-core+.004) : 0
+      out.push(shaped(p,[x-Math.sign(x)*reach/2,(bottom+top)/2,(left+right)/2],[w+reach,top-bottom,right-left]))
     }
     let cursor=lo
     for (const a of cuts) {
@@ -108,25 +122,60 @@ export function fitWheelOpenings(parts, brief) {
       replacements.set(p,out.map((q,i)=>out.length===1?q:{...q,label:(p.label+' '+(i+1)).slice(0,60)}))
     }
   }
+  // The nose and tail can extend from inside the main body. Shorten
+  // only a fully concealed section, retaining the outer face and seam.
+  if (replacements.has(center)) for (const p of parts) {
+    if (p===center || !flat(p) || replacements.has(p) || !/^(bodi|body|badan) (depan|belakang)$/i.test(p.label) ||
+        Math.abs(p.pos[0])>.01 || halfExtents(p)[0]>core || edge(p,1)>edge(center,1)+.001 ||
+        edge(p,1,-1)<edge(center,1,-1)-.001) continue
+    const sign=Math.sign(p.pos[2]), outer=sign*edge(p,2,sign), seam=sign*edge(center,2,sign)-.003
+    if (!sign || outer-seam<.1 || sign*edge(p,2,-sign)>=seam || sign*edge(p,2,-sign)<0) continue
+    const [w,h]=physicalSize(p)
+    replacements.set(p,[shaped(p,[0,p.pos[1],sign*(outer+seam)/2],[w,h,outer-seam])])
+  }
+  // A shallow central plate or diffuser should be seated on its support.
+  for(const p of parts) {
+    const plate=/^plat (nomor |nomer )?depan$/i.test(p.label)
+    if ((!plate && !/^diffuser belakang$/i.test(p.label)) || Math.abs(p.pos[0])>.005 ||
+        (!flat(p) && !(p.diy==='Square board' && Math.abs(p.rot[0])===90 && !p.rot[1] && !p.rot[2]))) continue
+    const sign=plate?1:-1
+    const hosts=parts.filter(q=>(plate?/^intake tengah$/i:/^bumper belakang( bawah)?$/i).test(q.label) &&
+      q.pos[2]*sign>0 && Math.abs(q.pos[0])<.005 && halfExtents(q)[0]>=halfExtents(p)[0] &&
+      Math.abs(q.pos[1]-p.pos[1])<halfExtents(q)[1]+halfExtents(p)[1]-.01 &&
+      Math.abs(q.pos[2]-p.pos[2])<halfExtents(q)[2]+halfExtents(p)[2]-.003 &&
+      !q.rot[1] && !q.rot[2] && q.rot[0]%90===0)
+    if(hosts.length!==1) continue
+    const z=edge(hosts[0],2,sign)+sign*(halfExtents(p)[2]-.002)
+    if ((z-p.pos[2])*sign>0 && Math.abs(z-p.pos[2])<.12)
+      replacements.set(p,[{...p,pos:[p.pos[0],p.pos[1],+z.toFixed(6)]}])
+  }
   // A crosswise pair of hood wedges creates a V across the width. Roll
   // the slope along the car instead, clipped to the measured nose/deck.
   for (const sign of [1,-1]) {
     const lids=parts.filter(p=>p.diy==='Wedge' && (sign>0?/^kap\b|^hood/i:/^bagasi|^trunk/i).test(p.label)
-      && p.pos[2]*sign>0 && Math.abs(new Vector3(1,0,0).applyEuler(new Euler(...p.rot.map(MathUtils.degToRad))).x)>.99999)
+      && p.pos[2]*sign>0 && Math.abs(new Vector3(1,0,0).applyEuler(new Euler(...p.rot.map(MathUtils.degToRad))).x)>.965)
     if(lids.length!==2 || lids[0].pos[0]*lids[1].pos[0]>=0) continue
     const [w,h,d]=physicalSize(lids[0])
     if(!near(Math.abs(lids[0].pos[0]),w/2,.03) || !near(w,physicalSize(lids[1])[0],.02)) continue
-    const end=sign*edge(center,2,sign)
+    const topPlate=parts.find(p=>flat(p) && Math.abs(p.pos[0])<.01 &&
+      (sign>0?/^kap tengah$/i:/^bagasi tengah$/i).test(p.label) && sign*p.pos[2]>0 &&
+      Math.abs(p.pos[2]-lids[0].pos[2])<d && halfExtents(p)[0]<w)
+    const end=sign*edge(topPlate || center,2,sign)
     const start=Math.abs(lids[0].pos[2])-d/2
     if(end-start<.18 || end-start>d*1.5) continue
     const run=end-start
     const deck=parts.filter(p=>flat(p) && /^(bodi|body|badan)/i.test(p.label) &&
       Math.abs(p.pos[2]-lids[0].pos[2])<halfExtents(p)[2] && !p.pos[0])
+    if (!deck.length) continue
     const level=Math.max(...deck.map(p=>edge(p,1)))-.003
+    if (topPlate) {
+      const [a,b,c]=physicalSize(topPlate)
+      replacements.set(topPlate,[shaped(topPlate,[0,level-b/2,topPlate.pos[2]],[a,b,c])])
+    }
     const rise=Math.min(run*.24,Math.max(.05,edge(lids[0],1)-level))
     for(const lid of lids) replacements.set(lid,[shaped(lid,
       [Math.sign(lid.pos[0])*w/2,level+rise/2,sign*(end+start)/2],[run,rise,w],[0,-sign*90,0])])
-    for(const strip of parts.filter(p=>flat(p) && (sign>0?/^lis kap/i:/^lis bagasi/i).test(p.label))){
+    for(const strip of parts.filter(p=>flat(p) && (sign>0?/^(lis|vent) kap/i:/^lis bagasi/i).test(p.label))){
       const [width,height,depth]=physicalSize(strip)
       const angle=Math.atan2(rise,run)
       const shift=height/2-.002
@@ -162,4 +211,56 @@ export function wheelWarnings(parts) {
     }
   }
   return warnings
+}
+
+// When the upper edge of a windshield misses the roof, recover a closed
+// cabin from the *existing* panes, roof and sill. Leave custom shells,
+// open cabins and independently textured glazing alone.
+export function fitCabin(parts, brief) {
+  if (!/\b(mobil|car|coupe|sedan|sportscar|supercar)\b/i.test(brief) || skip.test(brief) ||
+      /convertible|cabrio|roadster|tanpa (atap|kaca)/i.test(brief) ||
+      parts.some(p=>p.locked || p.module || /sunroof|kanopi|kaca sudut|sudut kaca/i.test(p.label))) return parts
+  const one = list => list.length===1 ? list[0] : null
+  const roof=one(parts.filter(p=>flat(p) && /^(atap|roof)( utama)?$/i.test(p.label) && Math.abs(p.pos[0])<.01))
+  const endPanes=[1,-1].map(s=>one(parts.filter(p=>
+    (s===1?/^(kaca depan|windshield)$/i:/^(kaca belakang|rear window)$/i).test(p.label) &&
+    Math.abs(p.pos[0])<.01 && p.diy==='Square board' && p.rot[0]*s>0)))
+  const sides=parts.filter(p=>/^kaca samping\b|^side window/i.test(p.label))
+  if (!roof || endPanes.some(p=>!p) || ![2,4].includes(sides.length) ||
+      ![-1,1].every(s=>sides.filter(p=>p.pos[0]*s>0).length===sides.length/2) ||
+      [...sides,...endPanes].some(p=>p.color!==sides[0].color || p.texture!=='No texture') ||
+      roof.texture!=='No texture') return parts
+  const [front,back]=endPanes
+  const mismatch=Math.max(Math.abs(edge(front,2,-1)-edge(roof,2)),Math.abs(edge(back,2)-edge(roof,2,-1)))
+  if (mismatch<.18) return parts
+  const [width,,length]=physicalSize(roof)
+  const start=edge(back,2,-1),end=edge(front,2), z=(start+end)/2
+  const bottom=Math.max(...parts.filter(p=>flat(p) && /^(bodi|body|badan)/i.test(p.label) &&
+    Math.abs(p.pos[0])<.01 && edge(p,2,-1)<z && edge(p,2)>z && halfExtents(p)[0]>width/2)
+    .map(p=>edge(p,1)))-.003
+  const height=roof.pos[1]-bottom-.016
+  const baseWidth=Math.max(...sides.map(p=>2*Math.abs(p.pos[0])),...endPanes.map(p=>physicalSize(p)[0]))
+  if (!Number.isFinite(height) || height<.15 || height>baseWidth*.65 || baseWidth-width<.09 ||
+      length<.25 || end-start<length+.15) return parts
+  const shift=MathUtils.clamp(roof.pos[2]-z,-(end-start-length)/2+.07,(end-start-length)/2-.07)
+  const shell=expandRow({d:'Square board',l:'Kaca',p:[0,bottom,z],
+    loft:[[baseWidth,end-start,height],[width,length,shift]],trim:roof.color,c:front.color,t:roof.step,n:roof.stepName})
+  if(!shell.length) return parts
+  const replace=new Set([...sides,...endPanes,roof])
+  const output=[]
+  for(const p of parts){
+    if(p===roof) output.push(...shell)
+    if(replace.has(p) || /^(pilar (A|C|depan|belakang)\b|bingkai kaca (depan|belakang)|atap melengkung (depan|belakang)|lis atap\b)/i.test(p.label)) continue
+    if (/^pilar (B|tengah)\b/i.test(p.label) && Math.abs(p.pos[2]-z-shift)<length/2) {
+      const side=Math.sign(p.pos[0]), lean=(baseWidth-width)/2
+      const [w,,d]=physicalSize(p)
+      output.push(shaped(p,[side*(baseWidth+width)/4,bottom+height/2,p.pos[2]],
+        [w,Math.hypot(height,lean),d],[0,0,side*Math.atan2(lean,height)*180/Math.PI]))
+    } else if (/^tangkai spion/i.test(p.label) && p.diy==='Cylinder' && !p.rot.some(Boolean) &&
+        edge(p,1,-1)>bottom && edge(p,1,-1)-bottom<height/2) {
+      const [w,,d]=physicalSize(p),top=edge(p,1)
+      output.push(shaped(p,[p.pos[0],(bottom+top)/2,p.pos[2]],[w,top-bottom,d]))
+    } else output.push(p)
+  }
+  return output.length>300 ? parts : validateParts(output)
 }
