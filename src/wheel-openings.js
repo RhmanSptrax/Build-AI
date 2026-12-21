@@ -263,13 +263,15 @@ const solidArch=p=>['Cylinder','Circle'].includes(p.diy)&&
 // A tyre is already present. A solid disk above it cannot form an open arch.
 export function openSolidArches(parts,brief=''){
   if(/terpisah|exploded|roda tertutup|ban tertutup|motor|sepeda/i.test(brief))return parts
-  if(!parts.some(solidArch))return parts
+  const arch=p=>solidArch(p)||(p.diy==='Thin Arch'&&/lengkung roda|wheel arch|busur ban/i.test(p.label)&&
+    !parts.some(q=>/ (bahu|busur) [0-9]+$/.test(q.label)))
+  if(!parts.some(arch))return parts
   const tyres=parts.filter(q=>wheel.test(q.label)&&!solidArch(q)&&
     ['Cylinder','Tube'].includes(q.diy)&&Math.abs(q.pos[0])>.1&&
     near(Math.abs(q.rot[2]),90,.1)&&near(q.rot[0],0,.1)&&near(q.rot[1],0,.1))
   let changed=false
   const out=parts.map(p=>{
-    if(!solidArch(p)||p.locked||p.module||p.nodeKey&&parts.some(q=>q.joint?.parent===p.nodeKey))return p
+    if(!arch(p)||p.locked||p.module||p.nodeKey&&parts.some(q=>q.joint?.parent===p.nodeKey))return p
     const matches=tyres.filter(t=>{
       const [half,r,d]=halfExtents(t)
       return p.pos[0]*t.pos[0]>0 && near(r,d,.005)&&half<r&&
@@ -280,7 +282,8 @@ export function openSolidArches(parts,brief=''){
     const tyre=matches[0], [x,y,z]=tyre.pos
     const [half,r]=halfExtents(tyre)
     const radius=r*1.145
-    const width=Math.max(.05,Math.min(physicalSize(p)[1],half*2))
+    if(p.diy==='Thin Arch' && near(y+radius/2,p.pos[1],.01) && near(halfExtents(p)[2],radius,.01))return p
+    const width=Math.max(.05,Math.min(physicalSize(p)[p.diy==='Thin Arch'?2:1],half*2))
     const skin=Math.min(Math.abs(x)+half+.008,Math.abs(p.pos[0])+width/2)
     const {joint,...trim}=p
     changed=true

@@ -72,3 +72,15 @@ test('Close the 12 cm measured cabin gap without detaching the mirrors',async()=
   const out=seatCabin(src,'Mobil merah')
   assert.deepEqual(looseParts(out).map(p=>p.label),[])
 })
+
+test('Reconcile full vehicle dimensions without flattening any tyre',async()=>{
+  const {fitDimensions}=await import('../src/size-fit.js')
+  const parts=validateParts([{diy:'Cube',pos:[0,.6,0],scale:[4.48,.4,1.8],label:'Bodi',rot:[0,90,0]},
+    ...[-1,1].flatMap(x=>[-1.28,1.28].map(z=>({diy:'Cylinder',pos:[.95*x,.33,z],scale:[.66,.32,.66],rot:[0,0,90],label:'Ban'})))])
+  const plan={ukuran:{lebar:1.8,tinggi:.8,panjang:4.2}}
+  const trial=fitDimensions(parts,plan,'Detail','Mobil merah')
+  assert.ok(measure(trial,plan,'Detail').report.deviasi.every(x=>Math.abs(x)<.03))
+  assert.ok(trial.slice(1).every(p=>p.scale[0]===p.scale[2]&&p.scale[0]===2*p.pos[1]))
+  parts[0].locked=true
+  assert.equal(fitDimensions(parts,plan,'Detail','Mobil merah'),parts)
+})

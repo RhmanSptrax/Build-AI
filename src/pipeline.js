@@ -1,3 +1,4 @@
+import {fitDimensions} from './size-fit.js'
 import {reflow} from '../lib/joints.js'
 import {groundAssembly,measure} from './mechanical.js'
 import {reviewDesign} from './review-loop.js'
@@ -294,6 +295,14 @@ export async function build({
       result.original??=original
       result.parts=trim
       note+=' Lengkung roda disesuaikan dengan radius dan posisi poros ban.'
+    }
+  }
+  if(!result.grid){
+    const sized=fitDimensions(result.parts,result.rencana,quality,description)
+    if(sized!==result.parts){
+      result.original??=result.parts
+      result.parts=sized
+      note+=' Dimensi luar disesuaikan dengan rencana.'
     }
   }
   show(result.parts, result)
