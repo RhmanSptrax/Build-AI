@@ -1,8 +1,10 @@
 import {reflow} from '../lib/joints.js'
-import {groundAssembly,measure,repair} from './mechanical.js'
-import {caps} from '../lib/assembly.js'
+import {groundAssembly,measure} from './mechanical.js'
+import {reviewDesign} from './review-loop.js'
+import {alignAxes} from './vehicle-axis.js'
+import {repairCaps as caps} from '../lib/assembly.js'
 import {fitVehicleSurfaces} from './vehicle-surfaces.js'
-import { auditDesign, visualScore } from './quality.js'
+import { auditDesign } from './quality.js'
 import { fitCabin, fitWheelOpenings, openSolidArches } from './wheel-openings.js'
 import { fitCarEnvelope } from './car-envelope.js'
 import { fitCoupe } from './coupe-fit.js'
@@ -13,7 +15,7 @@ import { fitShip } from './ship-fit.js'
 import { fitHoodTrim, joinGlazing, orientProfiles, formulaProfiles, orientAxles } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
-import { construction, audit, inspection, looseParts, render, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
+import { construction, audit, inspection, looseParts, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
 
 function fitArchTrim(parts,brief){
@@ -51,6 +53,15 @@ export async function build({
   const invoke = (job, progress, abort = signal) =>
     generateWithBackend(brief, progress, abort, { model: aiModel, effort, ...job })
   const special = (phase) => (e) => report({ type: phase, contactOnly: e.type === 'ping' })
+  async function inspectEdit(out){
+    const edited=out.result
+    for(const k of ['reviews','reviewScore','reviewUsage','followupUsage','thirdUsage','fourthUsage','qualityCheck','pemeriksaan','koreksi'])delete edited[k]
+    edited.verified=false
+    if(reviewEnabled && !singleAttempt && typeof document!=='undefined' && edited.parts.length<=300)
+      out.note+=await reviewDesign(edited,{brief,quality,effort,signal,report,readOnly:true,sourceImage:image,
+        invoke:job=>invoke(job,special('review'))})
+    return out
+  }
   if ((revise || target) && !resume && base.parts.length > 300) {
     const id = target || scope
     const selected = base.parts[id - 1]
@@ -87,7 +98,7 @@ export async function build({
       id: i + 1,
       copyOf: p.copyOf > start + rows.length ? p.copyOf + delta : p.copyOf,
     }))
-    return {
+    return inspectEdit({
       result: {
         ...base,
         aiModel,
@@ -99,16 +110,16 @@ export async function build({
         original: undefined,
       },
       note: (selected.module || selected.label) + ' · ' + local.summary,
-    }
+    })
   }
   if (revise && !target && !resume) {
     report({ type: 'edit' })
     const patch = await invoke({ revise: true, base: base.parts, quality, effort, image }, special('edit'))
     const update = reviseParts(base.parts, patch, brief)
-    return {
+    return inspectEdit({
       result: { ...base, ...update, aiModel, usage: patch.usage, effort, original: undefined, source: 'server' },
       note: update.summary,
-    }
+    })
   }
   if (target) {
     if (base.parts[target - 1]?.locked) throw Error('Buka kunci bagian ini dahulu.')
@@ -118,7 +129,7 @@ export async function build({
     if (JSON.stringify(parts[target - 1]) === JSON.stringify(base.parts[target - 1]))
       throw Error('Bagian belum berubah. Perjelas warna, ukuran atau posisinya.')
     const changed=parts.filter((p,i)=>JSON.stringify(p)!==JSON.stringify(base.parts[i])).map(p=>p.id)
-    return {
+    return inspectEdit({
       result: {
         ...base,
         aiModel,
@@ -130,7 +141,7 @@ export async function build({
         source: 'server',
       },
       note: changed.length>1 ? 'Bagian #'+target+' dan '+(changed.length-1)+' bagian terkait diselaraskan.' : 'Hanya bagian #' + target + ' yang direvisi.',
-    }
+    })
   }
   let enhancement = resume?.enhancement
   let imageUsage = resume?.imageUsage
@@ -249,6 +260,12 @@ export async function build({
   }
   const description=[brief,result.title,reference].join(' ')
   const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
+  const aligned=alignAxes(result.parts,description)
+  if(aligned!==result.parts){
+    result.original??=result.parts
+    result.parts=aligned
+    note+=' Arah bodi dan ban diselaraskan dengan kedua poros.'
+  }
   const original=result.parts
   const constrained=original.some(p=>p.joint)
   if (constrained) result.parts=reflow(original)
@@ -275,88 +292,16 @@ export async function build({
     }
   }
   show(result.parts, result)
-  const passes = !reviewEnabled || singleAttempt || result.grid || typeof document==='undefined'
-    ? 0 : ({Cepat:2,Detail:2,Ultra:3}[quality] || 1)
-  const repairBaseline=measure(result.parts,result.rencana,quality,brief).report
-  let pendingVisual
-  let bestReviewed
-  const seen = new Set([JSON.stringify(result.parts)])
-  for (let pass = 1; pass <= passes; pass++) {
-    if (signal.aborted) break
-    const usageKey = ['reviewUsage','followupUsage','thirdUsage','fourthUsage'][pass-1]
-    report({ type: 'review', pass, count: result.parts.length, total: result.parts.length, label: null })
-    try {
-      const issues = inspection(result.parts)
-        .slice(0, 25)
-        .map((x) => '#' + x.id + ' ' + x.reason)
-        .join(', ')
-      const validator=measure(result.parts,result.rencana,quality,brief).report
-      if(pendingVisual)validator.verifikasi=pendingVisual.defects
-      const screenshot = render(
-        result.parts,
-        [0, 0.76, [Math.PI / 2, 0], [Math.PI, 0], [-Math.PI / 2, 0], [0, Math.PI / 2], [0,-Math.PI / 2], [-2.38,.3]],
-        384, null, 4,
-      ).toDataURL('image/jpeg', 0.82)
-      const response = await invoke(
-        { quality, reference, design: enhancement?.detail, review: true, validator, sourceImage: image, image: screenshot, base: result.parts, issues },
-        special('review'),
-      )
-      result[usageKey] = response.usage || {}
-      const score=visualScore(response.scores)
-      if(pendingVisual){
-        if(score===null || score<=pendingVisual.score || response.teratasi!==true)break
-        note+=' Koreksi visual dikonfirmasi pada render berikutnya.'
-        pendingVisual=undefined
-      }
-      if(score!==null){
-        const cost=measure(result.parts,result.rencana,quality,brief).cost
-        if(bestReviewed && score<bestReviewed.score && bestReviewed.cost<=cost){
-          result.parts=bestReviewed.parts
-          result.koreksi=result.koreksi?.slice(0,bestReviewed.rounds)
-          note+=' Versi sebelumnya dipertahankan karena nilai visual menurun.'
-          break
-        }
-        bestReviewed={parts:result.parts,score,cost,rounds:result.koreksi?.length||0}
-      }
-      const {changes=[]} = response
-      const {parts:revised,table,visual}=repair(result.parts,response,result.rencana,quality,brief,repairBaseline,pass<passes && score!==null)
-      if(Array.isArray(response.keraguan))result.keraguan=response.keraguan.filter(x=>typeof x==='string').slice(0,10)
-      const key=JSON.stringify(revised)
-      const count=seen.has(key)?0:Math.max(Math.abs(result.parts.length-revised.length),
-        revised.filter((p,i)=>JSON.stringify(p)!==JSON.stringify(result.parts[i])).length)
-      seen.add(key)
-      if (count) {
-        if(visual)pendingVisual={parts:result.parts,score,original:result.original,rounds:result.koreksi?.length||0,
-          defects:table.map(row=>({id:row.id,alasan:row.alasan,sudut:changes.find(c=>c.id===row.id)?.sudut}))}
-        result.original ??= result.parts
-        result.parts = revised
-        result.koreksi??=[]
-        result.koreksi.push({pass,validator,table})
-      }
-      note +=
-        ' ' +
-        (count
-          ? visual ? 'Menguji koreksi visual.' : 'AI memperbaiki ' + count + ' bagian setelah memeriksa render.'
-          : changes.length
-            ? 'Koreksi AI dilewati karena berisiko mengubah struktur.'
-            : 'Render diperiksa AI tanpa perubahan.')
-      if (!count || pass === passes || (measure(result.parts,result.rencana,quality,brief).cost===0 && score===null)) break
-      if(!pendingVisual)show(result.parts, result)
-    } catch (e) {
-      result[usageKey] = e.usage || {}
-      note += signal.aborted
-        ? ' Pemeriksaan dihentikan. Model tetap disimpan.'
-        : ' Pemeriksaan visual AI tidak tersedia. Model tetap disimpan.'
-      break
-    }
-  }
-  if(pendingVisual){
-    result.parts=pendingVisual.parts
-    result.original=pendingVisual.original
-    result.koreksi=result.koreksi?.slice(0,pendingVisual.rounds)
-    note+=' Koreksi visual belum terbukti lebih baik. Versi sebelumnya dipertahankan.'
+  if(reviewEnabled && !singleAttempt && typeof document!=='undefined'){
+    note+=await reviewDesign(result,{brief,quality,effort,signal,report,show,reference,sourceImage:image,
+      design:enhancement?.detail,invoke:job=>invoke(job,special('review'))})
+  }else{
+    result.verified=false
+    note+=result.grid?' Peta belum diperiksa secara visual.':' Tinjauan visual tidak dilakukan.'
   }
   if (result.grid && /\b(map|peta|kota|city)\b/i.test(brief)) {
+    result.verified=false
+    note=note.replace("Lolos pemeriksaan.","Blok dasar lolos pemeriksaan.")+" Periksa ulang sambungan antarblok." 
     const mapped = expandMap(result.parts, result.grid)
     if (mapped) {
       note += ' ' + mapped.length / result.parts.length + ' blok dari rancangan AI. Lihat Grup & Salin.'
@@ -366,8 +311,7 @@ export async function build({
   }
   if(!result.grid){
     result.qualityCheck=auditDesign(result.parts)
-    if(!result.qualityCheck.issues.length && bestReviewed && JSON.stringify(bestReviewed.parts)===JSON.stringify(result.parts))
-      result.qualityCheck.visualScore=bestReviewed.score
+    if(result.verified)result.qualityCheck.visualScore=result.reviewScore
     const {report:check,anchors}=measure(result.parts,result.rencana,quality,brief)
     result.parts=result.parts.map((p,i)=>({...p,anchor:anchors[i]}))
     const [lebar,tinggi,panjang]=check.ukuran
@@ -395,14 +339,14 @@ export function refineSaved(model) {
   const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
   if(parts.some(p=>p.joint)) result.parts=groundAssembly(reflow(parts),description)
   else fitLocal(result,model.brief||description,quality,description,building,'',new AbortController().signal,()=>{})
-  let updated=fitArchTrim(result.parts,description)
+  let updated=alignAxes(fitArchTrim(result.parts,description),description)
   if (building && !updated.some(p=>p.joint) && !updated[0].module) updated=construction(updated)
   if (updated===parts || JSON.stringify(updated)===JSON.stringify(parts)) return
   if (updated.length!==parts.length) {
     if (parts.some(p=>p.anchor)) updated=construction(updated)
     updated=updated.map((p,i)=>({...p,id:i+1,uid:i+1}))
   }
-  return {...model,parts:updated,qualityCheck:auditDesign(updated),source:'fitted',aiModel:undefined,original:undefined,changed:undefined}
+  return {...model,reviews:[],verified:false,pemeriksaan:undefined,koreksi:undefined,parts:updated,qualityCheck:auditDesign(updated),source:'fitted',aiModel:undefined,original:undefined,changed:undefined}
 }
 
 function fitLocal(result, brief, quality, description, building, note, signal, report) {

@@ -78,19 +78,20 @@ test('Reviews retry numeric scoped corrections while preserving overall dimensio
   t.mock.method(globalThis, 'fetch', async (_, request) => {
     if (!JSON.parse(request.body).review) return Response.json({ parts })
     reviews++
-    return Response.json({ changes: [{ id: reviews + 1, pos: [reviews * 2, .5, 0], alasan: "Turunkan 0.5 meter." }], usage: { output: 10 } })
+    return Response.json({kodeGambar:"1000",teratasi:true,temuan:["Tampak depan"],scores:Array(8).fill(90),changes: reviews>2?[]:[{ id: reviews + 1, pos: [reviews * 2, .5, 0], alasan: "Turunkan 0.5 meter." }], usage: { output: 10 } })
   })
+  t.mock.method(Math,"random",()=>0)
   const original = globalThis.document
   t.after(() => { if (original) globalThis.document = original; else delete globalThis.document })
   globalThis.document = { createElement: () => ({
     getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8Array(w*h*4) }), putImageData() {} }),
     toDataURL: () => 'data:image/jpeg;base64,/9j/test',
   }) }
-  for (const [quality, expected] of Object.entries({ Cepat: 2, Detail: 2, Ultra: 2 })) {
+  for (const [quality, expected] of Object.entries({ Cepat: 2, Detail: 3, Ultra: 3 })) {
     reviews = 0
     const { result } = await build({ brief: 'uji', quality, report() {}, preview() {}, signal: new AbortController().signal })
     assert.equal(reviews, expected)
-    assert.equal(audit(result.parts).length, 2 - expected)
+    assert.equal(audit(result.parts).length, 3 - expected)
     if (expected === 2) assert.equal(result.followupUsage.output, 10)
   }
 })
@@ -135,7 +136,7 @@ test('DeepSeek is retained for reference, assembly and visual review', async t =
   assert.equal(calls.length,3)
   for (const job of calls) {
     assert.equal(job.model,DEFAULT_MODEL)
-    assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort, job.review||job.describe ? 'low' : 'high')
+    assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort, job.describe ? 'low' : 'high')
   }
 })
 
@@ -179,6 +180,7 @@ test('Old drafts resume on DeepSeek with a supported reasoning setting', async t
 test('One generation, eight views, visual-only patches need a better confirmed re-render',async t=>{
   const original=globalThis.document
   t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document})
+  t.mock.method(Math,"random",()=>0)
   const frames=[]
   globalThis.document={createElement:()=>({
     getContext:()=>({createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),putImageData(_,x,y){frames.push([x,y])}}),
@@ -194,11 +196,11 @@ test('One generation, eight views, visual-only patches need a better confirmed r
     if(!job.review){calls++;return Response.json({parts})}
     reviews++
     assert.deepEqual(job.validator.boleh_ubah,[])
-    if(reviews===1)return Response.json({scores:Array(8).fill(72),changes:[{id:2,sudut:1,uv:[0,0],alasan:'Geser 0.1 m ke tengah.'}]})
+    if(reviews===1)return Response.json({kodeGambar:"1000",temuan:["Tampak depan"],scores:Array(8).fill(72),changes:[{id:2,sudut:1,uv:[0,0],alasan:'Geser 0.1 m ke tengah.'}]})
     assert.equal(job.validator.verifikasi[0].id,2)
     assert.equal(job.base[1].pos[0],0)
     if(!score)throw Error('provider failed')
-    return Response.json({scores:Array(8).fill(score),teratasi:confirmed,changes:[]})
+    return Response.json({kodeGambar:"1000",temuan:["Tampak depan"],scores:Array(8).fill(score),teratasi:confirmed,changes:[]})
   })
   for(const [n,ok,x] of [[86,true,0],[70,true,.1],[86,false,.1],[0,false,.1]]){
     calls=reviews=frames.length=0

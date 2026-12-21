@@ -1,0 +1,93 @@
+import {reviewLimits,reviewTokens} from '../lib/assembly.js'
+import {reviewFrame} from './review-render.js'
+import {measure,repair} from './mechanical.js'
+import {inspection} from './geometry.js'
+import {visualScore} from './quality.js'
+
+export async function reviewDesign(result,{brief,quality,effort,signal,report,show,invoke,sourceImage,reference,design,readOnly=false}){
+  const limit=readOnly?1:reviewLimits[quality]
+  const trail=result.reviews=[]
+  const initial=measure(result.parts,result.rencana,quality,brief).report
+  const seen=new Set([JSON.stringify(result.parts)])
+  let pending,feedback
+  result.verified=false
+  result.koreksi=[]
+  result.reviewBudget=limit*reviewTokens[effort]
+  let spent=0
+  for(let pass=1;pass<=limit&&!signal.aborted;pass++){
+    const entry={pass,effort}
+    trail.push(entry)
+    const key=['reviewUsage','followupUsage','thirdUsage','fourthUsage'][pass-1]
+    const candidate=pending?.parts||result.parts
+    report({type:'review',pass,count:candidate.length,total:candidate.length})
+    try{
+      const issues=inspection(candidate)
+      const {report:validator,cost}=measure(candidate,result.rencana,quality,brief)
+      if(pending)validator.verifikasi=pending.table.map(({id,alasan})=>({id,alasan}))
+      if(feedback)validator.perbaiki=feedback
+      const frame=await reviewFrame(candidate)
+      Object.assign(entry,{mode:frame.mode,image:frame.thumbnail,count:candidate.length,issues:issues.length})
+      if(signal.aborted)throw Error()
+      const response=await invoke({quality,effort,reference,design,review:true,validator,sourceImage,
+        image:frame.image,base:candidate,issues:issues.slice(0,25).map(x=>'#'+x.id+' '+x.reason).join(', ')})
+      result[key]=response.usage||{}
+      spent+=response.usage?.output??reviewTokens[effort]
+      entry.read=String(response.kodeGambar)===frame.code
+      if(!entry.read){
+        entry.reason='Kode pada gambar tidak terkonfirmasi. Koreksi tidak diterapkan.'
+        break
+      }
+      const score=entry.score=visualScore(response.scores)
+      entry.findings=response.temuan||[]
+      result.keraguan=(response.keraguan||[]).filter(x=>typeof x==='string').slice(0,10)
+      if(score===null){entry.reason='Penilaian delapan aspek tidak lengkap.';break}
+      if(pending){
+        if(score<pending.score || (pending.visual && (score<=pending.score||!response.teratasi))){
+          entry.reason='Koreksi belum terbukti lebih baik. Versi sebelumnya dipertahankan.'
+          break
+        }
+        result.original??=result.parts
+        result.parts=candidate
+        result.koreksi.push({pass:pass-1,table:pending.table})
+        entry.accepted=true
+        pending=null
+        show(candidate,result)
+      }
+      result.reviewScore=score
+      const proposed=response.changes?.length||response.add?.length||response.remove?.length
+      const clean=!issues.length && cost===0 && !result.keraguan.length && !proposed &&
+        score>=85 && response.scores.slice(0,5).every(n=>n>=80) && entry.findings.length>0 &&
+        (!entry.accepted||response.teratasi===true)
+      if(clean){
+        result.verified=true
+        entry.reason='Geometri dan tinjauan visual lolos.'
+        break
+      }
+      if(readOnly||pass===limit||spent+reviewTokens[effort]>result.reviewBudget){
+        entry.reason=readOnly?'Versi revisi diperiksa tanpa mengubah bagian lain.':'Batas tinjauan tercapai. Periksa temuan yang tersisa.'
+        break
+      }
+      if(!proposed){
+        entry.reason=feedback='Belum ada koreksi. Periksa kembali proporsi, sambungan, skor rendah dan peringatan per ID.'
+        if(pass>1)break
+        continue
+      }
+      const patch=repair(candidate,response,result.rencana,quality,brief,initial,true)
+      const hash=JSON.stringify(patch.parts)
+      if(seen.has(hash)||!patch.table.length||inspection(patch.parts).length>issues.length){
+        entry.reason=feedback=patch.reason||'Usulan berulang, mengubah penopang terikat atau menambah masalah. Coba koreksi yang lebih kecil.'
+        continue
+      }
+      seen.add(hash)
+      pending={...patch,score}
+      feedback=null
+      entry.reason='Menguji '+patch.table.length+' koreksi pada gambar berikutnya.'
+      report({type:'repair',pass})
+    }catch(e){
+      result[key]??=e.usage||{}
+      entry.reason=signal.aborted?'Tinjauan dibatalkan.': 'Tinjauan gagal. '+String(e.message||'Render atau respons tidak tersedia.').slice(0,160)
+      break
+    }
+  }
+  return result.verified?' Lolos pemeriksaan.':' Perlu ditinjau. '+(trail.at(-1)?.reason||'Tinjauan tidak selesai.')
+}

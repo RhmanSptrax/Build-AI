@@ -719,3 +719,14 @@ dialog input[hidden] { display: none; }
 .editor>button,.editor select {width:100%}
 .editor>button.primary {margin:6px 0 10px}
 .editor .tiling label {margin-top:10px}
+
+.review-log {display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;font-size:.84rem;margin:.4rem 0}
+.review-log .pass {color:#126249}
+.review-log .check {color:#925301}
+.review-log button {padding:.4rem .7rem;font-size:.82rem}
+.review-log dialog {width:min(940px,94vw);max-height:88dvh;overflow:auto;background:white;color:#20243a;text-align:left}
+.review-log dialog .setting-title {position:sticky;top:0;background:white;padding:.6rem 0}
+.review-log dialog section {border-top:1px solid #dddfea;padding:1rem 0}
+.review-log dialog img {border-radius:.75rem;display:block;width:100%;margin:.6rem 0}
+.review-log dialog p {margin:.4rem 0;line-height:1.5}
+.review-log dialog small {display:block;margin-top:.4rem}

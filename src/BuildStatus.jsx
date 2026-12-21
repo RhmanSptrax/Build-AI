@@ -28,7 +28,7 @@ export default function BuildStatus({ status, cancel }) {
     review: 'Memeriksa 8 sudut, putaran '+status.pass,
     resume: 'Melanjutkan bagian tersimpan',
     detail: 'Menambah detail khas yang kurang',
-    repair: 'Memeriksa tabrakan, sambungan, dan bagian melayang',
+    repair: 'Sedang diperbaiki · memeriksa ulang sambungan',
     edit: 'Merevisi bagian terpilih',
     sending: 'Menghubungi server',
     accepted: 'Menunggu respons AI',

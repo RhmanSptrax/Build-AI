@@ -47,6 +47,31 @@ function releaseMesh(mesh) {
   if (mesh.geometry.userData.privateUV) mesh.geometry.dispose()
 }
 
+function ReviewHistory({model}){
+  const popup=useRef(null)
+  if(model.source!=='server'||model.verified==null)return null
+  const rounds=model.reviews||[]
+  return <section className="review-log">
+    <strong className={model.verified?'pass':'check'}>{model.verified?'✓ Lolos pemeriksaan':'Perlu ditinjau'}</strong>
+    {rounds.length>0 ? <>
+      <button onClick={()=>popup.current.showModal()}>Lihat {rounds.length} tinjauan</button>
+      <dialog ref={popup} aria-label="Riwayat pemeriksaan">
+        <div className="setting-title"><h2>Riwayat pemeriksaan</h2><button onClick={()=>popup.current.close()}>Tutup</button></div>
+        <p>Setiap gambar menampilkan delapan sudut. Kode yang cocok menandakan AI berhasil membaca ID pada gambar.</p>
+        {rounds.map(r=><section key={r.pass}>
+          <strong>Putaran {r.pass} · {r.effort} {r.score!=null?' · '+r.score+'/100':''}</strong>
+          <small>{r.mode} · {r.read?'Kode terbaca':'Kode belum terkonfirmasi'}</small>
+          {r.image?.startsWith('data:image/jpeg;base64,') && <img loading="lazy" src={r.image} alt={'Delapan sudut putaran '+r.pass}/>}
+          {r.count && <small>{r.count} bagian · {r.issues} peringatan geometris</small>}
+          {r.accepted&&<p>Koreksi sebelumnya diterima.</p>}
+          {r.findings?.map((f,i)=><p key={i}>{f}</p>)}
+          <p>{r.reason}</p>
+        </section>)}
+      </dialog>
+    </>:<small>Belum ada konfirmasi visual.</small>}
+  </section>
+}
+
 function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
   const [failed, setFailed] = useState(false)
   const mountRef = useRef(null)
@@ -556,7 +581,7 @@ function restore(rows) {
 function exportJson(model) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(
-    new Blob([JSON.stringify({ title: model.title, brief: model.brief, parts: model.parts, ...(!model.changed && model.pemeriksaan ? {rencana:model.rencana,pemeriksaan:model.pemeriksaan,koreksi:model.koreksi}: {}) })], {
+    new Blob([JSON.stringify({ title: model.title, brief: model.brief, parts: model.parts, ...(model.source==="server"?{reviews:model.reviews,verified:model.verified}:{}), ...(!model.changed && model.pemeriksaan ? {rencana:model.rencana,pemeriksaan:model.pemeriksaan,koreksi:model.koreksi}: {}) })], {
       type: 'application/json',
     }),
   )
@@ -1130,7 +1155,8 @@ export default function App() {
                           {modelNames[m.result.aiModel] || source[m.result.source] || 'Arsip'} {m.result.quality}{' '}
                           {m.result.effort && ' · ' + m.result.effort} · {m.result.parts.length} bagian
                         </small>
-                        {m.seconds && m.result.source === 'server' && <small className="done">Selesai dalam {m.seconds} dtk</small>}
+                        {m.seconds && m.result.source === 'server' && <small className="done">Durasi {m.seconds} dtk</small>}
+                          <ReviewHistory model={m.result} />
                           {m.result.pemeriksaan && !m.result.changed && (
                             <details>
                               <summary>Audit geometri dan koreksi</summary>
@@ -1215,7 +1241,7 @@ export default function App() {
                             disabled={busy}
                             onClick={() =>
                               record(
-                                { ...m.result, parts: m.result.original, original: undefined },
+                                { ...m.result, parts: m.result.original, verified:false,reviews:[],qualityCheck:undefined,pemeriksaan:undefined,original: undefined },
                                 'Versi sebelum koreksi',
                               )
                             }

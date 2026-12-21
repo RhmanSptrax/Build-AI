@@ -307,7 +307,7 @@ test('A provider length cutoff reports actual tokens separately from the request
   assert.equal(data.usage.reasoning, 32768)
 })
 
-test('Visual review requests direct output with a dedicated token budget', async () => {
+test('Visual review respects reasoning with a dedicated token budget', async () => {
   let options
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
@@ -320,8 +320,8 @@ test('Visual review requests direct output with a dedicated token budget', async
   await handler(req({ body: { prompt: 'mobil', quality: 'Ultra', review: true,
     base: [{ diy: 'Cube' }], image: 'data:image/jpeg;base64,/9j/test' } }), res)
   assert.equal(res.statusCode, 200)
-  assert.equal(options.max_tokens, 3072)
-  assert.equal(options.reasoning_effort, 'none')
+  assert.equal(options.max_tokens, 6144)
+  assert.equal(options.reasoning_effort, 'high')
 })
 
 test('Removed models are rejected before contacting the provider', async () => {

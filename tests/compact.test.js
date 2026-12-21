@@ -94,7 +94,7 @@ test('All reasoning settings keep the same commands and fidelity across jobs', (
       { base, revise: true },
     ]) {
       assert.equal(taskOptions(DEFAULT_MODEL, { effort, ...job }).reasoning_effort,
-        job.describe || job.review || job.target || effort==='none' ? 'low' : effort)
+        job.describe || job.target || effort==='none' ? 'low' : effort)
     }
     const system = taskMessages('mobil', { quality: 'Ultra', effort })[0].content
     assert.match(system, /Maksimal 90/)
