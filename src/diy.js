@@ -105,17 +105,19 @@ function archGeo(kind) {
   g.scale(1.1 / size.x, 0.55 / size.y, 1)
   return g
 }
+// Lathe profiles share vertices across hard rims, which smears the shading.
+const crease = g => toCreasedNormals(g, THREE.MathUtils.degToRad(32))
 function hollowCyl(rI) {
   const pts = [new THREE.Vector2(rI, -0.5), new THREE.Vector2(0.5, -0.5),
                new THREE.Vector2(0.5, 0.5), new THREE.Vector2(rI, 0.5),
                new THREE.Vector2(rI, -0.5)]
-  return new THREE.LatheGeometry(pts, 36)
+  return crease(new THREE.LatheGeometry(pts, 64))
 }
 function hollowFrustum(rIb, rIt) {
   const pts = [new THREE.Vector2(rIb, -0.5), new THREE.Vector2(0.55, -0.5),
                new THREE.Vector2(0.38, 0.5), new THREE.Vector2(rIt, 0.5),
                new THREE.Vector2(rIb, -0.5)]
-  return new THREE.LatheGeometry(pts, 36)
+  return crease(new THREE.LatheGeometry(pts, 64))
 }
 function hemisphereGeo() {
   // Mangkuk setengah bola terbuka ke atas seperti ikon Uni.
@@ -130,7 +132,7 @@ function hemisphereGeo() {
   }
   const g = new THREE.LatheGeometry(pts, 40)
   g.translate(0, 0.26, 0)
-  return g
+  return crease(g)
 }
 function eighthBallGeo() {
   // Seperdelapan bola padat: permukaan lengkung plus tiga wajah datar

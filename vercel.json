@@ -1,5 +1,5 @@
 {
   "functions": {
-    "api/generate.js": { "includeFiles": "SKILL.md" }
+    "api/generate.js": { "includeFiles": "SKILL.md", "maxDuration": 300 }
   }
 }

@@ -58,6 +58,9 @@ export async function build({
   revise,
   scope,
   resume,
+  // Heuristic fitters rewrite rotations and positions by guessing from
+  // part labels. Off by default so the model's own design is what renders.
+  autoFit = false,
 }) {
   const aiModel = DEFAULT_MODEL
   effort = effortFor(resume?.quality || quality, resume?.effort || effort)
@@ -276,11 +279,15 @@ export async function build({
   }
   const description=[brief,result.title,reference].join(' ')
   const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
-  const sedan=!resume && !recheck && !image && passengerCar(result)
+  const sedan=autoFit && !resume && !recheck && !image && passengerCar(result)
   if(sedan){
     result.original=result.parts
     result.parts=sedan
     note+=' Bodi, kaca dan roda dirakit ulang mengikuti ukuran rancangan DeepSeek.'
+  }else if(!autoFit){
+    // Only solve declared joints and rest the whole model on the ground.
+    if(result.parts.some(p=>p.joint)) result.parts=reflow(result.parts)
+    if(!result.grid) result.parts=groundAssembly(result.parts,description)
   }else{
   const aligned=seatCabin(alignAxes(result.parts,description),description)
   if(aligned!==result.parts){
@@ -328,7 +335,7 @@ export async function build({
     note+=' Kaca diselaraskan dengan atap dan ambang bodi.'
   }
   }
-  const fittedSurfaces=fitSurfaces(result.parts)
+  const fittedSurfaces=autoFit?fitSurfaces(result.parts):result.parts
   if(fittedSurfaces!==result.parts){
     result.original??=result.parts
     result.parts=fittedSurfaces
