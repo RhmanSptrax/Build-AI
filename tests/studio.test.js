@@ -105,7 +105,7 @@ test('Initial timeout before geometry retries once without downgrading quality',
   assert.equal(result.quality, 'Ultra')
   assert.deepEqual(modes, ['Ultra', 'Ultra'])
 })
-test('Length cutoff before geometry retries once with LOW at same quality', async (t) => {
+test('Length cutoff before geometry retries once without reasoning at same quality', async (t) => {
   const calls = []
   t.mock.method(globalThis, 'fetch', async (_, req) => {
     const body = JSON.parse(req.body)
@@ -124,8 +124,8 @@ test('Length cutoff before geometry retries once with LOW at same quality', asyn
     preview() {},
   })
   assert.equal(result.quality, 'Ultra')
-  assert.equal(result.effort,'low')
-  assert.deepEqual(calls, [['Ultra', 'high'], ['Ultra', 'low']])
+  assert.equal(result.effort,'none')
+  assert.deepEqual(calls, [['Ultra', 'high'], ['Ultra', 'none']])
 })
 test('Image builds receive the original alongside the visual description', async (t) => {
   const calls = []

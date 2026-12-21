@@ -184,17 +184,17 @@ export async function build({
         // A length cutoff before any part means reasoning ate the whole budget.
         // Retry once without reasoning at the same quality target instead of
         // failing the build outright.
-        if (e.code === 'output_limit') attemptEffort = 'low'
+        if (e.code === 'output_limit') attemptEffort = 'none'
         if (e.code === 'invalid_model') jsonFix = e.message
         report({ type: 'retry' })
         note = e.code === 'output_limit'
-          ? 'Batas token tercapai sebelum bagian keluar. Mencoba lagi dengan LOW pada kualitas yang sama.'
+          ? 'Batas token tercapai sebelum bagian keluar. Mencoba lagi tanpa reasoning pada kualitas yang sama.'
           : 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
         continue
       }
       if (partial.length) {
         if (attempt === 0 && partial.length < 300 && e.code !== 'rate_limited') {
-          if (e.code === 'output_limit') attemptEffort = 'low'
+          if (e.code === 'output_limit') attemptEffort = 'none'
           report({ type: 'resume' })
           continue
         }

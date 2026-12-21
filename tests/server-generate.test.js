@@ -321,7 +321,7 @@ test('Visual review requests direct output with a dedicated token budget', async
     base: [{ diy: 'Cube' }], image: 'data:image/jpeg;base64,/9j/test' } }), res)
   assert.equal(res.statusCode, 200)
   assert.equal(options.max_tokens, 3072)
-  assert.equal(options.reasoning_effort, 'low')
+  assert.equal(options.reasoning_effort, 'none')
 })
 
 test('Removed models are rejected before contacting the provider', async () => {
