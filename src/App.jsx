@@ -1,10 +1,11 @@
+import { buildProfile } from '../lib/auto-build.js'
 import {windowWarnings} from './window-frame.js'
 import { positionPart, instanceBatch, configureSun, updateDepth } from './scene-fit.js'
 import { physicalSize } from '../lib/recipe.js'
 import { serialize, deserialize } from './archive.js'
 import { copyGroups } from './city.js'
 import BuildStatus, { updateStatus } from './BuildStatus.jsx'
-import { effortFor, DEFAULT_MODEL, modelNames } from '../lib/model.js'
+import { DEFAULT_MODEL, modelNames } from '../lib/model.js'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
@@ -63,7 +64,7 @@ function ReviewHistory({model}){
         <div className="setting-title"><h2>Riwayat pemeriksaan</h2><button onClick={()=>popup.current.close()}>Tutup</button></div>
         <p>Setiap gambar menampilkan delapan sudut. Kode yang cocok menandakan AI berhasil membaca ID pada gambar.</p>
         {rounds.map(r=><section key={r.pass}>
-          <strong>Putaran {r.pass} · {r.effort} {r.score!=null?' · '+r.score+'/100':''}</strong>
+          <strong>Putaran {r.pass} {r.score!=null?' · '+r.score+'/100':''}</strong>
           <small>{r.mode} · {r.read?'Kode terbaca':'Kode belum terkonfirmasi'}</small>
           {r.image?.startsWith('data:image/jpeg;base64,') && <img loading="lazy" src={r.image} alt={'Delapan sudut putaran '+r.pass}/>}
           {r.count && <small>{r.count} bagian · {r.issues} peringatan geometris</small>}
@@ -667,8 +668,6 @@ export default function App() {
   const chat = useRef(null),
     commands = useRef(null),
     active = useRef(null)
-  const [effort, setEffort] = useState('low')
-  const [quality, setQuality] = useState('Detail')
   const [image, setImage] = useState(null)
   const [imageError, setImageError] = useState('')
   const [reading, setReading] = useState(false)
@@ -906,7 +905,7 @@ export default function App() {
     const prompt = value.trim() || (image ? 'Buat model DIY sesuai gambar referensi.' : '')
     if (!prompt || busy || reading || prompt.length > (target || resume ? 500 : limit)) return
     const brief = prompt
-    const mode = resume?.quality || quality
+    const { quality: mode, effort } = buildProfile(brief, { image, previous: resume || (target || revise || recheck ? model : null) })
     const fresh = !target && !revise && !resume && !recheck
     if(!recheck)setInput('')
     setPlaying(false)
@@ -939,7 +938,7 @@ export default function App() {
         parts: partial,
         quality: mode,
         aiModel: DEFAULT_MODEL,
-        effort: effortFor(mode, resume?.effort || effort),
+        effort,
         reference,
         enhancement,
         needsImage: !!image && !reference,
@@ -966,7 +965,7 @@ export default function App() {
       const { result, note } = await build({
         brief,
         quality: mode,
-        effort: effortFor(mode, resume?.effort || effort),
+        effort,
         recheck,
         base: target || revise || recheck ? model : undefined,
         scope: scopeId,
@@ -1208,8 +1207,8 @@ export default function App() {
                           </details>
                         )}
                         <small>
-                          {modelNames[m.result.aiModel] || source[m.result.source] || 'Arsip'} {m.result.quality}{' '}
-                          {m.result.effort && ' · ' + m.result.effort} · {m.result.parts.length} bagian
+                          {modelNames[m.result.aiModel] || source[m.result.source] || 'Arsip'}
+                           · {m.result.parts.length} bagian
                         </small>
                         {m.seconds && m.result.source === 'server' && <small className="done">Durasi {m.seconds} dtk</small>}
                           <ReviewHistory model={m.result} />
@@ -1374,7 +1373,7 @@ export default function App() {
                     placeholder={
                       revise
                         ? 'Misalnya, ubah warna atap jadi biru…'
-                        : 'Jelaskan model 3D yang ingin kamu buat…'
+                        : 'Misalnya, rumah simpel atau mobil sport realistis…'
                     }
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -1385,11 +1384,6 @@ export default function App() {
                     }}
                   />
                   <Options
-                    quality={quality}
-                    effort={effort}
-                    setEffort={setEffort}
-                    showSettings={!revise}
-                    setQuality={setQuality}
                     image={image}
                     setImage={setImage}
                     setReading={setReading}

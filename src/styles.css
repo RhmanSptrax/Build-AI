@@ -667,47 +667,34 @@ dialog input[hidden] { display: none; }
 .upload{border:1px solid var(--line);cursor:pointer;color:#46526a}
 .upload input{position:absolute;width:1px;height:1px;opacity:0}
 .upload:focus-within,button:focus-visible,summary:focus-visible{outline:3px solid #9984ff;outline-offset:2px}
-.build-config{border-color:transparent;background:#f3f0ff;color:#563aca}
 .build-actions small{margin-left:auto;white-space:nowrap;font-size:11px;font-variant-numeric:tabular-nums}
 .build-actions .primary{padding:9px 15px}
 .over-limit{color:#bb303f}
-.build-settings{padding:24px;width:min(420px,94vw);max-height:92dvh;color:inherit}
-.build-settings::backdrop{backdrop-filter:blur(4px)}
 .setting-title{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px}
 .setting-title small{display:block;color:var(--accent);font-weight:600;margin-top:4px}
 .setting-title button{font-size:22px;line-height:1;padding:5px 9px;color:#59607a}
-.build-settings fieldset{border:0;padding:0;margin:18px 0}
-.build-settings legend,.build-settings label{font-weight:600;font-size:14px;padding:0;color:inherit}
-.segments{display:flex;gap:3px;background:#f1f3f9;border-radius:12px;padding:4px;margin:8px 0}
-.segments button{flex:1;border:none;background:none;color:#54617c}
-.segments button[aria-pressed=true]{background:white;color:#5537cd;box-shadow:0 1px 5px #33245c20}
-.build-settings small{display:block;line-height:1.55;font-weight:400}
-.build-settings .setting-switch{display:flex;align-items:center;justify-content:space-between;gap:20px;cursor:pointer;border-top:1px solid var(--line);padding:14px 0;margin:0}
 .setting-switch input{appearance:none;flex:none;width:38px;height:22px;margin:0;padding:3px;border:0;border-radius:20px;background:#c7cede;cursor:pointer}
 .setting-switch input:checked{background:var(--accent)}
 .setting-switch input:before{content:'';display:block;width:16px;height:16px;border-radius:50%;background:white}
 .setting-switch input:checked:before{transform:translateX(16px)}
 .setting-cost{background:#f6f5ff;padding:9px;border-radius:8px;text-align:center}
-.build-settings>.primary{width:100%;margin-top:14px}
 .result summary{font-size:12px;color:#5747a9;cursor:pointer}
 .usage .done{font-size:12px;font-weight:400;color:#515c71}
 @container (max-width:380px){
   .build-actions .primary span{display:none}
   .build-actions .primary{padding:9px}
-  .build-actions .build-config,.upload{gap:4px;padding:8px 6px}
+  .upload{gap:4px;padding:8px 6px}
   .composer>.build-actions{gap:4px}
 }
 @container (max-width:285px){
   .build-actions small:not(.over-limit){display:none}
   .build-actions .primary{margin-left:auto}
-  .build-config svg{display:none}
 }
 @media(max-width:760px){
   .welcome .composer{margin:10px;padding:10px}
   .welcome .ideas{margin-top:16px}
   .stack-mark{width:67px}
   .composer textarea{font-size:16px}
-  .build-settings{padding:18px}
 }
 @media(max-height:690px){.stack-mark{width:52px}.welcome .ideas{margin-top:12px}}
 .editor h2 {margin-top:14px}

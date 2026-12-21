@@ -1,5 +1,4 @@
 import { maxScale, physicalSize, diyScale } from '../lib/recipe.js'
-import { modelNames, DEFAULT_MODEL, effortFor } from '../lib/model.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { render, reference } from './geometry.js'
 import { DIY_CATALOG } from './diy.js'
@@ -33,25 +32,8 @@ export function FlatView({ parts, progress, selected, commands }) {
   return <div className="flat" ref={mount} onClick={() => setAngle((x) => x + Math.PI / 4)} />
 }
 
-function Choice({ title, labels, value, change, hint }) {
-  return <fieldset>
-    <legend>{title}</legend>
-    <div className="segments">
-      {labels.map(([id, name]) =>
-        <button key={id} type="button" aria-pressed={value === id} onClick={() => change(id)}>{name}</button>)}
-    </div>
-    <small>{hint}</small>
-  </fieldset>
-}
-
-export function Options({
-  quality, effort, setEffort, showSettings,
-  setQuality, image, setImage, busy, setReading, children,
-}) {
+export function Options({ image, setImage, busy, setReading, children }) {
   const [error, setError] = useState('')
-  const dialog = useRef(null)
-  const level = effortFor(quality, effort)
-  const levels = { low:'Low', high:'High', max:'Max' }
   return (
     <>
       <div className="build-actions">
@@ -74,37 +56,9 @@ export function Options({
               finally { setReading(false) }
             }} />
         </label>
-        {showSettings && <button type="button" disabled={busy} className="build-config"
-          aria-haspopup="dialog" title="Pengaturan build" aria-label={'Pengaturan build, ' + quality + ', ' + levels[level]}
-          onClick={() => dialog.current.showModal()}>
-          <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.9" fill="none" aria-hidden="true">
-            <path d="M2 7h4m6 0h10M2 17h10m6 0h4"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
-          </svg>
-          {quality} · {levels[level]}
-        </button>}
         {children}
       </div>
-      {showSettings && <small>1 rancangan AI per build.</small>}
       {error && <p className="paste-error" role="alert">{error}</p>}
-      <dialog ref={dialog} className="build-settings" aria-labelledby="settings-heading">
-        <div className="setting-title">
-          <div><h2 id="settings-heading">Pengaturan build</h2><small>{modelNames[DEFAULT_MODEL]}</small></div>
-          <button type="button" aria-label="Tutup pengaturan" onClick={() => dialog.current.close()}>×</button>
-        </div>
-        <Choice title="Kualitas model" labels={['Cepat','Detail','Ultra'].map(v=>[v,v])}
-          value={quality} change={v=>{setQuality(v);setEffort(effortFor(v))}} hint={{
-            Cepat:'Bentuk utama dan sambungan dasar.',
-            Detail:'Bentuk, lekukan, dan detail permukaan yang seimbang.',
-            Ultra:'Kontur halus dan pemeriksaan sambungan. Proses lebih lama.'
-          }[quality]} />
-        <Choice title="Penalaran DeepSeek" labels={Object.entries(levels)} value={level} change={setEffort}
-          hint={{
-            low: quality === 'Cepat' ? 'Langsung menyusun model.' : 'Rencana singkat untuk ukuran dan titik sambung.',
-            high:'Perencanaan lebih lama untuk proporsi dan sudut antarbagiannya.',
-            max:'Waktu perencanaan terpanjang untuk bentuk kompleks. Token bisa meningkat.',
-          }[level]} />
-        <button className="primary" type="button" onClick={() => dialog.current.close()}>Selesai</button>
-      </dialog>
     </>
   )
 }

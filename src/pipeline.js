@@ -1,3 +1,5 @@
+import { ultraFit } from './ultra-fit.js'
+import { fitDetails } from './detail-fit.js'
 import {fitSurfaces} from './surface-fit.js'
 import {seatWindows,windowWarnings} from './window-frame.js'
 import {fitDimensions} from './size-fit.js'
@@ -312,6 +314,12 @@ export async function build({
     if(result.parts.some(p=>p.joint)) result.parts=reflow(result.parts)
     if(!result.grid) result.parts=groundAssembly(result.parts,description)
     if (!result.grid && !resume && !recheck && !base) {
+      const detailed = fitDetails(result.parts, description, quality)
+      if (detailed !== result.parts) {
+        result.original ??= result.parts
+        result.parts = detailed
+        note += ' Ukuran dan sambungan detail diselaraskan.'
+      }
       const seated = seatGeneratedParts(result.parts, description)
       if (seated !== result.parts) {
         result.original ??= result.parts
@@ -372,6 +380,14 @@ export async function build({
     result.parts=fittedSurfaces
     note+=' Arah dan posisi bagian diselaraskan dengan penopangnya.'
   }
+  if(quality==='Ultra' && !result.grid && !resume && !recheck && !base) {
+    const shaped=ultraFit(result.parts,description)
+    if(shaped!==result.parts) {
+      result.original ??= result.parts
+      result.parts=shaped
+      note+=' Kontur dan detail disesuaikan dengan ukuran rakitan.'
+    }
+  }
   show(result.parts, result)
   if((autoReview || recheck) && typeof document!=='undefined'){
     note+=await reviewDesign(result,{brief,quality,effort,signal,report,show,reference,sourceImage:image,
@@ -422,7 +438,8 @@ export function refineSaved(model) {
   if(parts.some(p=>p.joint)) result.parts=groundAssembly(reflow(parts),description)
   else fitLocal(result,model.brief||description,quality,description,building,'',new AbortController().signal,()=>{})
   let updated=seatCabin(alignAxes(fitArchTrim(fitGeminiLessons(result.parts),description),description),description)
-  updated=fitSurfaces(repairWindows(updated,description))
+  updated=fitDetails(fitSurfaces(repairWindows(updated,description)),description,quality)
+  if (quality==='Ultra') updated=ultraFit(updated,description)
   if (building && !updated.some(p=>p.joint) && !updated[0].module) updated=construction(updated)
   if (updated===parts || JSON.stringify(updated)===JSON.stringify(parts)) return
   if (updated.length!==parts.length) {
