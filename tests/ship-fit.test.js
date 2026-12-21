@@ -94,3 +94,23 @@ test('Duplicate centreline sails drop, railing posts stay, missing hull is bridg
   assert.ok(out.some((p) => p.label === 'Lambung utama'))
   assert.equal(audit(out).filter((x) => /melayang/.test(x.reason)).length, 0)
 })
+
+test('Hollow hull shell is filled and exact duplicates drop', async () => {
+  const { dedupeParts } = await import('../src/geometry.js')
+  const side = { diy: 'Cube', label: 'Lambung kiri bawah', pos: [-1.5, 1.2, -1], scale: [0.3, 1.4, 17], color: '#7a3045', step: 1 }
+  const parts = validateParts([
+    { diy: 'Cube', label: 'Lunas tengah', pos: [0, 0.5, -1], scale: [0.5, 1, 17], color: '#625565', step: 1 },
+    side,
+    { ...side, label: 'Lambung kanan bawah', pos: [1.5, 1.2, -1] },
+    { ...side },
+    { diy: 'Cube', label: 'Geladak utama', pos: [0, 3.5, -1], scale: [4.8, 0.25, 15], color: '#d2c797', step: 2 },
+    { diy: 'Cylinder', label: 'Tiang utama', pos: [0, 7.5, 1], scale: [0.35, 8, 0.35], color: '#8a6a45', step: 3 },
+    { diy: 'Right angle triangle', label: 'Layar utama', pos: [0, 8.5, -1.5], scale: [4.5, 6.25, 0.6], rot: [0, 90, 0], color: '#f2ead8', step: 4 },
+  ])
+  const deduped = dedupeParts(parts)
+  assert.equal(deduped.length, parts.length - 1)
+  const out = fitShip(deduped, 'kapal layar')
+  assert.ok(out.some((p) => p.label === 'Lambung utama'))
+  assert.equal(audit(out).filter((x) => /melayang/.test(x.reason)).length, 0)
+  assert.equal(fitShip(out, 'kapal layar').length, out.length)
+})

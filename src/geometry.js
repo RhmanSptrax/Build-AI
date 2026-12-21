@@ -70,7 +70,7 @@ function substantial(a, b) {
   return true
 }
 // Spatial buckets avoid comparing every window to every other block.
-function contacts(parts, padding = .018) {
+function contacts(parts, padding = .018, nearLink = false) {
   const buckets = new Map()
   const shapes = parts.map(p => shape(p, padding))
   const links = parts.map(() => [])
@@ -93,7 +93,16 @@ function contacts(parts, padding = .018) {
     for (const j of candidates) {
       if (shapes[j].bounds.min.y > max.y + 0.08 || shapes[j].bounds.max.y < min.y - 0.08) continue
       const b = shapes[j]
-      if (!a.outer.intersectsOBB(b.outer)) continue
+      if (!a.outer.intersectsOBB(b.outer)) {
+        // Near contact (<=12 cm AABB gap) still supports: hull shells and
+        // layered panels are routinely written a few centimetres apart,
+        // and reporting the whole model as floating helps nobody. The
+        // strict looseParts graph keeps its own tight tolerance.
+        if (!nearLink) continue
+        const gap = ['x', 'y', 'z'].some((axis) =>
+          a.bounds.min[axis] > b.bounds.max[axis] + .12 || b.bounds.min[axis] > a.bounds.max[axis] + .12)
+        if (gap) continue
+      }
       links[i].push(j)
       links[j].push(i)
       if (padding === .018 && substantial(a, b))
@@ -108,8 +117,23 @@ function supported({ connected, links }) {
   for (const i of reachable) for (const j of links[i]) reachable.add(j)
   return reachable
 }
+// The model often writes both sides of a pair AND adds mirror, stacking
+// exact duplicates that z-fight and inflate the part count. Identical
+// geometry, colour and texture at the same place is never intentional
+// detail, so keep only the first.
+export function dedupeParts(parts) {
+  const seen = new Set()
+  const out = parts.filter((p) => {
+    const key = JSON.stringify([p.diy, p.pos, p.scale, p.rot, p.color, p.texture])
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  return out.length === parts.length ? parts : out.map((p, i) => ({ ...p, id: i + 1 }))
+}
+
 export function audit(parts) {
-  const graph = contacts(parts)
+  const graph = contacts(parts, .018, true)
   const { shapes, issues } = graph
   const connected = supported(graph)
   parts.forEach((p, i) => {

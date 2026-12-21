@@ -152,19 +152,28 @@ export function fitShip(parts, description = '') {
       replace(p, { ...p, pos: [0, p.pos[1], p.pos[2]] })
   }
 
-  // Hull body: some generations emit only keel + deck with air between,
-  // so the whole contact graph floats. Add one hull block bridging them.
-  const hasHull = out.some((p) => /^(lambung|hull)\b/i.test(p.label))
+  // Hull body: generations emit keel + deck, or a hollow shell of side
+  // panels with air between every layer, so the whole contact graph
+  // floats. Add one interior hull block bridging keel to deck unless a
+  // solid hull already fills that space.
   const deck = out.find((p) => /^(geladak|dek|deck)\b/i.test(p.label) && !/pinggir|tepi|edge/i.test(p.label))
   const keel = out.find((p) => /^(lunas|keel)\b/i.test(p.label))
-  if (!hasHull && deck && keel && out.length < 300) {
+  if (deck && keel && out.length < 300) {
     const deckSize = physicalSize(deck)
     const deckBottom = deck.pos[1] - halfExtents(deck)[1]
     const keelTop = keel.pos[1] + halfExtents(keel)[1]
     const gap = deckBottom - keelTop
-    if (gap > 0.25) {
+    const solid = out.some((p) => {
+      const size = physicalSize(p)
+      return Math.abs(p.pos[0]) < 0.3 && size[0] > deckSize[0] * 0.5 &&
+        p.pos[1] - halfExtents(p)[1] < keelTop + gap * 0.4 &&
+        p.pos[1] + halfExtents(p)[1] > deckBottom - gap * 0.4
+    })
+    if (gap > 0.25 && !solid) {
+      const side = out.find((p) => /^(lambung|hull)\b/i.test(p.label))
       const hull = {
         ...deck,
+        ...(side ? { color: side.color, texture: side.texture, textureSlug: side.textureSlug } : {}),
         id: out.length + 1,
         diy: 'Cube',
         label: 'Lambung utama',

@@ -6,7 +6,7 @@ import { fitShip } from './ship-fit.js'
 import { joinGlazing, orientProfiles, formulaProfiles, orientAxles } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
-import { construction, audit, inspection, looseParts, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs } from './geometry.js'
+import { construction, audit, inspection, looseParts, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
 
 export async function build({
@@ -226,6 +226,12 @@ export async function build({
   }
   signal.throwIfAborted()
   report({ type: 'fit', count: result.parts.length, total: result.parts.length, label: null })
+  const deduped = dedupeParts(result.parts)
+  if (deduped !== result.parts) {
+    result.original ??= result.parts
+    note += ' ' + (result.parts.length - deduped.length) + ' bagian duplikat persis dibuang.'
+    result.parts = validateParts(deduped)
+  }
   const labeled = relabelDirections(result.parts, brief)
   const relabeled = /\b\d+\s*(bagian|parts?|komponen)\b/i.test(brief) ? labeled : completePairs(labeled, brief)
   if (relabeled !== result.parts) {
