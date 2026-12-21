@@ -1,3 +1,4 @@
+import { wheelWarnings } from './wheel-openings.js'
 import { measuredBox, surfaceGap } from './surface-bounds.js'
 import { closeGroups, supportChanges } from './contact-fit.js'
 import { panelChanges, separateSlats, ornamentChanges, preservesJoints } from './panel-fit.js'
@@ -118,7 +119,21 @@ function supported({ connected, links }) {
 export function dedupeParts(parts) {
   const seen = new Set()
   const out = parts.filter((p) => {
-    const key = JSON.stringify([p.diy, p.pos, p.scale, p.rot, p.color, p.texture])
+    let orientation = p.rot
+    const box = ['Cube','Square board'].includes(p.diy)
+    if (p.texture === 'No texture' && (box || ['Cylinder','Circle','Tube','Thin Hollow Cylinder','Thick Hollow Cylinder','Ring','Thin Ring','Thick Ring'].includes(p.diy))) {
+      // Opposite axle directions represent the same untextured wheel.
+      // Preserve roll on elliptical sections by retaining both radial axes.
+      const matrix = new T.Matrix4().makeRotationFromEuler(new T.Euler(...p.rot.map(T.MathUtils.degToRad)))
+      const axis = i => {
+        const v = new T.Vector3().setFromMatrixColumn(matrix,i)
+        if (v.toArray().find(x=>Math.abs(x)>.000001)<0) v.negate()
+        return v.toArray().map(x=>+x.toFixed(6))
+      }
+      orientation = box ? [axis(0),axis(1),axis(2)] : [axis(1), ...(p.scale[0]===p.scale[2] ? [] : [axis(0)])]
+    }
+    const key = JSON.stringify([p.diy, p.pos, p.scale, orientation, p.color, p.textureSlug, p.tilingMode,
+      p.tilingValue,p.tilingX,p.tilingY,p.offsetX,p.offsetY])
     if (seen.has(key)) return false
     seen.add(key)
     return true
@@ -358,6 +373,7 @@ export function looseParts(parts) {
 export function inspection(parts) {
   const warnings = audit(parts)
   if (parts.length > 300) return warnings
+  warnings.push(...wheelWarnings(parts))
   const flagged = new Set(warnings.filter(w => !w.other).map(w => w.id))
   for (const p of looseParts(parts)) {
     if (!flagged.has(p.id))
@@ -515,17 +531,22 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
       const rgb = new T.Color(parts[i].id === selected ? '#3d4ad6' : parts[i].color).convertLinearToSRGB()
       const attr = g.getAttribute('position')
       const points = []
+      const normals = g.getAttribute('normal')
+      const normalMatrix = new T.Matrix3().getNormalMatrix(m)
+      const n = new T.Vector3()
       for (let j = 0; j < attr.count; j++) {
         const v = new T.Vector3().fromBufferAttribute(attr, j).applyMatrix4(m)
         // Rasterize at pixel centers, matching WebGL at shared panel edges.
         const mid = (width - 1) / 2
-        points.push([mid + v.x * scale, mid - v.y * scale, v.z * scale])
+        n.fromBufferAttribute(normals,j).applyNormalMatrix(normalMatrix)
+        const light = 195 + 60 * Math.sign(n.z || 1) * (-.4*n.x + .72*n.y + .45*n.z)
+        points.push([mid + v.x * scale, mid - v.y * scale, v.z * scale, light])
       }
       const id = (j) => (g.index ? g.index.getX(j) : j)
       for (let j = 0; j < (g.index?.count ?? attr.count); j += 3) {
-        const [x, y, z] = points[id(j)],
-          [x1, y1, z1] = points[id(j + 1)],
-          [x2, y2, z2] = points[id(j + 2)]
+        const [x, y, z, l0] = points[id(j)],
+          [x1, y1, z1, l1] = points[id(j + 1)],
+          [x2, y2, z2, l2] = points[id(j + 2)]
         const a = x1 - x,
           b = y1 - y,
           c = z1 - z,
@@ -534,10 +555,6 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
           f = z2 - z
         const det = a * e - b * d
         if (Math.abs(det) < 0.00001) continue
-        const nx = b * f - c * e,
-          ny = c * d - a * f
-        const light =
-          205 + (50 * Math.sign(det) * (-0.4 * nx - 0.72 * ny + 0.45 * det)) / Math.hypot(nx, ny, det)
         const maxX = Math.min(width - 1, Math.max(x, x1, x2)),
           maxY = Math.min(width - 1, Math.max(y, y1, y2))
         const minX = Math.max(0, Math.ceil(Math.min(x, x1, x2)))
@@ -550,6 +567,7 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
               h = z + u * c + v * f
             if (h <= depth[at]) continue
             depth[at] = h
+            const light = l0 + u*(l1-l0) + v*(l2-l0)
             bytes[at * 4] = rgb.r * light
             bytes[at * 4 + 1] = rgb.g * light
             bytes[at * 4 + 2] = rgb.b * light

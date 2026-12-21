@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
 import { DIY_DISPLAY_CATALOG, makeDiyMesh } from './diy.js'
-import { build } from './pipeline.js'
+import { build, refineSaved } from './pipeline.js'
 import { inspection, reference } from './geometry.js'
 import { clipboardImageFile } from '../lib/clipboard-image.js'
 import { FlatView, Options, PartEditor } from './Tools.jsx'
@@ -641,6 +641,7 @@ export default function App() {
   const [imageError, setImageError] = useState('')
   const [reading, setReading] = useState(false)
   const [draft, setDraft] = useState(null)
+  const [fitNotice,setFitNotice] = useState('')
   const [editing, setEditing] = useState(null)
   const editor = useRef(null),
     checks = useRef(null)
@@ -1029,12 +1030,24 @@ export default function App() {
           />
         )}
       </dialog>
-      <dialog ref={checks} className="checks">
+      <dialog ref={checks} className="checks" onClose={()=>setFitNotice('')}>
         <button onClick={() => checks.current.close()}>Tutup</button>
         <h2>Pemeriksaan bagian</h2>
         <p>
           Perkiraan dari bentuk, jarak, dan sambungan ke tanah. Pilih peringatan untuk melihat bagiannya.
         </p>
+        {parts.length <= 300 && model.source !== 'draft' && !parts.some(p=>p.locked || p.module) && (
+          <button className="primary" onClick={()=>{
+            const updated=refineSaved(model)
+            if (!updated) {
+              setFitNotice('Tidak ada penyesuaian aman yang ditemukan.')
+              return
+            }
+            checks.current.close()
+            record(updated,'Sambungan dirapikan. Versi sebelumnya tetap tersedia di chat.')
+          }}>Rapikan sambungan</button>
+        )}
+        {fitNotice && <p role="status">{fitNotice}</p>}
         {!issues.length && <p>Tidak ada peringatan.</p>}
         {issues.slice(0, 100).map((x) => (
           <button

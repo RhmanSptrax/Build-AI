@@ -1,3 +1,4 @@
+import { fitWheelOpenings } from './wheel-openings.js'
 import { fitCarEnvelope } from './car-envelope.js'
 import { fitCoupe } from './coupe-fit.js'
 import { DEFAULT_MODEL, effortFor, qualityFloors } from '../lib/model.js'
@@ -423,6 +424,13 @@ export async function build({
     result.parts = validateParts(shipRefit)
   }
   // A late review or a new shell can invalidate an earlier alignment.
+  const openings = fitWheelOpenings(result.parts, description)
+  if (openings !== result.parts && looseParts(openings).length <= looseParts(result.parts).length &&
+      inspection(openings).length <= inspection(result.parts).length) {
+    result.original ??= result.parts
+    result.parts = openings
+    note += ' Panel bodi mengikuti bukaan roda.'
+  }
   const finalFit = alignPairs(fitPanels(result.parts, quality, description), description)
   if (finalFit !== result.parts && looseParts(finalFit).length <= looseParts(result.parts).length &&
       inspection(finalFit).length <= inspection(result.parts).length) {
@@ -440,4 +448,26 @@ export async function build({
   }
   delete result.grid
   return { result, note: note.trim() }
+}
+
+// Reapply the geometry checks to a saved model. No AI request and no
+// template. The caller records a separate, reversible history entry.
+export function refineSaved(model) {
+  const {parts,quality='Detail'}=model
+  if (!parts.length || parts.length>300 || parts.some(p=>p.locked || p.module) || model.source==='draft') return
+  const description=[model.brief,model.title].filter(Boolean).join(' ')
+  const countRequested=/\b\d+\s*(bagian|parts?|komponen)\b/i.test(description)
+  const original=countRequested ? parts : dedupeParts(parts)
+  const openings=fitWheelOpenings(original,description)
+  const safe=(source,trial)=>trial!==source && looseParts(trial).length<=looseParts(source).length &&
+    inspection(trial).length<=inspection(source).length
+  const repaired=safe(original,openings)?openings:original
+  const aligned=alignPairs(fitPanels(repaired,quality,description),description)
+  let updated=safe(repaired,aligned)?aligned:repaired
+  if (updated===parts) return
+  if (updated.length!==parts.length) {
+    if (parts.some(p=>p.anchor)) updated=construction(updated)
+    updated=updated.map((p,i)=>({...p,id:i+1,uid:i+1}))
+  }
+  return {...model,parts:updated,source:'manual',aiModel:undefined,original:undefined,changed:undefined}
 }

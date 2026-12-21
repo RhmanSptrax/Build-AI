@@ -24,7 +24,9 @@ export function FlatView({ parts, progress, selected, commands }) {
       mount.current.replaceChildren()
       return
     }
-    const canvas = render(parts.slice(0, n), [angle], 510, selected)
+    // Supersample the finished preview. Keep playback and large maps light.
+    const size = Math.min(1536, Math.max(640, Math.ceil(mount.current.clientHeight * 2)))
+    const canvas = render(parts.slice(0, n), [angle], n === parts.length && n <= 300 ? size : 510, selected)
     canvas.style.transform = 'scale(' + zoom + ')'
     mount.current.replaceChildren(canvas)
   }, [parts, n, angle, selected, zoom, commands])

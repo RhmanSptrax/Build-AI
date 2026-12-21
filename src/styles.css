@@ -543,7 +543,7 @@ dialog input {
 .welcome .ideas {
   justify-content: center;
 }
-.welcome h2 {
+.welcome .intro h2 {
   font-size: clamp(26px, 4vw, 38px);
 }
 .welcome .intro p {

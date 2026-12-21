@@ -82,3 +82,7 @@ Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON t
 ### DeepSeek dan anggaran token
 
 DeepSeek V4.1 Flash adalah satu-satunya model server. Batas permintaan penyusunan dan revisi adalah 384.000 token. Penyedia dan batas waktu fungsi 300 detik tetap berlaku. Low, High dan Max menggunakan rencana ukuran terpisah hingga 1.024, 1.536 dan 2.048 token selama 15, 20 dan 25 detik. Cepat dengan Low langsung menyusun. Jika rencana tidak lengkap, proses berlanjut dengan permintaan pengguna. Penalaran panjang dimatikan saat menulis koordinat. Analisis gambar, edit satu bagian dan tinjauan masing-masing memiliki batas 4.096, 8.192 dan 16.384 token.
+
+### Merapikan model tersimpan
+
+Buka **Cek bagian** lalu **Rapikan sambungan** untuk memeriksa model yang sudah selesai tanpa memakai token tambahan. Perubahan disimpan sebagai versi baru. Fitur ini dilewati untuk draf, peta berulang, model di atas 300 bagian dan model dengan bagian terkunci. Pada mobil simetris, pemeriksaan dapat memisahkan panel datar yang menutup sisi ban dan menyesuaikan spakbor memakai ukuran poros yang tersedia.
