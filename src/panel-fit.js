@@ -189,6 +189,7 @@ export function panelChanges(parts, quality, phase) {
       if (phase === 'seam' && !b.part.locked && b.part.id > a.part.id) continue
       if (phase === 'mount' && b.panel && b.size[b.thin] < 1.3 * a.size[a.thin]) continue
       const fit = phase === 'seam' ? seam(a, b, tolerance)
+        : phase === 'inset' ? insetPanel(a,b,tolerance,angle)
         : phase === 'backing' ? backing(a,b,tolerance) : mount(a, b, tolerance, angle)
       if (fit && (!best || fit.error < best.error)) best = fit
     }
@@ -317,4 +318,42 @@ export function fitDeck(parts, description) {
     scale:diyScale(row.d,row.size),label:deck.label.slice(0,50)+' '+(i+1),
     id:i ? parts.length+i : deck.id}))
   return [...parts.map(p=>p === deck ? pieces[0] : p),...pieces.slice(1)]
+}
+
+// Seat a decorative panel inside a known rectangular face, in that face's
+// own coordinate system. Never flatten an intentional lip or an overhang.
+function insetPanel(a, b, tolerance, angle) {
+  if (!['Cube','Square board'].includes(b.part.diy) ||
+      !/\b(lis|trim|strip|garis|aksen|stiker|decal|emblem|kisi|ventilasi|panel pintu|ornamen|pelat|plat|badge|inlay)\b/i.test(a.part.label) ||
+      /menonjol|overhang|spoiler|splitter|lisplang/i.test(a.part.label)) return
+  const n = a.thin
+  const thickness = a.size[n]
+  const delta = a.mesh.position.clone().sub(b.mesh.position)
+  const local = a.basis.map(u => b.basis.findIndex(v => Math.abs(u.dot(v)) > Math.cos(angle)))
+  if (local.includes(-1) || new Set(local).size !== 3) return
+  const face = local[n]
+  if (b.size[face] < thickness * 1.25) return
+  const signed = delta.dot(b.basis[face])
+  const offset = Math.abs(signed) - (b.size[face]+thickness)/2
+  if (offset < -thickness*.65 || offset > tolerance) return
+  const size = [...a.size]
+  const pos = b.mesh.position.clone()
+  const basis = local.map((k,i) => b.basis[k].clone().multiplyScalar(Math.sign(a.basis[i].dot(b.basis[k]))))
+  let excess = 0
+  for (const i of axes) {
+    if (i === n) continue
+    const k = local[i], span = b.size[k], value = delta.dot(b.basis[k])
+    const over = Math.abs(value) + (size[i] - span)/2
+    if (over > Math.min(tolerance*2, span*.16, size[i]*.45)) return
+    excess += Math.max(0,over)
+    size[i] = Math.min(span,size[i])
+    const room = (span-size[i])/2
+    pos.addScaledVector(b.basis[k], T.MathUtils.clamp(value, -room, room))
+  }
+  const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(...basis))
+  const tilt = q.angleTo(a.mesh.quaternion)
+  if (tilt > angle || (excess < .00005 && tilt < .0001)) return
+  pos.addScaledVector(b.basis[face], Math.sign(signed)*((b.size[face]+thickness)/2-Math.min(.002,thickness*.05)))
+  return { error: excess + Math.abs(offset) + tilt*.1, pos: pos.toArray().map(rounded),
+    rot: degrees(q), scale: diyScale(a.part.diy, size) }
 }

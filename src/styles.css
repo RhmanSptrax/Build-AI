@@ -601,12 +601,6 @@ dialog input {
 .build-status button{padding:6px 10px;font-size:12px;flex:none}
 .build-status .slow{color:#924514}
 .done{display:block;color:#147355;font-weight:600;margin-top:4px}
-.options{margin:6px 0;flex-wrap:wrap}
-.options label,.options select{border:1px solid var(--line);padding:6px 10px;border-radius:10px;font-weight:600;color:#503abe;font-size:12px;cursor:pointer}
-.options input{position:absolute;width:1px;height:1px;opacity:0}
-.options label:focus-within{outline:2px solid var(--accent)}
-.options img{width:34px;height:30px;object-fit:contain;vertical-align:middle}
-.composer>small{font-size:11px;display:block}
 .flat{height:100%;display:grid;place-items:center;overflow:hidden;cursor:pointer}
 .flat canvas{position:absolute;height:100%;max-width:100%;object-fit:contain}
 .flat:after{content:'Tampilan ringan · Ketuk untuk memutar';position:absolute;top:6px;left:10px;font-size:11px}
@@ -615,17 +609,15 @@ dialog input {
 .checks button,.editor select{display:block;margin:6px 0}
 .editor>div>div{display:flex;gap:8px}
 .editor label{margin:5px 0 12px}
-.editor>div>.palette{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;max-height:240px;overflow-y:auto;margin:6px 0 12px;padding:8px;background:#5b6068;border-radius:12px}
+.editor>details>.palette{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;max-height:240px;overflow-y:auto;margin:6px 0 12px;padding:8px;background:#f1f3f9;border-radius:12px}
 .palette button{aspect-ratio:1;border:2px solid transparent;border-radius:7px;padding:0;cursor:pointer}
-.palette button.sel{border-color:#ffd23e;outline:2px solid #fff}
-.editor>div>.textures{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:300px;overflow-y:auto;margin:6px 0 12px;padding:10px;background:#5b6068;border-radius:12px}
-.textures button{border:2px solid transparent;border-radius:10px;padding:4px;background:transparent;color:#fff;cursor:pointer;font-size:11px;line-height:1.25}
+.palette button.sel{border-color:white;outline:2px solid var(--accent)}
+.editor>details>.textures{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:300px;overflow-y:auto;margin:6px 0 12px;padding:10px;background:#f1f3f9;border-radius:12px}
+.textures button{border:2px solid transparent;border-radius:10px;padding:4px;background:white;color:#303653;cursor:pointer;font-size:11px;line-height:1.25}
 .textures button img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block}
-.textures button.sel{border-color:#ffd23e;outline:2px solid #fff}
+.textures button.sel{border-color:white;outline:2px solid var(--accent)}
 .guide button{padding:7px;margin:2px}
 @media(max-width:760px){aside{height:clamp(490px,68dvh,680px)}.head button{font-size:11px;padding:7px}}
-.review-choice{display:flex;align-items:center;gap:4px;margin:6px 0}
-.options select{max-width:46%;padding:6px 5px}
 .composer{max-height:70%;overflow:auto}
 .composer>.pasted-image{display:block;position:relative;width:fit-content;margin:10px 0 0}
 .pasted-image img{width:88px;height:66px;object-fit:cover;border-radius:12px;border:1px solid var(--line);display:block}
@@ -655,3 +647,75 @@ dialog input[hidden] { display: none; }
 .archive > div:first-child { flex-wrap: wrap; }
 .archive > div:first-child h2 { flex: none; white-space: nowrap; overflow-wrap: normal; }
 .archive > div:first-child button { flex: none; white-space: nowrap; overflow-wrap: normal; }
+
+/* Chat and build controls */
+.welcome .messages:has(.intro){display:grid;align-items:center}
+.welcome .intro{margin:0 auto;max-width:540px}
+.stack-mark{width:88px;display:block;margin:auto}
+.welcome .intro h2{font-size:clamp(24px,3.2vw,34px);letter-spacing:-1.1px;margin:12px 0 10px}
+.welcome .intro p{max-width:390px;line-height:1.65}
+.welcome .ideas{max-width:440px;margin:22px auto 0;gap:8px}
+.ideas button{font-weight:500;color:#474563;padding:9px 13px}
+.welcome aside{box-shadow:0 16px 55px #38238a0b}
+.welcome .composer{margin:18px 24px 24px;padding:14px 16px}
+.composer{container-type:inline-size;box-shadow:0 3px 16px #29198008;padding:12px}
+.composer:focus-within{box-shadow:0 0 0 3px #ebe6ff}
+.composer textarea{margin:5px 0 14px;min-height:52px;padding:0 3px;font-size:15px;line-height:1.55}
+.composer>label{display:flex;align-items:center;gap:6px;padding-bottom:10px;font-weight:600}
+.composer>.build-actions{justify-content:flex-start;gap:7px}
+.build-actions button,.upload{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;padding:8px 10px;font-size:12px;line-height:18px;border-radius:10px;font-weight:600}
+.upload{border:1px solid var(--line);cursor:pointer;color:#46526a}
+.upload input{position:absolute;width:1px;height:1px;opacity:0}
+.upload:focus-within,button:focus-visible,summary:focus-visible{outline:3px solid #9984ff;outline-offset:2px}
+.build-config{border-color:transparent;background:#f3f0ff;color:#563aca}
+.build-actions small{margin-left:auto;white-space:nowrap;font-size:11px;font-variant-numeric:tabular-nums}
+.build-actions .primary{padding:9px 15px}
+.over-limit{color:#bb303f}
+.build-settings{padding:24px;width:min(420px,94vw);max-height:92dvh;color:inherit}
+.build-settings::backdrop{backdrop-filter:blur(4px)}
+.setting-title{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px}
+.setting-title small{display:block;color:var(--accent);font-weight:600;margin-top:4px}
+.setting-title button{font-size:22px;line-height:1;padding:5px 9px;color:#59607a}
+.build-settings fieldset{border:0;padding:0;margin:18px 0}
+.build-settings legend,.build-settings label{font-weight:600;font-size:14px;padding:0;color:inherit}
+.segments{display:flex;gap:3px;background:#f1f3f9;border-radius:12px;padding:4px;margin:8px 0}
+.segments button{flex:1;border:none;background:none;color:#54617c}
+.segments button[aria-pressed=true]{background:white;color:#5537cd;box-shadow:0 1px 5px #33245c20}
+.build-settings small{display:block;line-height:1.55;font-weight:400}
+.build-settings .setting-switch{display:flex;align-items:center;justify-content:space-between;gap:20px;cursor:pointer;border-top:1px solid var(--line);padding:14px 0;margin:0}
+.setting-switch input{appearance:none;flex:none;width:38px;height:22px;margin:0;padding:3px;border:0;border-radius:20px;background:#c7cede;cursor:pointer}
+.setting-switch input:checked{background:var(--accent)}
+.setting-switch input:before{content:'';display:block;width:16px;height:16px;border-radius:50%;background:white}
+.setting-switch input:checked:before{transform:translateX(16px)}
+.setting-cost{background:#f6f5ff;padding:9px;border-radius:8px;text-align:center}
+.build-settings>.primary{width:100%;margin-top:14px}
+.result summary{font-size:12px;color:#5747a9;cursor:pointer}
+.usage .done{font-size:12px;font-weight:400;color:#515c71}
+@container (max-width:380px){
+  .build-actions .primary span{display:none}
+  .build-actions .primary{padding:9px}
+  .build-actions .build-config,.upload{gap:4px;padding:8px 6px}
+  .composer>.build-actions{gap:4px}
+}
+@container (max-width:285px){
+  .build-actions small:not(.over-limit){display:none}
+  .build-actions .primary{margin-left:auto}
+  .build-config svg{display:none}
+}
+@media(max-width:760px){
+  .welcome .composer{margin:10px;padding:10px}
+  .welcome .ideas{margin-top:16px}
+  .stack-mark{width:67px}
+  .composer textarea{font-size:16px}
+  .build-settings{padding:18px}
+}
+@media(max-height:690px){.stack-mark{width:52px}.welcome .ideas{margin-top:12px}}
+.editor h2 {margin-top:14px}
+.editor summary,.build-notes summary {cursor:pointer;font-size:13px;color:#493999;font-weight:600}
+.editor summary i {display:inline-block;width:16px;height:16px;border:1px solid var(--line);border-radius:5px;margin:0 8px;vertical-align:middle}
+.editor details {margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.editor>div {margin:12px 0;font-size:13px;font-weight:600}
+.editor>div label {flex:1;margin:4px 0}
+.editor>button,.editor select {width:100%}
+.editor>button.primary {margin:6px 0 10px}
+.editor .tiling label {margin-top:10px}

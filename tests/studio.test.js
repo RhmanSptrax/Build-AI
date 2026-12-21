@@ -36,8 +36,8 @@ test('References are inline JPEG only, no remote URLs', () => {
   assert.throws(() => cleanJob({ review: true, base: parts }))
 })
 test('Quality controls the server generation budget', () => {
-  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'low')
-  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'low')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'none')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'none')
   assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /120-180/)
 })
 test('Compact output streams validated geometry', () => {
@@ -159,13 +159,13 @@ test('Floating vehicle is grounded as a unit, preserving intentional flight', ()
   assert.equal(groundVehicle(floating, 'mobil terbang'), floating)
 })
 
-test('GLM quality and reasoning are independent', () => {
+test('DeepSeek quality and reasoning are independent', () => {
   for (const effort of ['low', 'high', 'max', 'none']) {
     const job = cleanJob({ quality: 'Ultra', effort })
-    assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, effort === 'none' ? 'low' : effort)
+    assert.equal(job.effort, effort === 'none' ? 'low' : effort)
     assert.match(taskMessages('roda', job)[0].content, /120-180/)
   }
-  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'low')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'none')
   assert.throws(() => cleanJob({ effort: 'unsupported' }))
 })
 test('Repeated detail positions match between streaming and finished build', async () => {

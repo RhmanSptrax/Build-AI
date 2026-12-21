@@ -1,3 +1,4 @@
+import { measuredBox, surfaceGap } from './surface-bounds.js'
 import { closeGroups, supportChanges } from './contact-fit.js'
 import { panelChanges, separateSlats, ornamentChanges, preservesJoints } from './panel-fit.js'
 import * as T from 'three'
@@ -27,9 +28,9 @@ function shape(p, padding = .018) {
     .multiply(new T.Vector3(...p.scale))
     .multiplyScalar(0.5)
   const axes = new T.Matrix3().setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(rot))
-  const bounds = g.boundingBox.clone().applyMatrix4(matrix)
+  const bounds = measuredBox(p, g, matrix)
   return {
-    matrix,
+    name: p.diy, matrix,
     g,
     bounds,
     outer: new OBB(center, size.clone().addScalar(padding), axes),
@@ -53,7 +54,8 @@ function archClearance(arch, tyre) {
 function substantial(a, b) {
   // Concentric details (hub inside tyre, lamp inside housing) share
   // space on purpose; only offset overlaps are suspicious.
-  if (a.outer.center.distanceTo(b.outer.center) <= 0.03) return false
+  if (a.outer.center.distanceTo(b.outer.center) <= 0.03 &&
+      !(['Cube','Square board'].includes(a.name) && ['Cube','Square board'].includes(b.name))) return false
   if (!a.inner.intersectsOBB(b.inner)) return false
   if (archClearance(a,b) || archClearance(b,a)) return false
   const axes = (obb) => [0, 1, 2].map((i) => new T.Vector3().setFromMatrix3Column(obb.rotation, i))
@@ -70,7 +72,7 @@ function substantial(a, b) {
   return true
 }
 // Spatial buckets avoid comparing every window to every other block.
-function contacts(parts, padding = .018, nearLink = false) {
+function contacts(parts, padding = .018) {
   const buckets = new Map()
   const shapes = parts.map(p => shape(p, padding))
   const links = parts.map(() => [])
@@ -93,16 +95,8 @@ function contacts(parts, padding = .018, nearLink = false) {
     for (const j of candidates) {
       if (shapes[j].bounds.min.y > max.y + 0.08 || shapes[j].bounds.max.y < min.y - 0.08) continue
       const b = shapes[j]
-      if (!a.outer.intersectsOBB(b.outer)) {
-        // Near contact (<=12 cm AABB gap) still supports: hull shells and
-        // layered panels are routinely written a few centimetres apart,
-        // and reporting the whole model as floating helps nobody. The
-        // strict looseParts graph keeps its own tight tolerance.
-        if (!nearLink) continue
-        const gap = ['x', 'y', 'z'].some((axis) =>
-          a.bounds.min[axis] > b.bounds.max[axis] + .12 || b.bounds.min[axis] > a.bounds.max[axis] + .12)
-        if (gap) continue
-      }
+      if (!a.outer.intersectsOBB(b.outer)) continue
+      if (parts.length <= 300 && surfaceGap(a, b, 2 * padding + .000001)) continue
       links[i].push(j)
       links[j].push(i)
       if (padding === .018 && substantial(a, b))
@@ -133,7 +127,7 @@ export function dedupeParts(parts) {
 }
 
 export function audit(parts) {
-  const graph = contacts(parts, .018, true)
+  const graph = contacts(parts, .018)
   const { shapes, issues } = graph
   const connected = supported(graph)
   parts.forEach((p, i) => {
@@ -170,8 +164,8 @@ export function alignPairs(parts, brief) {
   for (const [a, b] of pairs(parts)) {
     const error = mismatch(a, b)
     const angle = angleError(a, b)
-    const adjust = angle > .001 && angle <= 3
-    if (a.locked || b.locked || (error < .001 && !adjust) || error > Math.min(.12, Math.abs(a.pos[0]) * .18)) continue
+    const adjust = angle > .001 && angle <= 8
+    if (a.locked || b.locked || a.module || b.module || (error < .001 && !adjust) || error > Math.min(.12, Math.abs(a.pos[0]) * .18)) continue
     if (a.scale.some((v, i) => Math.abs(v - b.scale[i]) > .001)) continue
     const [x, y, z] = a.pos.map((v, i) => +((v + (i ? 1 : -1) * b.pos[i]) / 2).toFixed(6))
     changes.push({ id: a.id, pos: [x, y, z] }, { id: b.id, pos: [-x, y, z], ...(adjust ? { rot: mirroredPart(a).rot } : {}) })
@@ -403,7 +397,8 @@ export function fitPanels(parts, quality, description = '') {
   const passes = quality === 'Ultra' ? 3 : quality === 'Detail' ? 2 : 1
   for (let pass = 0; pass < passes; pass++) {
     const previous = fitted
-    for (const phase of ['backing', 'mount', 'seam']) {
+    for (const phase of ['backing', 'inset', 'mount', 'seam']) {
+      if (phase === 'inset' && /menonjol|overhang|menjorok/i.test(description)) continue
       const changes = panelChanges(fitted, quality, phase)
       if (!changes.length) continue
       const candidate = corrected(fitted, changes)
@@ -448,6 +443,46 @@ export function corrected(parts, changes) {
     after.filter((x) => !x.other).length <= before.filter((x) => !x.other).length
     ? proposed
     : parts
+}
+
+// Additional detail must join the existing model, not just the ground.
+// Keep base IDs stable while checking a whole chain of new attachments.
+export function attachedDetails(parts, additions, quality, description) {
+  if (!parts.length || !additions.length) return parts
+  const start = parts.length
+  const proposed = additions.slice(0, 300-start).map((p,i) => ({ ...p, id:start+i+1 }))
+  // Lock the existing assembly, including deliberate negative space.
+  const fixed = parts.map(p => ({ ...p, locked:true }))
+  const candidate = fitPanels([...fixed, ...proposed], quality, description)
+  const graph = contacts(candidate,.00025)
+  const { shapes, links } = graph
+  const box = new T.Box3()
+  const accepted = new Set()
+  const rejected = new Set()
+  for (let i=0;i<start;i++) {
+    accepted.add(i)
+    box.union(shapes[i].bounds)
+  }
+  const dimensions = box.getSize(new T.Vector3())
+  const floor = Math.min(-.002, box.min.y - .002)
+  box.expandByVector(dimensions.multiplyScalar(.055).clampScalar(.015, .16))
+  for (let i=start; i<candidate.length; i++) {
+    const a = shapes[i]
+    if (!box.containsBox(a.bounds) || a.bounds.min.y < floor) rejected.add(i)
+  }
+  for (const issue of contacts(candidate).issues) if (issue.id>start) rejected.add(issue.id-1)
+  // Reject buried boxes and layers coincident with a support's outer face.
+  for (let i=start;i<candidate.length;i++) {
+    for (const j of links[i]) {
+      if (j>=i || rejected.has(j) || !['Cube','Square board'].includes(candidate[j].diy)) continue
+      const parent = shapes[j], child = shapes[i]
+      const local = child.g.boundingBox.clone().applyMatrix4(parent.matrix.clone().invert().multiply(child.matrix))
+      if (parent.g.boundingBox.clone().expandByScalar(.00001).containsBox(local)) rejected.add(i)
+    }
+  }
+  for (const i of accepted) for (const j of links[i]) if (!rejected.has(j)) accepted.add(j)
+  const fresh = candidate.slice(start).filter((_,i) => accepted.has(start+i))
+  return fresh.length ? [...parts,...fresh.map((p,i)=>({...p,id:start+i+1}))] : parts
 }
 
 // Orthographic depth-buffer renderer for visual checks and devices without WebGL.

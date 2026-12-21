@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Vector3, Euler, MathUtils } from 'three'
 import { expandRow, parseModelReply } from '../lib/build-core.js'
 import { physicalSize, recipe } from '../lib/recipe.js'
-import { DEFAULT_MODEL as GLM_MODEL, DEEPSEEK_MODEL } from '../lib/model.js'
+import { DEFAULT_MODEL } from '../lib/model.js'
 import { tracker } from '../lib/live.js'
 import { taskMessages } from '../lib/tasks.js'
 import { createGenerateHandler } from '../lib/server-generate.js'
@@ -78,7 +78,7 @@ test('Skill reaches ordinary generations without local example coordinates or de
     assert.equal(system.includes('archFill'),prompt==='mobil balap')
   }
 })
-test('GLM is allowlisted through enhancement and assembly with explicit thinking settings',async()=>{
+test('Only DeepSeek is used for design, planning and assembly',async()=>{
   const calls=[]
   const handler=createGenerateHandler({env:{KELONTONG_API_KEY:'test'},fetchImpl:async(_,opts)=>{
     const body=JSON.parse(opts.body)
@@ -88,29 +88,26 @@ test('GLM is allowlisted through enhancement and assembly with explicit thinking
   }})
   const res={setHeader(){},end(body){this.body=JSON.parse(body)}}
   const send=model=>handler({method:'POST',body:{model,prompt:'mobil sport',quality:'Ultra',effort:'high',enhance:true}},res)
-  await send(GLM_MODEL)
-  assert.equal(res.body.model,GLM_MODEL)
+  await send(DEFAULT_MODEL)
+  assert.equal(res.body.model,DEFAULT_MODEL)
   assert.equal(res.body.parts.length,14)
-  assert.equal(calls.length,2)
-  assert.ok(calls.every(c=>c.model===GLM_MODEL))
+  assert.equal(calls.length,3)
+  assert.ok(calls.every(c=>c.model===DEFAULT_MODEL))
   assert.equal(calls[0].reasoning_effort,'low')
-  assert.ok(calls.every(c=>c.thinking?.type !== 'disabled'))
   assert.equal(calls[1].reasoning_effort,'high')
-  assert.equal(calls[1].max_tokens,131072)
-  await send(DEEPSEEK_MODEL)
-  assert.equal(calls[3].model,DEEPSEEK_MODEL)
-  assert.equal(calls[3].max_tokens,32768)
+  assert.equal(calls[2].thinking.type,'disabled')
+  assert.equal(calls[2].max_tokens,384000)
   await send('__proto__')
   assert.equal(res.statusCode,400)
-  assert.equal(calls.length,4)
+  assert.equal(calls.length,3)
 })
-test('GLM draft resumes on GLM and comparison never spends on a retry',async t=>{
+test('Draft from an unavailable model continues on DeepSeek without retry',async t=>{
   const models=[]
   t.mock.method(globalThis,'fetch',async(_,opts)=>{
     models.push(JSON.parse(opts.body).model)
     return Response.json({code:'invalid_model',error:'test'},{status:502})
   })
-  await assert.rejects(build({brief:'mobil',resume:{aiModel:GLM_MODEL,parts:expandRow(rim)},aiModel:DEEPSEEK_MODEL,
+  await assert.rejects(build({brief:'mobil',resume:{aiModel:"archived-model",parts:expandRow(rim)},aiModel:DEFAULT_MODEL,
     quality:'Ultra',signal:new AbortController().signal,report(){},preview(){},singleAttempt:true}))
-  assert.deepEqual(models,[GLM_MODEL])
+  assert.deepEqual(models,[DEFAULT_MODEL])
 })

@@ -47,7 +47,7 @@ test('GET status tidak membocorkan key', async () => {
   await handler(req({ method: 'GET', body: undefined }), res)
   assert.equal(res.statusCode, 200)
   assert.equal(res.json().configured, true)
-  assert.equal(res.json().model, 'glm-5.3-flash')
+  assert.equal(res.json().model, 'deepseek-v4.1-flash')
   assert.ok(!res.body.includes('rahasia'))
 })
 
@@ -112,8 +112,8 @@ test('generate valid: nama DIY di luar katalog dibuang backend', async () => {
   assert.match(instruction, /Cube adalah pilihan terakhir/)
   assert.match(instruction, /ramp cekung berujung runcing/)
   assert.doesNotMatch(instruction, /KELONTONG_API_KEY|npm test|push commit/)
-  assert.equal(JSON.parse(seen.opts.body).model, 'glm-5.3-flash')
-  assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'low')
+  assert.equal(JSON.parse(seen.opts.body).model, 'deepseek-v4.1-flash')
+  assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'none')
   assert.equal(JSON.parse(seen.opts.body).temperature, 0.2)
   assert.equal(seen.opts.headers.Authorization, 'Bearer k')
   const body = res.json()
@@ -177,7 +177,7 @@ test('prompt kosong dan kepanjangan ditolak sebelum provider', async () => {
   assert.equal(called, 0)
 })
 
-test('One direct generation call, no separate planning loop', async () => {
+test('Explicit reasoning uses one bounded plan, then one direct assembly', async () => {
   for (const effort of ['none', 'low', 'high', 'max']) {
     const sent = []
     const handler = createGenerateHandler({
@@ -195,24 +195,27 @@ test('One direct generation call, no separate planning loop', async () => {
     const res = mockRes()
     await handler(req({ body: { prompt: 'Rumah', quality: 'Ultra', effort } }), res)
     assert.equal(res.statusCode, 200)
-    assert.equal(sent.length, 1)
-    assert.equal(sent[0].max_tokens, 131072)
-    assert.equal(sent[0].reasoning_effort, effort === 'none' ? 'low' : effort)
-    assert.notEqual(sent[0].thinking?.type, 'disabled')
-    assert.equal(res.json().planning, undefined)
+    assert.equal(sent.length, effort === 'none' ? 1 : 2)
+    if (effort !== 'none') {
+      assert.equal(sent[0].max_tokens, {low:1024,high:1536,max:2048}[effort])
+      assert.equal(sent[0].reasoning_effort, effort)
+      assert.equal(res.json().planning.state, 'limited')
+    }
+    assert.equal(sent.at(-1).max_tokens, 384000)
+    assert.equal(sent.at(-1).thinking.type, 'disabled')
     assert(!JSON.stringify(sent).includes('PRIVATE'))
     assert(!res.body.includes('PRIVATE'))
   }
 })
 
-test('High reasoning stays selected during assembly', async () => {
+test('High reasoning is used only for planning before the coordinate stream', async () => {
   const calls = [], events = []
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
     fetchImpl: async (_, { body, signal }) => {
       const options = JSON.parse(body)
       calls.push(options.reasoning_effort)
-      assert.equal(options.stream, true)
+      if (!options.stream) return Response.json({choices:[{message:{content:'{}'}}]})
       const content = JSON.stringify({ parts: [
         { d: 'Cylinder', l: 'Ban kiri', p: [-1, .4, 0], s: [.8, .3, .8], r: [0, 0, 90], c: '#1b1b1b', t: 1, n: 'Roda' },
         { d: 'Cylinder', l: 'Ban kanan', p: [1, .4, 0], s: [.8, .3, .8], r: [0, 0, 90], c: '#1b1b1b', t: 1, n: 'Roda' },
@@ -222,10 +225,10 @@ test('High reasoning stays selected during assembly', async () => {
   })
   const res = { setHeader() {}, write(s) { events.push(JSON.parse(s)) }, end() {} }
   await handler(req({ body: { prompt: 'mobil merah', quality: 'Detail', effort: 'high', stream: true } }), res)
-  assert.deepEqual(calls, ['high'])
+  assert.deepEqual(calls, ['high','none'])
   assert(!events.some(e => e.type === 'direct'))
   assert.equal(events.at(-1).result.parts.length, 2)
-  assert.equal(events.at(-1).result.requestedTokens, 131072)
+  assert.equal(events.at(-1).result.requestedTokens, 384000)
 })
 
 test('Once the model starts, a slow stream never restarts or duplicates parts', async () => {
@@ -316,12 +319,12 @@ test('A provider length cutoff reports actual tokens separately from the request
   await handler(req(), res)
   const data = res.json()
   assert.equal(data.code, 'output_limit')
-  assert.equal(data.requestedTokens, 131072)
+  assert.equal(data.requestedTokens, 384000)
   assert.equal(data.usage.output, 32768)
   assert.equal(data.usage.reasoning, 32768)
 })
 
-test('Visual review requests LOW with a dedicated token budget', async () => {
+test('Visual review requests direct output with a dedicated token budget', async () => {
   let options
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
@@ -336,7 +339,7 @@ test('Visual review requests LOW with a dedicated token budget', async () => {
   assert.equal(res.statusCode, 200)
   assert.deepEqual(options.response_format, { type: 'json_object' })
   assert.equal(options.max_tokens, 16384)
-  assert.equal(options.reasoning_effort, 'low')
+  assert.equal(options.reasoning_effort, 'none')
 })
 
 test('Removed models are rejected before contacting the provider', async () => {
@@ -360,22 +363,23 @@ test('Expansion keeps explicit constraints and image reference, and uses the sel
     env: { KELONTONG_API_KEY:'k' },
     fetchImpl: async (_,opts) => {
       sent.push(JSON.parse(opts.body))
-      const content = JSON.stringify(sent.length === 1 ? {detail} : {parts:[{d:'Cube'}]})
+      const content = JSON.stringify(sent.length === 1 ? {detail} : sent.length === 2 ? {size:[3,2,3],groups:[['Atap',[0,1.75,0],[3,.5,3]]]} : {parts:[{d:'Cube'}]})
       return Response.json({choices:[{message:{content}}]})
     },
   })
   const prompt = 'Rumah putih 2 lantai tanpa balkon', reference = 'Atap pelana merah'
   const image = 'data:image/jpeg;base64,/9j/AAA='
   const res = mockRes()
-  await handler(req({body:{prompt,enhance:true,model:'glm-5.3-flash',quality:'Detail',effort:'high',image,reference}}),res)
+  await handler(req({body:{prompt,enhance:true,model:'deepseek-v4.1-flash',quality:'Detail',effort:'high',image,reference}}),res)
   assert.equal(res.statusCode,200)
-  assert.equal(sent.length,2)
-  assert.ok(sent.every(call=>call.model === 'glm-5.3-flash'))
+  assert.equal(sent.length,3)
+  assert.ok(sent.every(call=>call.model === 'deepseek-v4.1-flash'))
   assert.equal(sent[0].max_tokens,1400)
   assert.equal(sent[0].reasoning_effort,'low')
   assert.equal(sent[1].reasoning_effort,'high')
   assert.deepEqual(JSON.parse(sent[0].messages[1].content),{permintaan:prompt,acuan:reference})
-  const [text,picture] = sent[1].messages[1].content
+  const [text,picture] = sent[2].messages[1].content
+  assert.ok(text.text.includes('min') && text.text.includes('max'))
   for (const field of [prompt,detail,reference]) assert.ok(text.text.includes(field))
   assert.equal(picture.image_url.url,image)
 })

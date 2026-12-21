@@ -1,18 +1,17 @@
 import { fitCarEnvelope } from './car-envelope.js'
 import { fitCoupe } from './coupe-fit.js'
-import { DEFAULT_MODEL, modelNames, effortFor, qualityFloors } from '../lib/model.js'
+import { DEFAULT_MODEL, effortFor, qualityFloors } from '../lib/model.js'
 import { fitDeck } from './panel-fit.js'
 import { fitBuilding } from './building-fit.js'
 import { fitShip } from './ship-fit.js'
 import { fitHoodTrim, joinGlazing, orientProfiles, formulaProfiles, orientAxles } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
-import { construction, audit, inspection, looseParts, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
+import { attachedDetails, construction, audit, inspection, looseParts, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
 
 export async function build({
   brief,
-  aiModel: selectedModel,
   quality,
   effort,
   enhance = true,
@@ -28,8 +27,7 @@ export async function build({
   scope,
   resume,
 }) {
-  const candidate = resume?.aiModel ?? selectedModel
-  const aiModel = Object.hasOwn(modelNames, candidate) ? candidate : DEFAULT_MODEL
+  const aiModel = DEFAULT_MODEL
   effort = effortFor(resume?.quality || quality, resume?.effort || effort)
   const invoke = (job, progress, abort = signal) =>
     generateWithBackend(brief, progress, abort, { model: aiModel, effort, ...job })
@@ -215,7 +213,7 @@ export async function build({
   }
   result = {
     ...result,
-    aiModel: result.aiModel || aiModel,
+    aiModel,
     previousUsage,
     enhancement,
     imageUsage,
@@ -318,19 +316,13 @@ export async function build({
     note += ' Tiang, layar, dan tali kapal diluruskan.'
   }
   show(result.parts, result)
-  // Detail completion: a single call routinely stops far below
-  // the quality floor (a 43-part Ultra ship against a 120-180 target), and
-  // the render review may only move existing parts, never add missing ones.
-  // Workspace models reach their quality by iterating; this is the same
-  // loop, bounded: up to two passes that may only add attached detail.
+  // One optional refinement. Part count is a budget, never a goal.
   const floor = qualityFloors[quality] || 0
   const explicitCount = /\b\d+\s*(bagian|parts?|komponen)\b/i.test(brief)
-  // Below ~20 parts the model either built a genuinely simple object or
-  // failed outright; padding either with detail would add junk, not quality.
-  if (!singleAttempt && quality !== 'Cepat' && !explicitCount && !result.grid && result.parts.length >= 20) {
-    for (let pass = 0; pass < 2 && result.parts.length < floor; pass++) {
-      if (signal.aborted) break
-      const needed = floor - result.parts.length
+  if (!singleAttempt && quality !== 'Cepat' && !explicitCount && !result.grid &&
+      result.parts.length >= 20 && result.parts.length < floor && !signal.aborted &&
+      !/sederhana|minimalis|simple|tanpa (detail|ornamen)/i.test(brief)) {
+      const needed = Math.min(quality === 'Ultra' ? 48 : 24, floor - result.parts.length)
       report({ type: 'detail', count: result.parts.length, total: floor, label: null })
       try {
         const extra = await invoke(
@@ -344,23 +336,20 @@ export async function build({
           keys.add(key)
           return true
         })
-        if (additions.length < 5) break
-        result.original ??= result.parts
-        let merged = validateParts([...result.parts, ...additions].slice(0, 300))
-        merged = fitPanels(merged, quality, description)
-        merged = validateParts(fitBuilding(merged, description))
-        merged = validateParts(fitShip(merged, description))
-        const added = merged.length - result.parts.length
-        result.parts = merged
         result.detailUsage = extra.usage || {}
-        note += ' Ditambah ' + added + ' detail khas agar mencapai lantai kualitas ' + quality + '.'
-        show(result.parts, result)
+        const merged = attachedDetails(result.parts, additions, quality, description)
+        if (merged === result.parts) note += ' Detail tambahan tidak lolos pemeriksaan sambungan.'
+        else {
+          result.original ??= result.parts
+          const added = merged.length - result.parts.length
+          result.parts = validateParts(merged)
+          note += ' Ditambah ' + added + ' detail yang tersambung.'
+          show(result.parts, result)
+        }
       } catch (e) {
-        if (signal.aborted) break
-        note += ' Pass penambah detail tidak tersedia. Model tetap disimpan.'
-        break
+        result.detailUsage = e.usage
+        note += ' Detail tambahan tidak tersedia. Model tetap disimpan.'
       }
-    }
   }
   const passes = !reviewEnabled || quality === 'Cepat' ? 0 : quality === 'Ultra' ? 2 : 1
   for (let pass = 1; pass <= passes; pass++) {
@@ -432,6 +421,13 @@ export async function build({
   if (shipRefit !== result.parts) {
     result.original ??= result.parts
     result.parts = validateParts(shipRefit)
+  }
+  // A late review or a new shell can invalidate an earlier alignment.
+  const finalFit = alignPairs(fitPanels(result.parts, quality, description), description)
+  if (finalFit !== result.parts && looseParts(finalFit).length <= looseParts(result.parts).length &&
+      inspection(finalFit).length <= inspection(result.parts).length) {
+    result.original ??= result.parts
+    result.parts = finalFit
   }
   if (building && !result.parts[0].module) result.parts = construction(result.parts)
   if (result.grid && /\b(map|peta|kota|city)\b/i.test(brief)) {

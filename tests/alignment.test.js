@@ -19,7 +19,7 @@ test('All catalog bounds are centered at the requested pivot', () => {
 })
 
 test('Mirrored slopes match reflected vertices after compound rotations', () => {
-  for (const diy of ['Corner wedge', 'Quarter prism', 'Right angle triangle', 'Half U-shaped table']) {
+  for (const diy of ['Corner wedge', 'Quarter prism', 'Right angle triangle', 'Half U-shaped table','Eighth ball']) {
     const [a, b] = decode([diy, 'Atap', -2, 4, 0, 4, 2, 3, 1, [12, 18, 27]], ['mirror', 0, 'x'])
     const attr = diyGeometry(diy).getAttribute('position')
     const vertices = (p) => {

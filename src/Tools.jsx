@@ -1,5 +1,5 @@
-import { maxScale } from '../lib/recipe.js'
-import { modelNames, effortNames, effortFor } from '../lib/model.js'
+import { maxScale, physicalSize, diyScale } from '../lib/recipe.js'
+import { modelNames, DEFAULT_MODEL, effortFor } from '../lib/model.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { render, reference } from './geometry.js'
 import { DIY_CATALOG } from './diy.js'
@@ -31,113 +31,93 @@ export function FlatView({ parts, progress, selected, commands }) {
   return <div className="flat" ref={mount} onClick={() => setAngle((x) => x + Math.PI / 4)} />
 }
 
+function Choice({ title, labels, value, change, hint }) {
+  return <fieldset>
+    <legend>{title}</legend>
+    <div className="segments">
+      {labels.map(([id, name]) =>
+        <button key={id} type="button" aria-pressed={value === id} onClick={() => change(id)}>{name}</button>)}
+    </div>
+    <small>{hint}</small>
+  </fieldset>
+}
+
+function Switch({ label, hint, checked, change }) {
+  return <label className="setting-switch">
+    <span>{label}<small>{hint}</small></span>
+    <input type="checkbox" role="switch" checked={checked} onChange={e => change(e.target.checked)} />
+  </label>
+}
+
 export function Options({
-  aiModel,
-  setAiModel,
-  quality,
-  effort,
-  setEffort,
-  showEnhance,
-  enhance,
-  setEnhance,
-  reviewEnabled,
-  setReviewEnabled,
-  setQuality,
-  image,
-  setImage,
-  busy,
-  setReading,
+  quality, effort, setEffort, showEnhance, enhance, setEnhance,
+  reviewEnabled, setReviewEnabled, setQuality, image, setImage, busy, setReading, children,
 }) {
   const [error, setError] = useState('')
+  const dialog = useRef(null)
+  const level = effortFor(quality, effort)
+  const levels = { low:'Low', high:'High', max:'Max' }
   return (
     <>
-      <div className="options">
-        <select aria-label="Model AI" disabled={busy} value={aiModel} onChange={e => setAiModel(e.target.value)}>
-          {Object.entries(modelNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
-        <select
-          aria-label="Kualitas"
-          disabled={busy}
-          value={quality}
-          onChange={(e) => setQuality(e.target.value)}
-        >
-          {['Cepat', 'Detail', 'Ultra'].map((q) => (
-            <option key={q}>{q}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Tingkat reasoning"
-          value={effort}
-          disabled={busy}
-          onChange={(e) => setEffort(e.target.value)}
-        >
-          {effortNames.map((n) => (
-            <option key={n} value={n}>
-              {n.toUpperCase()}
-            </option>
-          ))}
-        </select>
-        <label>
-          ＋ Gambar
-          <input
-            aria-label="Gambar referensi"
-            type="file"
-            disabled={busy}
+      <div className="build-actions">
+        <label className="upload" title="Unggah gambar atau tempel dengan Ctrl+V">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/>
+            <path d="m4 18 4-4 3 3 6-6 4 4"/>
+          </svg>
+          {image ? 'Ganti' : 'Gambar'}
+          <input aria-label="Gambar referensi" type="file" disabled={busy}
             accept="image/jpeg,image/png,image/webp,image/gif,image/bmp"
-            onChange={async (e) => {
+            onChange={async e => {
               const file = e.target.files[0]
               e.target.value = ''
               if (!file) return
               setReading(true)
               setError('')
-              try {
-                setImage(await reference(file))
-              } catch (err) {
-                setError(err.message)
-              } finally {
-                setReading(false)
-              }
-            }}
-          />
+              try { setImage(await reference(file)) }
+              catch (err) { setError(err.message) }
+              finally { setReading(false) }
+            }} />
         </label>
+        {showEnhance && <button type="button" disabled={busy} className="build-config"
+          aria-haspopup="dialog" title="Pengaturan build" aria-label={'Pengaturan build, ' + quality + ', ' + levels[level]}
+          onClick={() => dialog.current.showModal()}>
+          <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.9" fill="none" aria-hidden="true">
+            <path d="M2 7h4m6 0h10M2 17h10m6 0h4"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
+          </svg>
+          {quality} · {levels[level]}
+        </button>}
+        {children}
       </div>
-      {showEnhance && <label className="review-choice" title="Untuk build baru hingga 12 kata dan 110 karakter">
-        <input type="checkbox" checked={enhance} disabled={busy}
-          onChange={e => setEnhance(e.target.checked)} />
-        Perjelas prompt singkat dengan AI &middot; ekstra token
-      </label>}
-      {quality !== 'Cepat' && (
-        <label className="review-choice">
-          <input
-            type="checkbox"
-            disabled={busy}
-            checked={reviewEnabled}
-            onChange={(e) => setReviewEnabled(e.target.checked)}
-          />{' '}
-          Tinjau render dengan AI · {quality === 'Ultra' ? 'maks. 2 kali' : '1 kali'} · ekstra token
-        </label>
-      )}
-      <small><a href="/banding.html" target="_blank" rel="noreferrer">Bandingkan dua model</a></small>
-      <small>
-        {{
-          low: 'LOW meminta AI memeriksa ukuran, kemiringan dan sambungan utama.',
-          high: 'HIGH memeriksa proporsi dan sudut tiap kelompok dari beberapa sisi. Bisa lebih lama.',
-          max: 'MAX membandingkan susunan DIY, kontur dan warna. Waktu dan token bisa meningkat.',
-        }[effortFor(quality, effort)]}
-      </small>
-      <small>
-        {image
-          ? 'Gambar dikirim saat analisis, penyusunan dan tinjauan aktif. Riwayat hanya menyimpan analisis.'
-          : (quality === 'Cepat'
-              ? 'Ringkas · tanpa tinjauan AI'
-              : quality === 'Ultra'
-                ? 'Pemeriksaan sambungan dan kemiringan lebih teliti · lebih lama'
-                : 'Penyelarasan tepi dan permukaan') + ' · Ctrl+V tempel gambar'}
-      </small>
-      {error && <p role="alert">{error}</p>}
+      {error && <p className="paste-error" role="alert">{error}</p>}
+      <dialog ref={dialog} className="build-settings" aria-labelledby="settings-heading">
+        <div className="setting-title">
+          <div><h2 id="settings-heading">Pengaturan build</h2><small>{modelNames[DEFAULT_MODEL]}</small></div>
+          <button type="button" aria-label="Tutup pengaturan" onClick={() => dialog.current.close()}>×</button>
+        </div>
+        <Choice title="Kualitas model" labels={['Cepat','Detail','Ultra'].map(v=>[v,v])}
+          value={quality} change={setQuality} hint={{
+            Cepat:'Bentuk utama dan sambungan dasar, tanpa tinjauan render.',
+            Detail:'Bentuk, lekukan, dan detail permukaan yang seimbang.',
+            Ultra:'Lebih banyak detail kecil dan pemeriksaan sambungan. Proses lebih lama.'
+          }[quality]} />
+        <Choice title="Penalaran DeepSeek" labels={Object.entries(levels)} value={level} change={setEffort}
+          hint={{
+            low: quality === 'Cepat' ? 'Langsung menyusun model.' : 'Rencana singkat untuk ukuran dan titik sambung.',
+            high:'Perencanaan lebih lama untuk proporsi dan sudut antarbagiannya.',
+            max:'Waktu perencanaan terpanjang untuk bentuk kompleks. Token bisa meningkat.',
+          }[level]} />
+        <Switch label="Perjelas deskripsi singkat" hint="Tambahkan arahan bentuk untuk prompt hingga 12 kata dan 110 karakter."
+          checked={enhance} change={setEnhance} />
+        {quality !== 'Cepat' && <Switch label="Tinjau hasil 3D" hint={'Periksa enam sudut dengan AI ' + (quality === 'Ultra' ? 'hingga dua kali.' : 'satu kali.')}
+          checked={reviewEnabled} change={setReviewEnabled} />}
+        <small className="setting-cost">Opsi tambahan menggunakan token ekstra.</small>
+        <button className="primary" type="button" onClick={() => dialog.current.close()}>Selesai</button>
+      </dialog>
     </>
   )
 }
+
 function TilingSlider({ label, field, draft, setDraft }) {
   const range = TILING_RANGES[field]
   const value = draft[field]
@@ -196,14 +176,18 @@ export function PartEditor({ part, save, ask }) {
       <p>Hanya bagian ini yang berubah. Versi sebelumnya tetap di chat.</p>
       <label>
         Bentuk DIY
-        <select value={draft.diy} onChange={(e) => setDraft({ ...draft, diy: e.target.value })}>
+        <select value={draft.diy} onChange={e => {
+          const diy = e.target.value
+          const scale = diyScale(diy, physicalSize(draft)).map((v,i)=>Math.max(.05,Math.min(v,maxScale(diy,i))))
+          setDraft({ ...draft, diy, scale })
+        }}>
           {DIY_CATALOG.map((d) => (
             <option key={d}>{d}</option>
           ))}
         </select>
       </label>
-      <div>
-        Warna Basic · {draft.color}
+      <details>
+        <summary><i style={{background:draft.color}}/>Warna · {draft.color}</summary>
         <div className="palette">
           {UNI_BASIC_PALETTE.map((c) => (
             <button
@@ -217,9 +201,9 @@ export function PartEditor({ part, save, ask }) {
             />
           ))}
         </div>
-      </div>
-      <div>
-        Tekstur · {textureLabel(draft) || 'No texture'}
+      </details>
+      <details>
+        <summary>Tekstur · {textureLabel(draft) || 'No texture'}</summary>
         <div className="textures">
           {UNI_TEXTURES.map((t) => (
             <button
@@ -240,8 +224,9 @@ export function PartEditor({ part, save, ask }) {
             </button>
           ))}
         </div>
-      </div>
-      <div className="tiling">
+      </details>
+      {draft.texture !== 'No texture' && <details className="tiling">
+        <summary>Pengulangan tekstur · {draft.tilingMode}</summary>
         <label>
           Tiling Mode
           <select
@@ -265,13 +250,13 @@ export function PartEditor({ part, save, ask }) {
         )}
         <small>
           {draft.tilingMode === 'Auto'
-            ? 'Auto: pola berulang Tiling Value kali per 1 meter, ukuran pola tetap walau bagian diskala.'
+            ? 'Auto menjaga ukuran pola saat bagian berubah skala.'
             : draft.tilingMode === 'Stretch'
-              ? 'Stretch: tekstur ditarik mengikuti wajah bagian, Tiling Value = pengulangan di wajah itu.'
-              : 'Manual: Tiling_X/Y pengulangan per wajah, Offset_X/Y menggeser pola.'}
+              ? 'Stretch menyesuaikan pola dengan ukuran setiap sisi.'
+              : 'Atur pengulangan dan pergeseran pola pada sumbu X dan Y.'}
         </small>
-      </div>
-      {Object.entries({ pos: 'Posisi', scale: 'Skala', rot: 'Rotasi' }).map(([key, title]) => (
+      </details>}
+      {Object.entries({ pos: 'Posisi (m)', scale: 'Skala DIY', rot: 'Rotasi (°)' }).map(([key, title]) => (
         <div key={key}>
           {title}
           <div>

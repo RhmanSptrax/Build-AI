@@ -70,7 +70,7 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
     const sun = new THREE.DirectionalLight('#ffffff', 2.2)
     sun.position.set(14, 20, 10)
     sun.castShadow = true
-    sun.shadow.normalBias = 0.025
+    sun.shadow.normalBias = 0.006
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
     sun.shadow.mapSize.set(2048, 2048)
     sun.shadow.camera.left = -18
@@ -184,6 +184,7 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
         bottom: -radius,
         far: radius * 10,
       })
+      sun.shadow.normalBias = Math.min(.025, radius * .002)
       sun.shadow.camera.updateProjectionMatrix()
       scene.fog.near = dist + radius * 1.25
       scene.fog.far = dist + radius * 5
@@ -632,7 +633,6 @@ export default function App() {
   const chat = useRef(null),
     commands = useRef(null),
     active = useRef(null)
-  const [aiModel, setAiModel] = useState(DEFAULT_MODEL)
   const [effort, setEffort] = useState('low')
   const [enhance, setEnhance] = useState(true)
   const [reviewEnabled, setReviewEnabled] = useState(true)
@@ -842,8 +842,7 @@ export default function App() {
     if (!prompt || busy || reading || prompt.length > (target || resume ? 500 : limit)) return
     const brief = prompt
     const mode = resume?.quality || quality
-    const requestedModel = resume?.aiModel ?? aiModel
-    const selectedModel = Object.hasOwn(modelNames, requestedModel) ? requestedModel : DEFAULT_MODEL
+    const selectedModel = DEFAULT_MODEL
     const fresh = !target && !revise && !resume
     if (fresh) setDraft([])
     setInput('')
@@ -1034,8 +1033,7 @@ export default function App() {
         <button onClick={() => checks.current.close()}>Tutup</button>
         <h2>Pemeriksaan bagian</h2>
         <p>
-          Perkiraan berdasarkan kotak batas dan sambungan ke tanah. Beberapa sambungan memang sengaja
-          bertumpuk.
+          Perkiraan dari bentuk, jarak, dan sambungan ke tanah. Pilih peringatan untuk melihat bagiannya.
         </p>
         {!issues.length && <p>Tidak ada peringatan.</p>}
         {issues.slice(0, 100).map((x) => (
@@ -1071,9 +1069,17 @@ export default function App() {
               <div className="messages" ref={chat} role="log">
                 {!messages.length && (
                   <div className="intro">
-                    <b>✦ &nbsp; ASISTEN BUILD</b>
-                    <h2>Mau bikin apa?</h2>
-                    <p>Ceritakan bentuk, warna, dan detailnya. Ikuti panduan untuk merakitnya sendiri.</p>
+                    <svg className="stack-mark" viewBox="0 0 100 86" aria-hidden="true">
+                      <path d="m10 58 40 21 40-21-40-21z" fill="#eeeaff" stroke="#b2a3ff" strokeDasharray="3 3"/>
+                      {[36,22,8].map((y,i)=><g key={y} transform={'translate(50 '+y+')'}>
+                        <path d="M-30 15 0 30v8l-30-15Z" fill={['#c0b2ff','#a494ff','#7957f5'][i]}/>
+                        <path d="M30 15 0 30v8l30-15Z" fill={['#9984ff','#7755eb','#5030cb'][i]}/>
+                        <path d="M-30 15 0 0l30 15L0 30Z" fill={['#ded6ff','#c9bbff','#aa94ff'][i]}/>
+                      </g>)}
+                      <path d="M82 1q0 10 9 10-9 0-9 10 0-10-9-10 9 0 9-10M14 27q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6" fill="#7459ef"/>
+                    </svg>
+                    <h2>Mau bikin apa hari ini?</h2>
+                    <p>Tulis idemu atau tambahkan gambar untuk membuat model 3D dan panduan merakitnya.</p>
                     {!messages.length && (
                       <div className="ideas">
                         {ideas.map((v) => (
@@ -1087,7 +1093,9 @@ export default function App() {
                 )}
                 {messages.map((m, i) => (
                   <div key={i} className={m.user ? 'user' : m.error ? 'error' : 'answer'}>
-                    {m.text}
+                    {m.result?.source === 'server' && m.text.length > 95
+                      ? <details className="build-notes"><summary>Catatan proses</summary>{m.text}</details>
+                      : m.text}
                     {m.result && (
                       <div className="result">
                         <strong>{m.result.title}</strong>
@@ -1109,6 +1117,9 @@ export default function App() {
                         <small>
                           {modelNames[m.result.aiModel] || source[m.result.source] || 'Arsip'} {m.result.quality}{' '}
                           {m.result.effort && ' · ' + m.result.effort} · {m.result.parts.length} bagian
+                        </small>
+                        {m.seconds && m.result.source === 'server' && <small className="done">Selesai dalam {m.seconds} dtk</small>}
+                        {m.result.source === 'server' && <details className="usage"><summary>Pemakaian token</summary>
                           {m.result.source === 'server' && Number.isSafeInteger(m.result.usage?.output) && (
                             <span className="done">
                               Penyusunan · {m.result.usage.output.toLocaleString('id-ID')} token output
@@ -1133,6 +1144,7 @@ export default function App() {
                               ['Perincian prompt', !m.result.changed && m.result.enhancement?.usage],
                               ['Analisis gambar', m.result.imageUsage],
                               ['Percobaan awal', m.result.previousUsage],
+                              ['Detail tambahan', m.result.detailUsage],
                               ['Tinjauan', m.result.reviewUsage],
                               ['Tinjauan kedua', m.result.followupUsage],
                             ].map(
@@ -1146,10 +1158,7 @@ export default function App() {
                                   </span>
                                 ),
                             )}
-                          {m.seconds && m.result.source === 'server' && (
-                            <span className="done">100% selesai · {m.seconds} dtk</span>
-                          )}
-                        </small>
+                        </details>}
                         {m.result.source === 'draft' && (
                           <>
                             {m.result.needsImage && !image && (
@@ -1215,23 +1224,6 @@ export default function App() {
                         : ''}
                     </label>
                   )}
-                  <Options
-                    aiModel={aiModel}
-                    setAiModel={setAiModel}
-                    quality={quality}
-                    effort={effort}
-                    setEffort={setEffort}
-                    showEnhance={!revise}
-                    enhance={enhance}
-                    setEnhance={setEnhance}
-                    reviewEnabled={reviewEnabled}
-                    setReviewEnabled={setReviewEnabled}
-                    setQuality={setQuality}
-                    image={image}
-                    setImage={setImage}
-                    setReading={setReading}
-                    busy={busy || reading}
-                  />
                   {(image || reading) && (
                     <div className="pasted-image">
                       {image && <img src={image} alt="Gambar referensi yang ditempel" />}
@@ -1256,13 +1248,13 @@ export default function App() {
                   )}
                   <textarea
                     aria-label="Deskripsi build"
-                    rows="3"
+                    rows="2"
                     value={input}
                     disabled={busy}
                     placeholder={
                       revise
                         ? 'Misalnya, ubah warna atap jadi biru…'
-                        : 'Misalnya, rumah modern dua lantai… atau tempel gambar (Ctrl+V)'
+                        : 'Jelaskan model 3D yang ingin kamu buat…'
                     }
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -1272,17 +1264,32 @@ export default function App() {
                       }
                     }}
                   />
-                  <div>
-                    <small>
-                      {input.length} / {limit}
-                    </small>
+                  <Options
+                    quality={quality}
+                    effort={effort}
+                    setEffort={setEffort}
+                    showEnhance={!revise}
+                    enhance={enhance}
+                    setEnhance={setEnhance}
+                    reviewEnabled={reviewEnabled}
+                    setReviewEnabled={setReviewEnabled}
+                    setQuality={setQuality}
+                    image={image}
+                    setImage={setImage}
+                    setReading={setReading}
+                    busy={busy || reading}
+                  >
+                    <small className={input.length>limit?'over-limit':''}>{input.length}/{limit}</small>
                     <button
-                      className="primary"
+                      className="primary" aria-label="Kirim"
                       disabled={busy || reading || (!input.trim() && !image) || input.length > limit}
                     >
-                      Kirim ↑
+                      <span>Kirim</span>
+                      <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 20V4m-7 7 7-7 7 7" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
                     </button>
-                  </div>
+                  </Options>
                 </form>
               )}
             </>

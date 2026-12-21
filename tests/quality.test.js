@@ -12,7 +12,7 @@ test('Legacy inputs and three reasoning levels for all three quality levels', ()
   for (const [quality, auto] of Object.entries({ Cepat: 'low', Detail: 'low', Ultra: 'low' })) {
     for (const effort of ['auto', 'none', 'low', 'high', 'max']) {
       const job = cleanJob({ quality, effort })
-      assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, ['auto','none'].includes(effort) ? auto : effort)
+      assert.equal(job.effort, ['auto','none'].includes(effort) ? auto : effort)
       const system = taskMessages('mobil merah', job)[0].content
       assert.doesNotMatch(system, /"car"/)
       assert.match(system, /FOKUS MODEL UTAMA/)
@@ -115,7 +115,7 @@ test('Vehicle repair uses the current AI dimensions and preserves attached modul
   }
 })
 
-test('GLM is retained for reference, assembly and visual review', async t => {
+test('DeepSeek is retained for reference, assembly and visual review', async t => {
   const calls = []
   t.mock.method(globalThis,'fetch',async (_,request) => {
     const job = JSON.parse(request.body)
@@ -135,7 +135,7 @@ test('GLM is retained for reference, assembly and visual review', async t => {
   assert.equal(calls.length,3)
   for (const job of calls) {
     assert.equal(job.model,DEFAULT_MODEL)
-    assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort,job.review || job.describe ? 'low' : 'high')
+    assert.equal(taskOptions(job.model,cleanJob(job)).thinking.type,'disabled')
   }
 })
 
@@ -160,7 +160,7 @@ test('Retry after a streamed design reuses it without another refinement', async
   assert.equal(result.brief,'kapal')
 })
 
-test('Old drafts resume on GLM with a supported reasoning setting', async t => {
+test('Old drafts resume on DeepSeek with a supported reasoning setting', async t => {
   const sent = []
   t.mock.method(globalThis,'fetch',async (_,request) => {
     sent.push(JSON.parse(request.body))

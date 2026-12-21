@@ -145,7 +145,7 @@ function eighthBallGeo() {
   }
   for (let j = 0; j < seg; j++) for (let i = 0; i < seg; i++) {
     const a = j * (seg + 1) + i, b = a + 1, c = a + seg + 1, d = c + 1
-    idx.push(a, c, b, b, c, d)
+    idx.push(a, b, c, b, d, c)
   }
   const curved = new THREE.BufferGeometry()
   curved.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
@@ -155,6 +155,9 @@ function eighthBallGeo() {
   const bottom = new THREE.CircleGeometry(r, seg, 0, Math.PI / 2)
   bottom.rotateX(Math.PI / 2)
   const sideZ = new THREE.CircleGeometry(r, seg, 0, Math.PI / 2)
+  const index = sideZ.index.array
+  for (let i=0;i<index.length;i+=3) [index[i],index[i+1]] = [index[i+1],index[i]]
+  sideZ.computeVertexNormals()
   const sideX = new THREE.CircleGeometry(r, seg, 0, Math.PI / 2)
   sideX.rotateY(-Math.PI / 2)
   const g = mergeGeometries([curved.toNonIndexed(), bottom.toNonIndexed(), sideZ.toNonIndexed(), sideX.toNonIndexed()])
@@ -163,10 +166,16 @@ function eighthBallGeo() {
 }
 function semiTubeGeo() {
   // Setengah silinder padat, sisi datar di belakang, lengkung ke depan.
-  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 36, 1, false, 0, Math.PI)
-  g.rotateY(-Math.PI / 2)
-  g.translate(0, 0, -0.25)
-  return g
+  const hull = new THREE.CylinderGeometry(.5, .5, 1, 64, 1, false, 0, Math.PI)
+  hull.rotateY(-Math.PI / 2)
+  const back = new THREE.PlaneGeometry(1,1).rotateY(Math.PI)
+  return mergeGeometries([hull, back])
+}
+function quarterDiscGeo() {
+  const arc = new THREE.CylinderGeometry(.66,.66,.09,48,1,false,0,Math.PI/2)
+  const side = new THREE.PlaneGeometry(.66,.09).rotateY(-Math.PI/2).translate(0,0,.33)
+  const back = new THREE.PlaneGeometry(.66,.09).rotateY(Math.PI).translate(.33,0,0)
+  return mergeGeometries([arc,side,back])
 }
 function halfUTableGeo() {
   // Screenshot asli Uni user 21 Des 2026: bukan balok beralur tengah,
@@ -290,7 +299,7 @@ function buildGeometry(name) {
       s.quadraticCurveTo(w,h,w-r,h); s.lineTo(-w+r,h); s.quadraticCurveTo(-w,h,-w,h-r)
       s.lineTo(-w,-h+r); s.quadraticCurveTo(-w,-h,-w+r,-h); return extrude(s,0.12,0.02) }
     case 'Circle': return new THREE.CylinderGeometry(0.56, 0.56, 0.1, 40)
-    case 'Quarter disc': { const g = new THREE.CylinderGeometry(0.66,0.66,0.09,28,1,false,0,Math.PI/2); g.translate(-0.33,0,-0.33); return g }
+    case 'Quarter disc': return quarterDiscGeo()
     case 'Square frame': return frameGeo(0.13, 0.12)
     case 'Ring': { const g=new THREE.TorusGeometry(0.44,0.065,14,48); g.rotateX(Math.PI/2); return g }
     case 'Arched': return archGeo('arched')

@@ -30,14 +30,7 @@ Untuk memakai backend lokal, isi KELONTONG_API_KEY di .env.local sesuai
 ke handler yang sama dengan produksi. Mulai ulang setelah mengganti kunci.
 Jangan masukkan kunci ke variabel VITE_ atau ke dalam kode aplikasi.
 
-## Membandingkan model
-
-Buka /banding.html di situs atau server pengembangan. Tombol Jalankan dua build
-mengirim satu permintaan berbayar per model, memakai prompt yang sama,
-kualitas yang sama, LOW, tanpa perincian, tinjauan, atau percobaan ulang.
-Periksa enam sudut dan bandingkan kecocokan desain, sambungan, waktu dan
-token. Peringatan berbasis geometri perlu diperiksa secara visual.
-Gunakan beberapa prompt dan pengulangan sebelum memilih model utama.
+## Pembuatan model
 
 Generator mengambil pedoman desain umum dari SKILL.md. Ukuran contoh
 Aruna GT tidak dikirim. Operasi archFill, spokes dan loft diterjemahkan
@@ -45,7 +38,7 @@ di lib/profiles.js menjadi bagian DIY biasa. Generator memilih kapan
 menggunakannya berdasarkan desain. Hasil tetap tunduk pada batas 300 bagian.
 
 ## Perincian prompt
-Opsi Perjelas prompt singkat dengan AI aktif secara awal untuk build baru hingga 12 kata dan 110 karakter. Klien mengirim enhance bernilai true ke /api/generate. Server meminta saran visual pada model yang dipilih dengan batas 1400 token dan 22 detik. Saran menyertai permintaan asli yang tetap diprioritaskan. Bila ada gambar, saran memakai hasil analisis gambar. Tahap ini tidak mengirim ulang JPEG. Bila perincian gagal, penyusunan berjalan dengan permintaan asli. Buka Prompt yang digunakan untuk melihat teks dan saran. Draf, lanjutan dan tinjauan memakai saran yang sama. Revisi dan prompt panjang melewati perincian.
+Opsi Perjelas prompt singkat dengan AI aktif secara awal untuk build baru hingga 12 kata dan 110 karakter. Klien mengirim enhance bernilai true ke /api/generate. Server meminta saran visual pada DeepSeek dengan batas 1400 token dan 22 detik. Saran menyertai permintaan asli yang tetap diprioritaskan. Bila ada gambar, saran memakai hasil analisis gambar. Tahap ini tidak mengirim ulang JPEG. Bila perincian gagal, penyusunan berjalan dengan permintaan asli. Buka Prompt yang digunakan untuk melihat teks dan saran. Draf, lanjutan dan tinjauan memakai saran yang sama. Revisi dan prompt panjang melewati perincian.
 
 ## Kualitas dan penalaran
 Cepat memprioritaskan siluet dan titik sambung. Detail menyelaraskan tepi serta kedalaman. Ultra memeriksa transisi permukaan dari beberapa arah. Pilihan reasoning berlaku terpisah. LOW menekankan ukuran dan titik sambung utama, HIGH memeriksa tiap kelompok dari beberapa tampak, MAX membandingkan susunan dan memeriksa kembali proporsi, warna serta orientasi. Penyedia menentukan pemakaian token aktual.
@@ -61,7 +54,7 @@ Cepat memprioritaskan siluet dan titik sambung. Detail menyelaraskan tepi serta 
 - AI mengirim size sebagai ukuran lokal dalam meter. Aplikasi menghitung pengali dari mesh DIY. Data lama dengan s atau scale tetap memakai pengali. ends menghubungkan dua titik, sedangkan curve dan segments membagi lengkungan Bezier menjadi panel katalog yang tetap bisa diedit.
 - Cepat, Detail dan Ultra menjalankan hingga satu, dua dan tiga putaran penyelarasan panel. Pemeriksaan memakai lima sampel pada permukaan penopang dan menolak perubahan yang memutus sambungan yang terdeteksi. Pemeriksaan ini tidak menjamin semua celah hilang.
 - Setiap build baru meminta rancangan komponen baru ke AI tanpa memakai model siap pakai. Riwayat dan draf tetap lokal. Hanya revisi atau lanjutan memakai bagian terdahulu.
-- Untuk rangka, ends menghitung posisi dan panjang dari dua titik. Sumbu along mengikuti X pada papan dan Y pada silinder. Profil curve menerima tiga atau empat titik sebidang. Gunakan mirror bernilai "x" untuk mencerminkan posisi, orientasi dan label. Pasangan kiri dan kanan yang ditulis terpisah dapat diselaraskan bila ukuran cocok dan selisih rotasi paling besar 3 derajat.
+- Untuk rangka, ends menghitung posisi dan panjang dari dua titik. Sumbu along mengikuti X pada papan dan Y pada silinder. Profil curve menerima tiga atau empat titik sebidang. Gunakan mirror bernilai "x" untuk mencerminkan posisi, orientasi dan label. Pasangan kiri dan kanan yang ditulis terpisah dapat diselaraskan bila ukuran cocok dan selisih rotasi paling besar 8 derajat.
 - Induk dapat diberi key, misalnya "atap". Anak dengan mount ["atap","+y","y",0.002] dibidik dari atas melalui p. Sumbu Y lokalnya mengikuti normal segitiga yang terkena dan alas ditanam 2 mm. Bila sasaran tidak ditemukan, komponen tersebut dilewati. Nama induk hanya berlaku dalam satu respons.
 - Untuk model hingga 300 bagian, Cek bagian dan tinjauan visual memeriksa jalur ke tanah memakai kotak berorientasi dengan toleransi 0,5 mm. Kelompok lepas dapat digeser bersama setelah sinar mengenai kedua permukaan di tepi kotak pembatas. Batas pergeseran per putaran untuk Cepat, Detail dan Ultra masing-masing 35, 55 dan 75 mm. Bentuk berongga dan kontak sebagian masih perlu diperiksa secara visual.
 
@@ -77,16 +70,15 @@ Klik Panduan untuk memulai dari bagian pertama. Klik model untuk memeriksa bagia
 Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON tersedia melalui Riwayat.
 
 ## Studio DIY
-- Studio dimulai dengan Detail dan LOW. LOW adalah tingkat reasoning minimum untuk kedua model. HIGH dan MAX tersedia untuk penyusunan. Klien lama yang mengirim auto atau none juga memakai LOW.
+- Studio dimulai dengan Detail dan LOW. Pilihan High dan Max tersedia di panel pengaturan build.
 - Gambar JPEG, PNG, WebP hingga 8 MB dikonversi di perangkat menjadi JPEG, sisi panjang maksimal 1280 px. Hanya kirim gambar yang boleh diproses penyedia AI. Gambar asli tidak masuk riwayat aplikasi. Analisis gambar memakai panggilan terpisah dan deskripsi disimpan bersama hasil. JPEG yang sama dikirim saat penyusunan dan sebagai pembanding saat tinjauan visual aktif. Lanjutan tanpa unggahan hanya memakai deskripsi tersimpan.
-- Detail dan Ultra dengan tinjauan aktif mengirim enam sudut render dalam satu JPEG untuk tinjauan tambahan berbiaya token. Ultra bisa meninjau sekali lagi jika koreksi pertama masih menyisakan bagian terlepas. Penyusunan awal dan revisi penuh mengikuti pilihan pengguna. Analisis, tinjauan, penambahan detail dan perubahan satu bagian memakai LOW. Penyedia harus menerima image_url. Jika pemeriksaan gagal, hasil awal tetap tersedia.
-- Cek bagian memakai perkiraan kontak kotak berorientasi, bukan simulasi fisika. Pilih bagian dalam Panduan untuk mengeditnya. Versi lama tetap di Chat.
+- Detail dan Ultra dengan tinjauan aktif mengirim enam sudut render dalam satu JPEG untuk tinjauan tambahan berbiaya token. Ultra bisa meninjau sekali lagi jika koreksi pertama masih menyisakan bagian terlepas. Perencanaan dan penulisan koordinat dilakukan terpisah. Penyedia harus menerima image_url. Jika pemeriksaan gagal, hasil awal tetap tersedia.
+- Pemeriksaan memakai batas mesh, kotak berorientasi dan uji bidang pemisah pada profil tertentu. Hasilnya tetap perkiraan. Pilih bagian dalam Panduan untuk mengeditnya. Versi lama tetap di Chat.
 - Aliran NDJSON membawa tiap komponen yang lolos validasi. Draf disimpan berkala di browser. Jika koneksi gagal sesudah bagian diterima, klien mencoba melanjutkan sekali dan menyimpan draf bila masih gagal. Lanjutan memerlukan panggilan AI baru. Mengunggah kembali gambar diperlukan setelah reload.
 - Server menargetkan Vercel Fluid compute dengan batas fungsi 300 detik per panggilan. Klien tidak memasang timer pemutusan. Jika waktu penyedia habis sebelum ada bagian, mode Detail atau Ultra mencoba sekali lagi dengan kualitas yang sama. Permintaan pertama, tinjauan dan lanjutan masing-masing memakai kuota API.
 
 - Satu model dibatasi 300 bagian. Peta dapat memakai grid blok rancangan AI hingga 10.000 bagian gabungan. Jumlah token yang ditampilkan berasal dari respons model saat penyedia menyertakan data penggunaan. Biaya panggilan tambahan tidak termasuk.
 
-### Pilihan model dan anggaran
-Build AI menggunakan GLM 5.3 Flash. Permintaan pembuatan dan revisi menggunakan max_tokens 131072 (metadata maxOutput Kelontong untuk model ini, dicek 21 Des 2026). Bila terpotong batas sebelum bagian keluar atau di tengah jalan, aplikasi otomatis menyusun ulang atau melanjutkan sekali dengan LOW pada target kualitas yang sama. Ini batas yang diminta, bukan target pemakaian. Analisis gambar dibatasi 4096 token, perubahan satu bagian 8192 dan tinjauan visual 16384. Tinjauan meminta LOW. Pilihan reasoning untuk penyusunan dipertahankan sepanjang permintaan. Perincian prompt singkat menambah satu panggilan bila aktif. Penyedia dapat menerapkan batas lain. Batas fungsi Vercel tetap 300 detik per permintaan.
+### DeepSeek dan anggaran token
 
-DeepSeek V4.1 Flash juga tersedia dengan batas 32.768 token per penyusunan.
+DeepSeek V4.1 Flash adalah satu-satunya model server. Batas permintaan penyusunan dan revisi adalah 384.000 token. Penyedia dan batas waktu fungsi 300 detik tetap berlaku. Low, High dan Max menggunakan rencana ukuran terpisah hingga 1.024, 1.536 dan 2.048 token selama 15, 20 dan 25 detik. Cepat dengan Low langsung menyusun. Jika rencana tidak lengkap, proses berlanjut dengan permintaan pengguna. Penalaran panjang dimatikan saat menulis koordinat. Analisis gambar, edit satu bagian dan tinjauan masing-masing memiliki batas 4.096, 8.192 dan 16.384 token.
