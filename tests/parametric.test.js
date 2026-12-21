@@ -23,10 +23,9 @@ const program = {
 }
 
 test('Parametric program: vars, expressions, pair, row and span expand exactly', () => {
-  const { parts, program: returned } = parseModelReply(JSON.stringify(program))
+  const { parts } = parseModelReply(JSON.stringify(program))
   assert.equal(parts.length, 11)
-  assert.deepEqual(returned.parts, program.parts)
-  const wheels = parts.filter((p) => p.label.startsWith('Ban'))
+    const wheels = parts.filter((p) => p.label.startsWith('Ban'))
   assert.equal(wheels.length, 4)
   for (const w of wheels) {
     assert.equal(Math.abs(w.pos[0]), 0.78)

@@ -320,52 +320,6 @@ export async function build({
     result.parts = fittedAll.parts
     note += fittedAll.notes.join('')
   }
-  // Check-and-repair loop: the program is audited for floating,
-  // overlapping and below-ground parts BEFORE the model is final.
-  // Issues go back to the AI with its own program; it must fix the
-  // root in vars/anchors/expressions and return the whole program.
-  // A round is kept only when the audit score actually improves.
-  const auditScore = (parts) => inspection(parts).reduce((n, w) =>
-    n + (/melayang|bawah tanah/i.test(w.reason) ? 5 : w.other ? 2 : 1), 0)
-  const hardIssues = (parts) => inspection(parts).filter((w) => w.other || /melayang|bawah tanah/i.test(w.reason))
-  if (result.program && !result.grid) {
-    const rounds = quality === 'Ultra' ? 2 : 1
-    for (let round = 1; round <= rounds; round++) {
-      if (signal.aborted) break
-      const issues = hardIssues(result.parts)
-      if (!issues.length) break
-      const before = auditScore(result.parts)
-      report({ type: 'repair', round, count: result.parts.length, total: result.parts.length, label: null })
-      try {
-        const issueText = issues.slice(0, 30)
-          .map((w) => '#' + w.id + ' ' + (result.parts[w.id - 1]?.label || '') + ': ' + w.reason)
-          .join('; ')
-        const fixed = await invoke(
-          { quality, effort: 'none', image, reference, design: enhancement?.detail,
-            repair: { program: result.program, issues: issueText } },
-          special('repair'),
-        )
-        const candidate = fitAll(validateParts(fixed.parts), fixed.title || result.title)
-        const after = auditScore(candidate.parts)
-        if (after < before && candidate.parts.length >= 10) {
-          result.original ??= result.parts
-          result.parts = candidate.parts
-          result.program = fixed.program || result.program
-          result.repairUsage = fixed.usage || {}
-          note += ' Pemeriksaan tabrakan dan sambungan: ' + issues.length +
-            ' masalah diperbaiki AI di program rakitannya (skor ' + before + ' ke ' + after + ').'
-          show(result.parts, result)
-        } else {
-          note += ' Pemeriksaan tabrakan dan sambungan: ' + issues.length +
-            ' masalah ditemukan, perbaikan AI tidak lebih baik jadi hasil awal dipertahankan.'
-          break
-        }
-      } catch (e) {
-        if (!signal.aborted) note += ' Pemeriksaan perbaikan tidak tersedia. Model tetap disimpan.'
-        break
-      }
-    }
-  }
   const deck = fitDeck(result.parts, description)
   if (deck !== result.parts) {
     const before = new Set(inspection(result.parts).map(w => JSON.stringify(w)))
