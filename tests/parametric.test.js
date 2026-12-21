@@ -52,7 +52,7 @@ test('Expression parser is arithmetic only', () => {
 
 test('Generation prompt teaches named object rows, silhouette first', () => {
   const system = taskMessages('mobil merah', { quality: 'Ultra' })[0].content
-  assert.match(system, /Maksimal 90/)
+  assert.match(system, /Maksimal 150/)
   assert.match(system, /Siluet dulu/)
   assert.match(system, /"d":"Cube","l":"Lantai","p":/)
   assert.match(system, /q opsional/)

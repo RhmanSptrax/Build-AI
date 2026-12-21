@@ -7,7 +7,7 @@ import { build } from '../src/pipeline.js'
 
 test('Ultra uses the early neat budget and named object rows', () => {
   const system = taskMessages('mobil merah kecil sederhana dengan empat roda hitam', { quality: 'Ultra', effort: 'max' })[0].content
-  assert.match(system, /Maksimal 90/)
+  assert.match(system, /Maksimal 150/)
   assert.match(system, /Siluet dulu/)
   assert.match(system, /"d":"Cube","l":"Lantai","p":/)
   assert.match(system, /q opsional/)

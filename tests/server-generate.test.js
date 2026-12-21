@@ -320,7 +320,7 @@ test('Visual review respects reasoning with a dedicated token budget', async () 
   await handler(req({ body: { prompt: 'mobil', quality: 'Ultra', review: true,
     base: [{ diy: 'Cube' }], image: 'data:image/jpeg;base64,/9j/test' } }), res)
   assert.equal(res.statusCode, 200)
-  assert.equal(options.max_tokens, 6144)
+  assert.equal(options.max_tokens, 12288)
   assert.equal(options.reasoning_effort, 'high')
 })
 

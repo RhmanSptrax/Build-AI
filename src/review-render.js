@@ -61,7 +61,7 @@ async function capture(parts,size){
 }
 
 export async function reviewFrame(parts){
-  const size=512
+  const size=768
   let canvas
   try{canvas=await capture(parts,size)}catch{canvas=null}
   const mode=canvas?'Three.js · WebGL':'Ringan · tanpa tekstur'
@@ -70,7 +70,7 @@ export async function reviewFrame(parts){
   // The code is only in the image, never in the request text.
   const code=String(1000+Math.floor(Math.random()*9000))
   if(ctx.fillText){
-    ctx.font='bold 24px sans-serif'
+    ctx.font='bold 34px sans-serif'
     for(const [i,name] of names.entries()){
       ctx.fillStyle='#172136'
       ctx.fillText((i+1)+' '+name,(i%4)*size+12,Math.floor(i/4)*size+31)
@@ -82,11 +82,11 @@ export async function reviewFrame(parts){
     ctx.fillText('ID '+code,canvas.width-234,50)
   }
   let image
-  for(const quality of [.9,.78,.6,.42]){
+  for(const quality of [.92,.85,.74,.6,.45]){
     image=canvas.toDataURL('image/jpeg',quality)
-    if(image.length<900000)break
+    if(image.length<2200000)break
   }
-  if(!image.startsWith('data:image/jpeg;base64,/9j/')||image.length>900000)throw Error('Render tidak valid')
+  if(!image.startsWith('data:image/jpeg;base64,/9j/')||image.length>2200000)throw Error('Render tidak valid')
   const small=document.createElement('canvas')
   small.width=960;small.height=480
   small.getContext('2d').drawImage?.(canvas,0,0,960,480)

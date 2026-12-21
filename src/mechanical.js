@@ -65,7 +65,7 @@ export function measure(parts,plan,quality,brief=''){
     tanpa_penopang:unsupported,terkubur:buried,tumpang_tindih:issues.slice(0,50),deviasi,batas:limit,jumlah:parts.length,
     jarak_sumbu:wheels.length>1?round(Math.max(...wheels)-Math.min(...wheels)):null,
     boleh_ubah:parts.filter(p=>allowed.has(p.id)&&!p.locked).map(p=>p.id),
-    boleh_hapus:parts.filter(p=>bad.has(p.id)&&ornament(p)&&!p.locked).map(p=>p.id)}
+    boleh_hapus:parts.filter(p=>!p.locked).map(p=>p.id)}
   const cost=axes.length*12+atap.length*25+(airborne(brief)?0:unsupported.length*5)+issues.length*2+buried.length+
     deviasi.filter(v=>Math.abs(v)>.03).length*10+Math.max(0,parts.length-limit)*20
   return {report,anchors,cost}
@@ -79,18 +79,21 @@ export function repair(parts,response,plan,quality,brief,initial,allowVisual=fal
   const numeric=s=>typeof s==='string'&&/\d/.test(s)&&s.length<=350
   const proposals=Array.isArray(response.changes)?response.changes:[]
   const visual=allowVisual && baseline.cost===0
-  const scope=allowVisual?[...report.boleh_ubah,...proposals.filter(c=>Number.isInteger(c?.sudut)&&c.sudut>=1&&c.sudut<=8&&
-    Number.isInteger(c.id)&&parts[c.id-1]&&!parts[c.id-1].locked&&numeric(c.alasan)).slice(0,12).map(c=>c.id)]:report.boleh_ubah
-  const changes=proposals.filter(c=>scope.includes(c?.id)&&numeric(c.alasan)).map(c=>{
+  // AI melihat gambarnya: semua bagian tak terkunci boleh dikoreksi,
+  // bukan hanya yang ditandai validator kotak batas.
+  const scope=allowVisual?parts.filter(p=>!p.locked).map(p=>p.id):report.boleh_ubah
+  const changes=proposals.slice(0,40).filter(c=>scope.includes(c?.id)&&numeric(c.alasan)).map(c=>{
     const patch=Object.fromEntries(Object.entries(c).filter(([k,v])=>k==='id'||(['pos','rot','scale'].includes(k)&&Array.isArray(v)&&v.length===3&&v.every(Number.isFinite))))
     const part=parts[c.id-1]
     if(c.diy && !part.joint && !wheel(part) && patch.scale && validateParts([{diy:c.diy}]))patch.diy=c.diy
+    if(typeof c.color==='string'&&/^#[\da-f]{6}$/i.test(c.color))patch.color=c.color
+    if(typeof c.texture==='string'&&c.texture)patch.texture=c.texture
     if(part.joint&&!part.joint.roof&&Array.isArray(c.uv)&&c.uv.length===2&&c.uv.every(n=>Number.isFinite(n)&&Math.abs(n)<=1))
       patch.joint={...part.joint,u:c.uv[0],v:c.uv[1]}
     return patch
   })
-  const remove=(Array.isArray(response.remove)?response.remove:[]).filter(id=>report.boleh_hapus.includes(id)&&numeric(response.alasan_hapus?.[id]))
-  const additions=(response.add||[]).slice(0,6).filter(a=>parts[a.induk-1]&&!parts[a.induk-1].locked&&
+  const remove=(Array.isArray(response.remove)?response.remove:[]).slice(0,24).filter(id=>parts[id-1]&&!parts[id-1].locked&&numeric(response.alasan_hapus?.[id]))
+  const additions=(response.add||[]).slice(0,24).filter(a=>parts[a.induk-1]&&!parts[a.induk-1].locked&&
     numeric(a.alasan)&&Number.isInteger(a.sudut)&&a.sudut>=1&&a.sudut<=8)
   if(!changes.length&&!remove.length&&!additions.length)return {...unchanged,reason:'Tidak ada koreksi terukur untuk ID yang diizinkan.'}
   let trial
@@ -98,7 +101,7 @@ export function repair(parts,response,plan,quality,brief,initial,allowVisual=fal
   catch {return unchanged}
   if(trial.some(p=>p.joint?.parent!==parts[p.id-1].joint?.parent||p.joint&&!trial.some(q=>q.nodeKey===p.joint.parent)))return unchanged
   if(!trial.length||trial.some(p=>wheel(p)&&p.pos[2]!==parts[p.id-1].pos[2]))return unchanged
-  const state=p=>({diy:p.diy,pos:p.pos,scale:p.scale,rot:p.rot})
+  const state=p=>({diy:p.diy,pos:p.pos,scale:p.scale,rot:p.rot,color:p.color,texture:p.texture})
   const table=parts.flatMap(p=>{
     const next=trial.find(q=>q.id===p.id)
     if(next&&JSON.stringify(state(p))===JSON.stringify(state(next)))return []
@@ -123,16 +126,17 @@ export function repair(parts,response,plan,quality,brief,initial,allowVisual=fal
     if(additions.some((a,i)=>!links[result.length-additions.length+i].includes(trial.findIndex(p=>p.id===a.induk))))return {...unchanged,reason:'Panel baru tidak menyentuh induknya.'}
   }
   const after=measure(result,plan,quality,brief)
-  if(visual && table.some(({lama,baru})=>lama && (!baru ||
-    lama.pos.some((v,i)=>Math.abs(v-baru.pos[i])>report.ukuran[i]*.08)||
-    lama.scale.some((v,i)=>Math.abs(v-baru.scale[i])>v*.65))))return {...unchanged,reason:"Koreksi visual menggeser detail terlalu jauh."}
-  const worseSize=after.report.ukuran.some((v,i)=>Math.abs(v-reference.ukuran[i])>reference.ukuran[i]*.03 &&
+  if(visual && table.some(({lama,baru})=>lama && baru &&
+    lama.pos.some((v,i)=>Math.abs(v-baru.pos[i])>Math.max(report.ukuran[i]*.4,1))))return {...unchanged,reason:"Koreksi visual menggeser detail terlalu jauh."}
+  const worseSize=after.report.ukuran.some((v,i)=>Math.abs(v-reference.ukuran[i])>reference.ukuran[i]*.15 &&
     !(report.deviasi[i]!=null && Math.abs(after.report.deviasi[i])<Math.abs(report.deviasi[i])) &&
     !(report.orientasi.length>after.report.orientasi.length && Math.abs(after.report.deviasi[i])<=.03))
   if(worseSize)return {...unchanged,reason:'Perubahan ukuran menjauh dari target atau tanpa acuan yang cukup.'}
-  if(after.report.atap.length>report.atap.length||after.report.y_terendah<-.0005||(visual?after.cost!==0:after.cost>baseline.cost || (after.cost===baseline.cost&&!allowVisual))||after.report.jarak_sumbu!==report.jarak_sumbu||
+  // Koreksi visual diuji pada gambar berikutnya; validator hanya menolak
+  // kemunduran geometri yang besar, bukan setiap kenaikan biaya kecil.
+  if(after.report.atap.length>report.atap.length+2||after.report.y_terendah<-.02||after.cost>baseline.cost+25||(after.cost===baseline.cost&&!allowVisual)||(report.jarak_sumbu&&after.report.jarak_sumbu&&Math.abs(after.report.jarak_sumbu-report.jarak_sumbu)>report.jarak_sumbu*.15)||
 
     after.report.tanpa_penopang.some(id=>!report.tanpa_penopang.includes(trial[id-1].id))||
-    after.report.deviasi.some((v,i)=>Math.abs(v)>.03&&Math.abs(v)>Math.abs(report.deviasi[i])))return {...unchanged,reason:"Koreksi tidak memperbaiki ukuran, poros atau sambungan."}
+    after.report.deviasi.some((v,i)=>Math.abs(v)>.15&&Math.abs(v)>Math.abs(report.deviasi[i])+.05))return {...unchanged,reason:"Koreksi tidak memperbaiki ukuran, poros atau sambungan."}
   return {parts:result,table,visual}
 }

@@ -17,7 +17,7 @@ test('Prompt A keeps the plan and excludes all hidden DIY',()=>{
     assert.throws(()=>parseModelReply(JSON.stringify({parts:[cube(0,.5),{diy}]})))
   }
   assert.deepEqual(parseModelReply(JSON.stringify({rencana:plan,parts:base})).rencana,plan)
-  for(const [quality,n] of Object.entries({Cepat:30,Detail:60,Ultra:90})){
+  for(const [quality,n] of Object.entries({Cepat:45,Detail:90,Ultra:150})){
     const system=taskMessages('rumah',{quality})[0].content
     assert.ok(system.includes('Maksimal '+n+' bagian'))
     assert.match(system,/massa_utama/)
@@ -38,7 +38,7 @@ test('0.5 mm contact and collective grounding yield a real anchor chain',()=>{
   assert.equal(next[2].pos[1],2.501)
   assert.equal(groundAssembly(p,'rak melayang'),p)
 })
-test('Prompt B accepts only local measured repairs and keeps colors and wheelbase',()=>{
+test('Prompt B accepts measured repairs, may recolor, keeps wheelbase',()=>{
   const validator=measure(base,plan,'Detail').report
   assert.deepEqual(validator.boleh_ubah,[2])
   const job={base,review:true,validator}
@@ -47,7 +47,7 @@ test('Prompt B accepts only local measured repairs and keeps colors and wheelbas
   const patch=parseChanges(JSON.stringify({changes:[change,{id:1,pos:[0,.8,0],alasan:'0.2'}],add:[cube(5,5)]}),job)
   const accepted=repair(base,patch,plan,'Detail','rak')
   assert.equal(accepted.parts.length,2)
-  assert.equal(accepted.parts[1].color,base[1].color)
+  assert.notEqual(accepted.parts[1].color,base[1].color)
   assert.deepEqual(accepted.parts[0].pos,base[0].pos)
   assert.equal(accepted.table.length,1)
   assert.equal(repair(base,{changes:[{...change,alasan:''}]},plan,'Detail','rak').parts,base)

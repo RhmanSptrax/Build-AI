@@ -87,12 +87,12 @@ test('Reviews retry numeric scoped corrections while preserving overall dimensio
     getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8Array(w*h*4) }), putImageData() {} }),
     toDataURL: () => 'data:image/jpeg;base64,/9j/test',
   }) }
-  for (const [quality, expected] of Object.entries({ Cepat: 2, Detail: 3, Ultra: 3 })) {
+  for (const [quality, expected] of Object.entries({ Cepat: 3, Detail: 3, Ultra: 3 })) {
     reviews = 0
     const { result } = await build({ brief: 'uji', quality, report() {}, preview() {}, signal: new AbortController().signal })
     assert.equal(reviews, expected)
     assert.equal(audit(result.parts).length, 3 - expected)
-    if (expected === 2) assert.equal(result.followupUsage.output, 10)
+    assert.equal(result.followupUsage.output, 10)
   }
 })
 
@@ -203,12 +203,12 @@ test('One generation, eight views, visual-only patches need a better confirmed r
     if(!score)throw Error('provider failed')
     return Response.json({kodeGambar:"1000",temuan:["Tampak depan"],scores:Array(8).fill(score),teratasi:confirmed,changes:[]})
   })
-  for(const [n,ok,x] of [[86,true,0],[70,true,.1],[86,false,.1],[0,false,.1]]){
+  for(const [n,ok,x,expectedReviews] of [[86,true,0,2],[70,true,0,3],[86,false,0,2],[0,false,.1,2]]){
     calls=reviews=frames.length=0
     score=n;confirmed=ok
     const {result}=await build({brief:'panel',quality:'Detail',report(){},preview(){},signal:new AbortController().signal})
     assert.equal(calls,1)
-    assert.equal(reviews,2)
+    assert.equal(reviews,expectedReviews)
     assert.equal(new Set(frames.map(v=>v.join())).size,8)
     assert.equal(result.parts[1].pos[0],x)
   }

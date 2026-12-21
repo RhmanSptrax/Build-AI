@@ -38,7 +38,7 @@ test('References are inline JPEG only, no remote URLs', () => {
 test('Quality controls the server generation budget', () => {
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'low')
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'low')
-  assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /Maksimal 90/)
+  assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /Maksimal 150/)
 })
 test('Compact output streams validated geometry', () => {
   const events = []
@@ -163,7 +163,7 @@ test('DeepSeek quality and reasoning are independent', () => {
   for (const effort of ['low', 'high', 'max', 'none']) {
     const job = cleanJob({ quality: 'Ultra', effort })
     assert.equal(job.effort, effort==='none'?'high':effort)
-    assert.match(taskMessages('roda', job)[0].content, /Maksimal 90/)
+    assert.match(taskMessages('roda', job)[0].content, /Maksimal 150/)
   }
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'high')
   assert.throws(() => cleanJob({ effort: 'unsupported' }))
@@ -215,8 +215,8 @@ test('Design rules apply to every generation path without expanding small edits'
     assert.doesNotMatch(s, /240-298|Isi detail sampai/)
   }
   assert.match(instruction({ describe: true }), /Analisis gambar/)
-  assert.match(instruction({ quality: 'Detail' }), /Maksimal 60/)
-  assert.match(instruction({ quality: 'Ultra' }), /Maksimal 90/)
+  assert.match(instruction({ quality: 'Detail' }), /Maksimal 90/)
+  assert.match(instruction({ quality: 'Ultra' }), /Maksimal 150/)
   assert.match(instruction({ base: parts }), /sisa kapasitas 297/)
 })
 

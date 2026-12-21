@@ -84,3 +84,28 @@ test('Reconcile full vehicle dimensions without flattening any tyre',async()=>{
   parts[0].locked=true
   assert.equal(fitDimensions(parts,plan,'Detail','Mobil merah'),parts)
 })
+
+test('Review loop budgets: more rounds, bigger part caps, unified limits', async () => {
+  const { caps, reviewLimits, reviewChangeLimit, reviewAddLimit, promptB } = await import('../lib/assembly.js')
+  assert.deepEqual(caps, { Cepat: 45, Detail: 90, Ultra: 150 })
+  assert.deepEqual(reviewLimits, { Cepat: 3, Detail: 5, Ultra: 8 })
+  assert.equal(reviewChangeLimit, 40)
+  assert.equal(reviewAddLimit, 24)
+  assert.match(promptB, /maksimal 40 ID/)
+  assert.match(promptB, /program/)
+  assert.doesNotMatch(promptB, /Tanpa perubahan warna/)
+})
+
+test('Root program is retained and re-expanded for review repair', async () => {
+  const { parseModelReply, expandProgram } = await import('../lib/build-core.js')
+  const reply = JSON.stringify({ title: 'Uji', totalParts: 2, parts: [
+    ['vars', { W: 2, H: 1 }],
+    ['anchor', 'puncak', [0, 'H', 0]],
+    { d: 'Cube', l: 'Bodi', p: [0, 0.5, 0], size: ['W', 'H', 1], c: '#cd2c37', t: 1, n: 'Rangka' },
+  ] })
+  const parsed = parseModelReply(reply)
+  assert.ok(Array.isArray(parsed.program))
+  const rebuilt = expandProgram(parsed.program.map(r => Array.isArray(r) && r[0] === 'vars' ? ['vars', { W: 4, H: 1 }] : r))
+  assert.equal(rebuilt.length, 1)
+  assert.ok(rebuilt[0].scale[0] > parsed.parts[0].scale[0])
+})
