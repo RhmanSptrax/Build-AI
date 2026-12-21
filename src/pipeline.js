@@ -1,3 +1,4 @@
+import {passengerCar} from './sedan.js'
 import {seatWindows,windowWarnings} from './window-frame.js'
 import {fitDimensions} from './size-fit.js'
 import {reflow} from '../lib/joints.js'
@@ -275,6 +276,12 @@ export async function build({
   }
   const description=[brief,result.title,reference].join(' ')
   const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
+  const sedan=!resume && !recheck && !image && passengerCar(result)
+  if(sedan){
+    result.original=result.parts
+    result.parts=sedan
+    note+=' Bodi, kaca dan roda dirakit ulang mengikuti ukuran rancangan DeepSeek.'
+  }else{
   const aligned=seatCabin(alignAxes(result.parts,description),description)
   if(aligned!==result.parts){
     result.original??=result.parts
@@ -320,9 +327,10 @@ export async function build({
     result.parts=windows
     note+=' Kaca diselaraskan dengan atap dan ambang bodi.'
   }
+  }
   show(result.parts, result)
   if(reviewEnabled && !singleAttempt && typeof document!=='undefined'){
-    note+=await reviewDesign(result,{brief,quality,effort,signal,report,show,reference,sourceImage:image,
+    note+=await reviewDesign(result,{brief,quality,effort,signal,report,show,directReview:!!sedan,reference,sourceImage:image,
       design:enhancement?.detail,invoke:job=>invoke(job,special('review'))})
   }else{
     result.verified=false

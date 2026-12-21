@@ -4,7 +4,7 @@ import {measure,repair} from './mechanical.js'
 import {inspection} from './geometry.js'
 import {visualScore} from './quality.js'
 
-export async function reviewDesign(result,{brief,quality,effort,signal,report,show,invoke,sourceImage,reference,design,readOnly=false}){
+export async function reviewDesign(result,{brief,quality,effort,signal,report,show,invoke,sourceImage,reference,design,directReview=false,readOnly=false}){
   const limit=readOnly?1:reviewLimits[quality]
   const trail=result.reviews=[]
   const initial=measure(result.parts,result.rencana,quality,brief).report
@@ -13,7 +13,7 @@ export async function reviewDesign(result,{brief,quality,effort,signal,report,sh
   result.verified=false
   result.koreksi=[]
   result.reviewBudget=limit*reviewTokens[effort]
-  let spent=0,compact=false
+  let spent=0,compact=directReview
   for(let pass=1;pass<=limit&&!signal.aborted;pass++){
     const entry={pass,effort:compact?'Jawaban langsung':effort}
     trail.push(entry)
@@ -26,7 +26,7 @@ export async function reviewDesign(result,{brief,quality,effort,signal,report,sh
       if(pending)validator.verifikasi=pending.table.map(({id,alasan})=>({id,alasan}))
       if(feedback)validator.perbaiki=feedback
       const frame=await reviewFrame(candidate)
-      Object.assign(entry,{mode:frame.mode,image:frame.thumbnail,count:candidate.length,issues:issues.length})
+      Object.assign(entry,{mode:frame.mode,image:frame.thumbnail,count:candidate.length,issues:issues.length+validator.terkubur.length})
       if(signal.aborted)throw Error()
       const response=await invoke({quality,effort,compact,reference,design,review:true,validator,sourceImage,
         image:frame.image,base:candidate,issues:issues.slice(0,25).map(x=>'#'+x.id+' '+x.reason).join(', ')})

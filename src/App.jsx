@@ -675,7 +675,16 @@ export default function App() {
   const parts = draft ?? model.parts
   const guide = useMemo(() => guideRows(parts), [parts])
   const nextCopy = useMemo(() => new Map(guide.filter((p) => p.copy).map((p) => [p.id, p.copy.end])), [guide])
-  const issues = useMemo(() => (busy ? [] : inspection(parts)), [parts, busy])
+  const issues = useMemo(() => {
+    if (busy) return []
+    const warnings = inspection(parts)
+    if (!draft && !model.changed) {
+      for (const id of model.pemeriksaan?.terkubur || []) {
+        if (parts[id-1]) warnings.push({id, reason:'Tertutup penuh oleh bagian lain'})
+      }
+    }
+    return warnings
+  }, [parts, busy, draft, model.changed, model.pemeriksaan])
   const showing = draft ? parts.length : progress
   useEffect(() => {
     if (editing) editor.current.showModal()
