@@ -73,6 +73,11 @@ test('Repair the separated roof and the four arch openings on a saved sports car
   assert.deepEqual(saved.filter(p=>/^Ban /.test(p.label)).map(p=>p.pos),
     parts.filter(p=>/^Ban /.test(p.label)).map(p=>p.pos))
   assert.notEqual(parts,cabin)
+  assert.equal(saved.filter(p=>/lereng dalam$/.test(p.label)).length,4)
+  assert.equal(saved.filter(p=>/Fender .* ujung$/.test(p.label)).length,4)
+  const doors=saved.filter(p=>p.label.startsWith('Lis karakter'))
+  assert.equal(doors.length,2)
+  assert.ok(doors.every(p=>Math.abs(p.pos[0])+p.scale[0]/2<=.75 && p.pos[1]-p.scale[1]/2<=.67))
   assert.equal(saved.filter(p=>p.diy==='Thin Arch').length,4)
 })
 

@@ -54,6 +54,7 @@ export function fitWheelOpenings(parts, brief) {
   const shoulder=Math.max(...parts.filter(p=>flat(p) && /^(bodi|body|badan)/i.test(p.label) &&
     Math.abs(p.pos[0])<.01 && edge(p,0)>=core).map(p=>edge(p,1)))
   const caps=new Map()
+  const joined=new Set()
   for (const a of axes) {
     const sidePanels=parts.filter(p=>flat(p) && body.test(p.label) &&
       Math.abs(p.pos[0])>core && Math.abs(p.pos[0])<a.outer+.085 &&
@@ -79,6 +80,34 @@ export function fitWheelOpenings(parts, brief) {
       for (const p of fill) replacements.set(p,[])
       replacements.set(parent,group.map(q=>({...parent,diy:q.diy,label:q.label,pos:q.pos,rot:q.rot,scale:q.scale})))
       caps.set(a,cap)
+      // Continue the inner shoulder down to the actual deck. An arch can
+      // touch the chassis at its base while leaving a skylight above it.
+      if (block && cap-shoulder>.055 && block.texture==='No texture') {
+        const patch=replacements.get(parent)
+        const wedge={...block,diy:'Wedge'}
+        const run=Math.min(core*.25,a.radius*.42)
+        const base=shoulder-.004
+        const x=sign*(core-run/2)
+        patch.push(shaped({...wedge,label:prefix+' lereng dalam'},
+          [x,(cap+base)/2,a.z],[run,cap-base,a.radius*2],[0,sign>0?180:0,0]))
+        const direction=Math.sign(a.z)
+        const bumper=parts.find(p=>flat(p) && /^bumper/i.test(p.label) &&
+          direction*p.pos[2]>Math.abs(a.z)+a.radius && Math.abs(p.pos[0])<.01)
+        if (bumper && edge(bumper,0)>core) {
+          const start=Math.abs(a.z)+a.radius-.002
+          const end=direction*edge(bumper,2,-1)
+          const length=end-start
+          const low=edge(bumper,1)-.003
+          const outside=Math.min(a.skin,edge(bumper,0)+.055)
+          const inner=core-.006
+          if(length>.08 && length<a.radius && outside-inner>.07 && cap-low>.1 && low>0){
+            const pos=[sign*(outside+inner)/2,(cap+low)/2,direction*(start+length/2)]
+            patch.push(shaped({...wedge,label:prefix+' ujung'},pos,
+              [length,cap-low,outside-inner],[0,-direction*90,0]))
+          }
+        }
+        joined.add(a)
+      }
       // Align a curved shoulder with the cap, keeping it out of the tyre.
       for(const bulge of parts.filter(p=>p.diy==='Sphere' && /^(fender|spakbor|sepatbor).*atas/i.test(p.label) &&
           p.pos[0]*sign>core*.85 && near(p.pos[2],a.z,a.r*.45) && edge(p,1,-1)<a.y+a.radius &&
@@ -102,7 +131,9 @@ export function fitWheelOpenings(parts, brief) {
     const slice=(left,right,bottom,top)=>{
       if (right-left<.055 || top-bottom<.05-1e-6) return
       const reach=!mid && /skirt|ambang/i.test(p.label) ? Math.max(0,Math.abs(x)-w/2-core+.004) : 0
-      out.push(shaped(p,[x-Math.sign(x)*reach/2,(bottom+top)/2,(left+right)/2],[w+reach,top-bottom,right-left]))
+      // Recess the chassis from a flush door skin to avoid coplanar faces.
+      const inset=mid && /^(sasis|chassis)/i.test(p.label) && near(w,physicalSize(center)[0],.0001) ? .008 : 0
+      out.push(shaped(p,[x-Math.sign(x)*reach/2,(bottom+top)/2,(left+right)/2],[w+reach-inset,top-bottom,right-left]))
     }
     let cursor=lo
     for (const a of cuts) {
@@ -120,6 +151,17 @@ export function fitWheelOpenings(parts, brief) {
     slice(cursor,hi,low,high)
     if (out.length || (!mid && /bibir|fender|lis|tepi|panel samping/i.test(p.label))) {
       replacements.set(p,out.map((q,i)=>out.length===1?q:{...q,label:(p.label+' '+(i+1)).slice(0,60)}))
+    }
+  }
+  if(joined.size===2) {
+    const start=axes[0].z+axes[0].radius, end=axes[1].z-axes[1].radius
+    for(const p of parts.filter(p=>flat(p) && /^lis karakter/i.test(p.label) &&
+        edge(p,2,-1)<start && edge(p,2)>end && Math.abs(p.pos[0])>core &&
+        Math.abs(p.pos[0])-core<.2 && Math.abs(p.pos[1]-shoulder)<.1)){
+      const [w,h]=physicalSize(p)
+      if(w>.12 || h>.12) continue
+      replacements.set(p,[shaped(p,[Math.sign(p.pos[0])*(core-w/2),shoulder+h/2-.003,
+        (start+end)/2],[w,h,end-start+.004])])
     }
   }
   // The nose and tail can extend from inside the main body. Shorten
