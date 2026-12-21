@@ -41,7 +41,7 @@ export function fitBuilding(parts, description = '') {
   const frontZ = maxZ
   const floorParts = parts.filter((p) => /fondasi|pondasi|lantai dasar|lantai bawah/i.test(p.label))
   const floorY = floorParts.length
-    ? Math.min(0.8, Math.max(0, Math.max(...floorParts.map((p) => p.pos[1] + halfExtents(p)[1]))))
+    ? Math.min(0.45, Math.max(0, Math.max(...floorParts.map((p) => p.pos[1] + halfExtents(p)[1]))))
     : 0
 
   let out = parts.slice()
@@ -149,10 +149,11 @@ export function fitBuilding(parts, description = '') {
   const notLeaf = /kusen|frame|handle|gagang|engsel|lengkung|arch|ambang|lintel|tangga|step|jendela|panel|hiasan|atas/i
   const leaves = out.filter(
     (p) => p && doorLabel.test(p.label) && !notLeaf.test(p.label) && !p.locked &&
-      !/mobil|garasi/i.test(p.label),
+      !/mobil|garasi|dinding|wall|fasad/i.test(p.label),
   ).sort((a, b) => {
+    const rank = (p) => (/daun pintu|pintu utama/i.test(p.label) ? 2 : /^pintu/i.test(p.label) ? 1 : 0)
     const area = (p) => { const s = physicalSize(p); return s[0] * s[1] }
-    return area(b) - area(a)
+    return rank(b) - rank(a) || area(b) - area(a)
   })
   const leaf = leaves[0]
   const house = /rumah|house|villa|pondok|tudor|kastil/i.test(description)
@@ -177,6 +178,7 @@ export function fitBuilding(parts, description = '') {
       [0.98, 2.12, 0.09])
     if (leaf) replace(leaf, door)
     else { out.push(door); changed = true }
+    for (const extra of leaves.slice(1)) { out[extra.id - 1] = null; changed = true }
 
     const frames = out.filter((p) => p && doorLabel.test(p.label) && /kusen|frame/i.test(p.label) && !/mobil|garasi/i.test(p.label) && !p.locked)
     const lintels = out.filter((p) => p && doorLabel.test(p.label) && /ambang|lintel|atas/i.test(p.label) && !/mobil|garasi/i.test(p.label) &&
