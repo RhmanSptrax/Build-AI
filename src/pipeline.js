@@ -1,0 +1,551 @@
+import {passengerCar} from './sedan.js'
+import {seatWindows,windowWarnings} from './window-frame.js'
+import {fitDimensions} from './size-fit.js'
+import {reflow} from '../lib/joints.js'
+import {groundAssembly,measure} from './mechanical.js'
+import {reviewDesign} from './review-loop.js'
+import {alignAxes,seatCabin} from './vehicle-axis.js'
+import {repairCaps as caps} from '../lib/assembly.js'
+import {fitVehicleSurfaces} from './vehicle-surfaces.js'
+import { auditDesign } from './quality.js'
+import { fitCabin, fitWheelOpenings, openSolidArches } from './wheel-openings.js'
+import { fitCarEnvelope } from './car-envelope.js'
+import { fitCoupe } from './coupe-fit.js'
+import { DEFAULT_MODEL, effortFor } from '../lib/model.js'
+import { fitDeck } from './panel-fit.js'
+import { fitBuilding, seatDoors } from './building-fit.js'
+import { fitShip } from './ship-fit.js'
+import { fitHoodTrim, joinGlazing, orientProfiles, formulaProfiles, orientAxles } from './glazing.js'
+import { expandMap } from '../lib/grid.js'
+import { generateWithBackend, validateParts } from './generator.js'
+import { construction, audit, inspection, looseParts, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
+import { applyChanges, reviseParts } from '../lib/edits.js'
+
+function fitArchTrim(parts,brief){
+  const trial=openSolidArches(parts,brief)
+  if(trial===parts)return parts
+  const loose=new Set(looseParts(trial).map(p=>p.id))
+  const corrected=trial.map((p,i)=>loose.has(p.id)?parts[i]:p)
+  return safeFit(parts,corrected)&&corrected.some((p,i)=>p!==parts[i])?corrected:parts
+}
+
+function safeFit(source,trial) {
+  return trial !== source && looseParts(trial).length <= looseParts(source).length &&
+    inspection(trial).length <= inspection(source).length
+}
+
+function repairWindows(parts,description){
+  const candidate=seatWindows(parts,description)
+  if(candidate===parts||windowWarnings(candidate).length>=windowWarnings(parts).length)return parts
+  if(!safeFit(parts,candidate)||audit(candidate).length>audit(parts).length)return parts
+  return candidate
+}
+
+export async function build({
+  brief,
+  quality = 'Detail',
+  effort,
+  enhance = true,
+  singleAttempt = false,
+  recheck = false,
+  reviewEnabled = true,
+  image,
+  signal,
+  report,
+  preview,
+  base,
+  target,
+  revise,
+  scope,
+  resume,
+}) {
+  const aiModel = DEFAULT_MODEL
+  effort = effortFor(resume?.quality || quality, resume?.effort || effort)
+  const invoke = (job, progress, abort = signal) =>
+    generateWithBackend(brief, progress, abort, { model: aiModel, effort, ...job })
+  const special = (phase) => (e) => report({ type: phase, contactOnly: e.type === 'ping' })
+  async function inspectEdit(out){
+    const edited=out.result
+    for(const k of ['reviews','reviewScore','reviewUsage','followupUsage','thirdUsage','fourthUsage','qualityCheck','pemeriksaan','koreksi'])delete edited[k]
+    edited.verified=false
+    edited.reviewSkipped=!reviewEnabled?"Tinjauan AI dimatikan.":"Tinjauan visual tidak dijalankan."
+    if(reviewEnabled && !singleAttempt && typeof document!=='undefined' && edited.parts.length<=300)
+      out.note+=await reviewDesign(edited,{brief,quality,effort,signal,report,readOnly:true,sourceImage:image,
+        invoke:job=>invoke(job,special('review'))})
+    return out
+  }
+  if ((revise || target) && !resume && base.parts.length > 300) {
+    const id = target || scope
+    const selected = base.parts[id - 1]
+    if (!selected) throw Error('Pilih blok pada peta sebelum merevisi.')
+    const rows = selected.module ? base.parts.filter((p) => p.module === selected.module) : [selected]
+    if (rows.length > 300) throw Error('Blok ini terlalu besar.')
+    const start = rows[0].id - 1
+    report({ type: 'edit' })
+    const patch = await invoke(
+      {
+        revise: !target,
+        target: target ? target - start : undefined,
+        base: rows.map((p, i) => ({ ...p, id: i + 1 })),
+        quality,
+        effort,
+        image,
+      },
+      special('edit'),
+    )
+    const local = reviseParts(
+      rows.map((p, i) => ({ ...p, id: i + 1 })),
+      patch,
+      brief,
+    )
+    const delta = local.parts.length - rows.length
+    const merged = [
+      ...base.parts.slice(0, start),
+      ...local.parts.map((p) => ({ ...p, module: selected.module })),
+      ...base.parts.slice(start + rows.length),
+    ]
+    if (merged.length > 20000) throw Error('Batas peta tercapai.')
+    const parts = merged.map((p, i) => ({
+      ...p,
+      id: i + 1,
+      copyOf: p.copyOf > start + rows.length ? p.copyOf + delta : p.copyOf,
+    }))
+    return inspectEdit({
+      result: {
+        ...base,
+        aiModel,
+        source: 'server',
+        parts,
+        usage: patch.usage,
+        effort,
+        changed: local.changed.map((n) => n + start),
+        original: undefined,
+      },
+      note: (selected.module || selected.label) + ' · ' + local.summary,
+    })
+  }
+  if (revise && !target && !resume) {
+    report({ type: 'edit' })
+    const patch = await invoke({ revise: true, base: base.parts, quality, effort, image }, special('edit'))
+    const update = reviseParts(base.parts, patch, brief)
+    return inspectEdit({
+      result: { ...base, ...update, aiModel, usage: patch.usage, effort, original: undefined, source: 'server' },
+      note: update.summary,
+    })
+  }
+  if (target) {
+    if (base.parts[target - 1]?.locked) throw Error('Buka kunci bagian ini dahulu.')
+    report({ type: 'edit' })
+    const { changes, usage } = await invoke({ target, base: base.parts, quality }, special('edit'))
+    const parts = applyChanges(base.parts, changes, target)
+    if (JSON.stringify(parts[target - 1]) === JSON.stringify(base.parts[target - 1]))
+      throw Error('Bagian belum berubah. Perjelas warna, ukuran atau posisinya.')
+    const changed=parts.filter((p,i)=>JSON.stringify(p)!==JSON.stringify(base.parts[i])).map(p=>p.id)
+    return inspectEdit({
+      result: {
+        ...base,
+        aiModel,
+        parts,
+        changed,
+        usage,
+        effort,
+        original: undefined,
+        source: 'server',
+      },
+      note: changed.length>1 ? 'Bagian #'+target+' dan '+(changed.length-1)+' bagian terkait diselaraskan.' : 'Hanya bagian #' + target + ' yang direvisi.',
+    })
+  }
+  let enhancement = resume?.enhancement
+  let imageUsage = resume?.imageUsage
+  let reference = resume?.reference
+  if (image && !reference) {
+    report({ type: 'describe' })
+    const info = await invoke({ image, describe: true }, special('describe'))
+    imageUsage = info.usage
+    reference = info.description
+    if (!reference) throw Error('Gambar tidak terbaca.')
+    report({ type: 'reference', reference })
+  }
+  let result, previousUsage
+  let note = ''
+  let attemptEffort = effortFor(quality, effort)
+  let jsonFix
+  let partial = resume?.parts || []
+  const show = (parts, complete) => preview(parts, complete, reference, enhancement)
+  if (resume) show(partial)
+  if(recheck){
+    result={parts:base.parts,title:base.title,rencana:base.rencana,source:'server',original:base.parts}
+    reference=base.reference
+  }
+  for (let attempt = 0; !recheck && attempt < 3; attempt++) {
+    const prefix = partial.slice()
+    const progress = (e) => {
+      if (e.type === 'enhanced') enhancement = e.enhancement
+      if (e.type === 'part' && e.part) {
+        if (partial.length >= 300) throw Error('Batas 300 bagian tercapai.')
+        partial = [...partial, { ...e.part, id: partial.length + 1 }]
+        show(partial)
+      }
+      report({
+        ...e,
+        ...(e.count !== undefined
+          ? { count: partial.length, total: e.total ? prefix.length + e.total : null }
+          : {}),
+      })
+    }
+    try {
+      result = await invoke(
+        { quality, effort: attemptEffort, image, retry: attempt > 0, jsonFix, reference, base: prefix.length ? prefix : undefined,
+          enhance: enhance && !resume && attempt === 0, design: enhancement?.detail },
+        progress,
+      )
+      enhancement = result.enhancement || enhancement
+      if (prefix.length) {
+        const keys = new Set()
+        const parts = [...prefix, ...result.parts].filter((p) => {
+          const key = JSON.stringify([p.diy, p.pos, p.scale, p.rot])
+          if (keys.has(key)) return false
+          keys.add(key)
+          return true
+        })
+        result.parts = validateParts(parts)
+        note = 'Dilanjutkan dari ' + prefix.length + ' bagian tersimpan.'
+      }
+      break
+    } catch (e) {
+      signal.throwIfAborted()
+      if (singleAttempt) throw e
+      previousUsage = e.usage || {}
+      if (
+        !partial.length &&
+        attempt < 2 &&
+        ['provider_timeout', 'invalid_model', 'empty_output', 'output_limit'].includes(e.code) &&
+        quality !== 'Cepat'
+      ) {
+        // A length cutoff before any part means reasoning ate the whole budget.
+        // Retry once without reasoning at the same quality target instead of
+        // failing the build outright.
+        if (e.code === 'output_limit') attemptEffort = 'none'
+        if (e.code === 'invalid_model') jsonFix = e.message
+        report({ type: 'retry' })
+        note = e.code === 'output_limit'
+          ? 'Batas token tercapai sebelum bagian keluar. Mencoba lagi tanpa reasoning pada kualitas yang sama.'
+          : 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
+        continue
+      }
+      if (partial.length) {
+        if (attempt === 0 && partial.length < 300 && e.code !== 'rate_limited') {
+          if (e.code === 'output_limit') attemptEffort = 'none'
+          report({ type: 'resume' })
+          continue
+        }
+        return {
+          result: {
+            title: 'Draf belum lengkap',
+            parts: validateParts(partial),
+            source: 'draft',
+            aiModel,
+            usage: e.usage,
+            quality,
+            effort: attemptEffort,
+            brief,
+            reference,
+            enhancement,
+            imageUsage,
+            needsImage: !!image && !reference,
+          },
+          note:
+            e.code === 'output_limit'
+              ? e.message + ' Draf disimpan.'
+              : 'Koneksi atau generasi terputus. Bagian yang sudah diterima tetap tersedia.',
+        }
+      }
+      throw e
+    }
+  }
+  result = {
+    ...result,
+    aiModel,
+    previousUsage,
+    enhancement,
+    imageUsage,
+    brief,
+    quality,
+    reference,
+    effort: attemptEffort,
+  }
+  const description=[brief,result.title,reference].join(' ')
+  const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
+  const sedan=!resume && !recheck && !image && passengerCar(result)
+  if(sedan){
+    result.original=result.parts
+    result.parts=sedan
+    note+=' Bodi, kaca dan roda dirakit ulang mengikuti ukuran rancangan DeepSeek.'
+  }else{
+  const aligned=seatCabin(alignAxes(result.parts,description),description)
+  if(aligned!==result.parts){
+    result.original??=result.parts
+    result.parts=aligned
+    note+=' Sambungan kabin dan arah kendaraan diselaraskan.'
+  }
+  const original=result.parts
+  const constrained=original.some(p=>p.joint)
+  if (constrained) result.parts=reflow(original)
+  else {
+    note+=fitLocal(result,brief,quality,description,building,'',signal,report)
+    if(building&&!result.parts[0].module)result.parts=construction(result.parts)
+  }
+  if(!result.grid){
+    const baseline=groundAssembly(original,description)
+    result.parts=groundAssembly(result.parts,description)
+    if((result.parts.length>caps[quality] && baseline.length<=caps[quality]) ||
+      (result.rencana && measure(result.parts,result.rencana,quality,brief).cost>measure(baseline,result.rencana,quality,brief).cost)){
+      result.parts=baseline
+      note='Susunan dasar dipertahankan setelah validasi.'
+    }
+    if(!resume && !recheck && result.parts.length>caps[quality])throw Error('Desain melebihi batas '+caps[quality]+' bagian. Model tidak dipotong.')
+  }
+  if(!result.grid){
+    const trim=fitArchTrim(result.parts,description)
+    if(trim!==result.parts){
+      result.original??=original
+      result.parts=trim
+      note+=' Lengkung roda disesuaikan dengan radius dan posisi poros ban.'
+    }
+  }
+  if(!result.grid){
+    const sized=fitDimensions(result.parts,result.rencana,quality,description)
+    if(sized!==result.parts){
+      result.original??=result.parts
+      result.parts=sized
+      note+=' Dimensi luar disesuaikan dengan rencana.'
+    }
+  }
+  const windows=repairWindows(result.parts,description)
+  if(windows!==result.parts){
+    result.original??=result.parts
+    result.parts=windows
+    note+=' Kaca diselaraskan dengan atap dan ambang bodi.'
+  }
+  }
+  show(result.parts, result)
+  if(reviewEnabled && !singleAttempt && typeof document!=='undefined'){
+    note+=await reviewDesign(result,{brief,quality,effort,signal,report,show,directReview:!!sedan,reference,sourceImage:image,
+      design:enhancement?.detail,invoke:job=>invoke(job,special('review'))})
+  }else{
+    result.verified=false
+    result.reviewSkipped=!reviewEnabled?'Tinjauan AI dimatikan.': 'Tinjauan visual tidak dijalankan.'
+    note+=' '+result.reviewSkipped
+  }
+  if (result.grid && /\b(map|peta|kota|city)\b/i.test(brief)) {
+    result.verified=false
+    note=note.replace("Lolos pemeriksaan.","Blok dasar lolos pemeriksaan.")+" Periksa ulang sambungan antarblok." 
+    const mapped = expandMap(result.parts, result.grid)
+    if (mapped) {
+      note += ' ' + mapped.length / result.parts.length + ' blok dari rancangan AI. Lihat Grup & Salin.'
+      result.parts = mapped
+      if (result.original) result.original = expandMap(result.original, result.grid)
+    } else note += ' Ukuran pengulangan peta tidak valid. Satu blok tetap disimpan.'
+  }
+  if(!result.grid){
+    result.qualityCheck=auditDesign(result.parts)
+    if(result.verified)result.qualityCheck.visualScore=result.reviewScore
+    const {report:check,anchors}=measure(result.parts,result.rencana,quality,brief)
+    result.parts=result.parts.map((p,i)=>({...p,anchor:anchors[i]}))
+    const [lebar,tinggi,panjang]=check.ukuran
+    result.pemeriksaan={...check,jumlah_part:result.parts.length,ukuran_akhir:{panjang,lebar,tinggi},
+      part_tanpa_anchor:check.tanpa_penopang,part_menyentuh_tanah:check.kontak_tanah,keraguan:result.keraguan||[]}
+    if(check.atap.length)note+=' Atap masih perlu diperiksa.'
+    if(check.tumpang_tindih.length)note+=' Ada dugaan tumpang tindih.'
+    if(check.terkubur.length)note+=' Periksa '+check.terkubur.length+' bagian yang tertutup penuh.'
+    if(check.jumlah>check.batas)note+=' Anggaran bagian terlampaui.'
+    if(check.deviasi.includes(null))note+=' Target ukuran tidak lengkap, toleransi belum dapat dipastikan.'
+    if(check.deviasi.some(x=>Math.abs(x)>.03))note+=' Ukuran meleset lebih dari 3%.'
+    if(check.tanpa_penopang.length)note+=' Masih ada '+check.tanpa_penopang.length+' bagian tanpa penopang.'
+  }
+  delete result.grid
+  return { result, note: note.trim() }
+}
+
+// Reapply the geometry checks to a saved model. No AI request and no
+// template. The caller records a separate, reversible history entry.
+export function refineSaved(model) {
+  const {parts,quality='Detail'}=model
+  if (!parts.length || parts.length>300 || parts.some(p=>p.locked || p.module) || model.source==='draft') return
+  const description=[model.brief,model.title].filter(Boolean).join(' ')
+  const result={parts}
+  const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
+  if(parts.some(p=>p.joint)) result.parts=groundAssembly(reflow(parts),description)
+  else fitLocal(result,model.brief||description,quality,description,building,'',new AbortController().signal,()=>{})
+  let updated=seatCabin(alignAxes(fitArchTrim(result.parts,description),description),description)
+  updated=repairWindows(updated,description)
+  if (building && !updated.some(p=>p.joint) && !updated[0].module) updated=construction(updated)
+  if (updated===parts || JSON.stringify(updated)===JSON.stringify(parts)) return
+  if (updated.length!==parts.length) {
+    if (parts.some(p=>p.anchor)) updated=construction(updated)
+    updated=updated.map((p,i)=>({...p,id:i+1,uid:i+1}))
+  }
+  return {...model,reviews:[],verified:false,pemeriksaan:undefined,koreksi:undefined,parts:updated,qualityCheck:auditDesign(updated),source:'fitted',aiModel:undefined,original:undefined,changed:undefined}
+}
+
+function fitLocal(result, brief, quality, description, building, note, signal, report) {
+  const initialParts = result.parts
+  const initialNote = note
+  const fitAll = (input) => {
+    let parts = input
+    const notes = []
+    signal.throwIfAborted()
+    report({ type: 'fit', count: parts.length, total: parts.length, label: null })
+    const deduped = dedupeParts(parts)
+    if (deduped !== parts) {
+      notes.push( ' ' + (parts.length - deduped.length) + ' bagian duplikat persis dibuang.')
+      parts = validateParts(deduped)
+    }
+    const labeled = relabelDirections(parts, brief)
+    const relabeled = /\b\d+\s*(bagian|parts?|komponen)\b/i.test(brief) ? labeled : completePairs(labeled, brief)
+    if (relabeled !== parts) {
+      parts = validateParts(relabeled)
+    }
+    signal.throwIfAborted()
+    const aligned = alignPairs(parts, description)
+    if (aligned !== parts) {
+      parts = aligned
+      notes.push( ' Pasangan kiri dan kanan diselaraskan.')
+    }
+    const axles = orientAxles(parts, description)
+    if (axles !== parts && inspection(axles).length <= inspection(parts).length) {
+      parts = validateParts(axles)
+      notes.push( ' Arah poros roda diselaraskan.')
+    }
+    const profiles = formulaProfiles(orientProfiles(parts, description), description)
+    const previousWarnings = profiles === parts ? null : new Set(inspection(parts).map(w => JSON.stringify(w)))
+    if (previousWarnings && inspection(profiles).every(w => previousWarnings.has(JSON.stringify(w)))) {
+      parts = validateParts(profiles)
+      notes.push( ' Arah profil disesuaikan dengan ukuran kendaraan.')
+    }
+    const fitted = fitVehicle(parts, description)
+    if (fitted !== parts) {
+      parts = fitted
+      notes.push( ' Sambungan kendaraan dirapatkan.')
+    }
+    const grounded = groundVehicle(parts, description)
+    if (grounded !== parts) {
+      notes.push( ' Posisi kendaraan disesuaikan ke tanah.')
+      parts = grounded
+    }
+    if (building && !parts[0].module) parts = construction(parts)
+    const glazing = joinGlazing(parts, description)
+    if (glazing !== parts) {
+      const originalIssues = new Set(audit(parts).map(x => [x.id, x.reason].join(':')))
+      if (audit(glazing).every(x => originalIssues.has([x.id, x.reason].join(':')))) {
+        parts = validateParts(glazing)
+        notes.push( ' Kaca samping disambungkan ke pilar dengan panel sudut DIY.')
+      }
+    }
+    const deck = fitDeck(parts, description)
+    if (deck !== parts) {
+      const before = new Set(inspection(parts).map(w => JSON.stringify(w)))
+      if (inspection(deck).every(w => before.has(JSON.stringify(w)))) {
+        parts = validateParts(deck)
+        notes.push( ' Geladak disesuaikan dengan lebar lambung.')
+      }
+    }
+    const fittedPanels = fitPanels(parts, quality, description)
+    if (fittedPanels !== parts) {
+      const count = fittedPanels.filter((p, i) => p !== parts[i]).length
+      notes.push( ' Sambungan ' + count + ' bagian dirapikan.')
+      parts = fittedPanels
+    }
+    const buildingFit = fitBuilding(parts, description)
+    if (buildingFit !== parts) {
+      parts = validateParts(buildingFit)
+      notes.push( ' Atap dan pintu depan dinormalkan.')
+    }
+    const shipFit = fitShip(parts, description)
+    if (shipFit !== parts) {
+      parts = validateParts(shipFit)
+      notes.push( ' Tiang, layar, dan tali kapal diluruskan.')
+    }
+    return { parts, notes }
+  }
+  {
+    const fittedAll = fitAll(result.parts)
+    if (fittedAll.parts !== result.parts) result.original ??= result.parts
+    result.parts = fittedAll.parts
+    note += fittedAll.notes.join('')
+  }
+  const coupe = fitCoupe(result.parts, description)
+  if (coupe !== result.parts && inspection(coupe).length <= inspection(result.parts).length &&
+      looseParts(coupe).length <= looseParts(result.parts).length) {
+    result.original ??= result.parts
+    result.parts = coupe
+    note += ' Kabin coupe diselaraskan dengan bodi dan garis atap.'
+  }
+  const envelope = fitCarEnvelope(result.parts, description)
+  if (envelope !== result.parts && inspection(envelope).length <= inspection(result.parts).length &&
+      looseParts(envelope).length <= looseParts(result.parts).length) {
+    result.original ??= result.parts
+    result.parts = envelope
+    note += ' Profil mobil disesuaikan dengan batas bodi dan roda.'
+  }
+  const trim = fitHoodTrim(result.parts, description)
+  if (trim !== result.parts) {
+    const before = new Set(inspection(result.parts).map(w=>JSON.stringify(w)))
+    if (inspection(trim).every(w=>before.has(JSON.stringify(w)))) {
+      result.original ??= result.parts
+      result.parts = validateParts(trim)
+      note += ' Ujung panel kap dirapikan mengikuti batas bumper.'
+    }
+  }
+  const buildingRefit = fitBuilding(result.parts, description)
+  if (buildingRefit !== result.parts) {
+    result.original ??= result.parts
+    result.parts = validateParts(buildingRefit)
+  }
+  const shipRefit = fitShip(result.parts, description)
+  if (shipRefit !== result.parts) {
+    result.original ??= result.parts
+    result.parts = validateParts(shipRefit)
+  }
+  // A late review or a new shell can invalidate an earlier alignment.
+  const cabin = fitCabin(result.parts, description)
+  if (safeFit(result.parts,cabin)) {
+    result.original ??= result.parts
+    result.parts = cabin
+    note += ' Kaca disambungkan ke tepi atap dan bodi.'
+  }
+  const openings = fitWheelOpenings(result.parts, description)
+  if (safeFit(result.parts,openings)) {
+    result.original ??= result.parts
+    result.parts = openings
+    note += ' Panel bodi mengikuti bukaan roda.'
+  }
+  const finalFit = alignPairs(fitPanels(result.parts, quality, description), description)
+  if (safeFit(result.parts,finalFit)) {
+    result.original ??= result.parts
+    result.parts = finalFit
+  }
+  const surfaced = fitVehicleSurfaces(result.parts, description)
+  if (safeFit(result.parts,surfaced)) {
+    result.original ??= result.parts
+    result.parts = surfaced
+    note += ' Posisi detail mengikuti permukaan kendaraan.'
+  }
+  if (initialParts !== result.parts) {
+    const before = auditDesign(initialParts)
+    const after = auditDesign(result.parts)
+    if (after.cost > before.cost || after.issues.length > before.issues.length) {
+      result.parts = initialParts
+      if (result.original === initialParts) delete result.original
+      note = initialNote + ' Susunan awal dipertahankan karena koreksi lokal menambah masalah.'
+    }
+  }
+  if (building) {
+    const seated=seatDoors(result.parts)
+    if (safeFit(result.parts,seated)) {
+      result.original ??= result.parts
+      result.parts=seated
+    }
+  }
+  return note
+}
