@@ -67,7 +67,7 @@ Proyek ini terpisah dari Script AI.
 
 ## Panduan interaktif
 Klik Panduan untuk memulai dari bagian pertama. Klik model untuk memeriksa bagian, atau pilih baris untuk kembali ke titik tersebut. Unduh TXT menyimpan seluruh urutan. Skala mengalikan bentuk dasar DIY, misalnya Square board memiliki ketebalan awal 0,1 m.
-Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON tersedia melalui Riwayat.
+Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON tersedia lewat tombol Impor JSON di header, dari Riwayat, atau dengan menjatuhkan file .json ke halaman. Format yang diterima: hasil Ekspor JSON Build AI ({title, brief, parts}), file model DIY workspace ({title, totalParts, note, parts}), array bagian langsung, bungkus {model}/{result}/{data}, dan baris ringkas AI (d/l/p/size/c/t/n). Maksimal 10 MB. Model hasil impor langsung tampil, masuk riwayat browser, dan bisa direvisi atau diekspor lagi.
 
 ## Studio DIY
 - Studio dimulai dengan Detail dan LOW. Pilihan High dan Max tersedia di panel pengaturan build.

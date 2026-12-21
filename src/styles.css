@@ -730,3 +730,14 @@ dialog input[hidden] { display: none; }
 .review-log dialog img {border-radius:.75rem;display:block;width:100%;margin:.6rem 0}
 .review-log dialog p {margin:.4rem 0;line-height:1.5}
 .review-log dialog small {display:block;margin-top:.4rem}
+
+/* Impor JSON: tombol di header + jatuhkan file .json di mana saja. */
+.actions input[hidden] { display: none; }
+.actions button { white-space: nowrap; }
+.app.drop-json { outline: 3px dashed var(--accent); outline-offset: -10px; }
+.drop-json-note {
+  position: fixed; inset: auto 50% 28px auto; transform: translateX(50%);
+  z-index: 60; background: var(--accent); color: white; font-weight: 700;
+  padding: 12px 20px; border-radius: 14px; box-shadow: 0 10px 30px #2c1c7a44;
+  pointer-events: none; white-space: nowrap;
+}

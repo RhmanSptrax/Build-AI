@@ -13,7 +13,7 @@ import { build, refineSaved } from './pipeline.js'
 import { inspection, reference } from './geometry.js'
 import { clipboardImageFile } from '../lib/clipboard-image.js'
 import { FlatView, Options, PartEditor } from './Tools.jsx'
-import { validateParts } from '../lib/build-core.js'
+import { MAX_IMPORT_BYTES, parseImportedJsonText, restoreParts as restore } from '../lib/import-model.js'
 import { textureLabel } from '../lib/textures.js'
 import { applyChanges } from '../lib/edits.js'
 import { formatTiling } from '../lib/tiling.js'
@@ -567,21 +567,6 @@ function download(model) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-function restore(rows) {
-  if (!Array.isArray(rows) || !rows.length || rows.length > 20000) throw Error('Jumlah bagian tidak valid.')
-  return rows.map((r, i) => {
-    const part = validateParts([r], {legacy:true})?.[0]
-    if (!part) throw Error('DIY tidak terdaftar.')
-    return {
-      ...part,
-      id: i + 1,
-      uid: Number.isSafeInteger(r.uid) && r.uid > 0 ? r.uid : i + 1,
-      ...(Number.isInteger(r.anchor) && r.anchor >= 0 && r.anchor <= rows.length && r.anchor !== i+1 ? { anchor: r.anchor } : {}),
-      ...(typeof r.module === 'string' ? { module: r.module.slice(0, 50) } : {}),
-      ...(Number.isInteger(r.copyOf) && r.copyOf > 0 && r.copyOf <= i ? { copyOf: r.copyOf } : {}),
-    }
-  })
-}
 function exportJson(model) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(
@@ -643,6 +628,8 @@ export default function App() {
   const [history, setHistory] = useState(loadHistory)
   const [chatId, setChatId] = useState(() => crypto.randomUUID())
   const [warning, setWarning] = useState('')
+  const [draggingJson, setDraggingJson] = useState(false)
+  const dragDepth = useRef(0)
   const archive = useRef(null),
     importFile = useRef(null)
   const dirty = useRef(false)
@@ -711,30 +698,53 @@ export default function App() {
       } catch {}
     }
   }, [version, model, chatId, progress, playing, busy])
-  async function importJson(e) {
-    const file = e.target.files[0]
-    e.target.value = ''
-    if (!file) return
+  async function importJsonFile(file) {
+    if (!file || busy) return
     try {
-      if (file.size > 10000000) throw Error()
-      const data = JSON.parse(await file.text())
-      const title = String(data.title || 'Model impor').slice(0, 100)
-      const result = {
-        title,
-        brief: String(data.brief || title).slice(0, 500),
-        parts: restore(data.parts),
-        source: 'manual',
-      }
+      if (file.size > MAX_IMPORT_BYTES) throw Error('File JSON terlalu besar (maksimal 10 MB).')
+      const result = parseImportedJsonText(await file.text(), file.name)
       switchChat()
       dirty.current = true
+      setWarning('')
       setMessages([
-        { user: true, text: title },
-        { text: 'Diimpor dari JSON', result },
+        { user: true, text: result.title },
+        { text: 'Diimpor dari JSON · ' + result.parts.length + ' bagian', result },
       ])
       open(result)
-    } catch {
-      setWarning('File JSON tidak valid atau terlalu besar.')
+    } catch (error) {
+      archive.current?.close()
+      setWarning(error?.message || 'File JSON tidak valid.')
     }
+  }
+  function importJson(e) {
+    const file = e.target.files[0]
+    e.target.value = ''
+    importJsonFile(file)
+  }
+  function jsonDragFile(e) {
+    return [...(e.dataTransfer?.files || [])].find(
+      (f) => f.type === 'application/json' || /\.json$/i.test(f.name),
+    )
+  }
+  function onJsonDragEnter(e) {
+    if (![...(e.dataTransfer?.types || [])].includes('Files')) return
+    e.preventDefault()
+    dragDepth.current += 1
+    setDraggingJson(true)
+  }
+  function onJsonDragLeave(e) {
+    if (![...(e.dataTransfer?.types || [])].includes('Files')) return
+    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (!dragDepth.current) setDraggingJson(false)
+  }
+  function onJsonDrop(e) {
+    if (![...(e.dataTransfer?.types || [])].includes('Files')) return
+    e.preventDefault()
+    dragDepth.current = 0
+    setDraggingJson(false)
+    const file = jsonDragFile(e)
+    if (file) importJsonFile(file)
+    else setWarning('File yang dijatuhkan bukan JSON. Jatuhkan file .json model Build AI.')
   }
 
   useEffect(() => {
@@ -980,7 +990,16 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div
+      className={'app' + (draggingJson ? ' drop-json' : '')}
+      onDragEnter={onJsonDragEnter}
+      onDragOver={(e) => {
+        if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault()
+      }}
+      onDragLeave={onJsonDragLeave}
+      onDrop={onJsonDrop}
+    >
+      {draggingJson && <div className="drop-json-note">Lepaskan file JSON untuk mengimpor model</div>}
       <header>
         <svg width="34" height="36" viewBox="0 0 34 36" aria-hidden="true">
           <path fill="#947fff" d="M17 0 33 9 17 18 1 9Z" />
@@ -995,6 +1014,10 @@ export default function App() {
           <button disabled={busy} className="primary" onClick={() => switchChat()}>
             + Chat baru
           </button>
+          <button disabled={busy} onClick={() => importFile.current.click()} title="Impor model dari file JSON">
+            Impor JSON
+          </button>
+          <input hidden ref={importFile} type="file" accept=".json,application/json" onChange={importJson} />
           <button disabled={busy} onClick={() => archive.current.showModal()}>
             Riwayat
           </button>
@@ -1006,7 +1029,6 @@ export default function App() {
           <button disabled={busy} onClick={() => importFile.current.click()}>
             Impor JSON
           </button>
-          <input hidden ref={importFile} type="file" accept=".json,application/json" onChange={importJson} />
           <button onClick={() => archive.current.close()}>Tutup</button>
         </div>
         <p>
@@ -1135,7 +1157,7 @@ export default function App() {
                       <path d="M82 1q0 10 9 10-9 0-9 10 0-10-9-10 9 0 9-10M14 27q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6" fill="#7459ef"/>
                     </svg>
                     <h2>Mau bikin apa hari ini?</h2>
-                    <p>Tulis idemu atau tambahkan gambar untuk membuat model 3D dan panduan merakitnya.</p>
+                    <p>Tulis idemu, tambahkan gambar, atau impor file JSON model untuk melihat model 3D dan panduan merakitnya.</p>
                     {!messages.length && (
                       <div className="ideas">
                         {ideas.map((v) => (
@@ -1384,7 +1406,7 @@ export default function App() {
                   Mulai dari awal
                 </button>
                 <button onClick={() => download(model)}>TXT</button>
-                <button onClick={() => exportJson(model)}>JSON</button>
+                <button onClick={() => exportJson(model)}>Ekspor JSON</button>
                 <button onClick={() => window.print()}>PDF</button>
                 {version > 0 && (
                   <button aria-pressed={compare} onClick={() => setCompare(!compare)}>
