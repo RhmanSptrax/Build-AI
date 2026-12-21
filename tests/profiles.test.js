@@ -70,36 +70,32 @@ test('Grouped profiles are bounded and consistent in streaming and final parse',
     assert.deepEqual(expandRow(bad),[])
   assert.throws(()=>recipe(expandRow,17)(shell))
 })
-test('Skill reaches ordinary generations without local example coordinates or deployment instructions',()=>{
+test('Early prompt reaches ordinary generations without local example coordinates or deployment instructions',()=>{
   for(const prompt of ['rumah','motor','mobil balap','kapal'])for(const quality of ['Cepat','Detail','Ultra']){
     const system=taskMessages(prompt,{quality})[0].content
-    assert.match(system,/Tentukan titik sambung sekali/)
+    assert.match(system,/Rancang siluet dan proporsi dahulu/)
     assert.doesNotMatch(system,/Aruna|1,425|KELONTONG|npm test|sumber-rakit/)
-    assert.equal(system.includes('archFill'),prompt==='mobil balap')
+    assert.equal(system.includes('archFill'),false)
   }
 })
-test('Only DeepSeek is used for design, planning and assembly',async()=>{
+test('Only DeepSeek is used, one direct assembly call',async()=>{
   const calls=[]
   const handler=createGenerateHandler({env:{KELONTONG_API_KEY:'test'},fetchImpl:async(_,opts)=>{
-    const body=JSON.parse(opts.body)
-    calls.push(body)
-    const reply=calls.length===1?{detail:'Bentuk coupe rendah dengan kaca miring dan garis kap melandai.'}:{parts:[rim]}
-    return Response.json({choices:[{message:{content:JSON.stringify(reply)}}]})
+    calls.push(JSON.parse(opts.body))
+    return Response.json({choices:[{message:{content:JSON.stringify({parts:[rim]})}}]})
   }})
   const res={setHeader(){},end(body){this.body=JSON.parse(body)}}
   const send=model=>handler({method:'POST',body:{model,prompt:'mobil sport',quality:'Ultra',effort:'high',enhance:true}},res)
   await send(DEFAULT_MODEL)
   assert.equal(res.body.model,DEFAULT_MODEL)
   assert.equal(res.body.parts.length,14)
-  assert.equal(calls.length,3)
-  assert.ok(calls.every(c=>c.model===DEFAULT_MODEL))
-  assert.equal(calls[0].reasoning_effort,'low')
-  assert.equal(calls[1].reasoning_effort,'high')
-  assert.equal(calls[2].thinking.type,'disabled')
-  assert.equal(calls[2].max_tokens,32768)
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].model,DEFAULT_MODEL)
+  assert.equal(calls[0].reasoning_effort,'high')
+  assert.equal(calls[0].max_tokens,32768)
   await send('__proto__')
   assert.equal(res.statusCode,400)
-  assert.equal(calls.length,3)
+  assert.equal(calls.length,1)
 })
 test('Draft from an unavailable model continues on DeepSeek without retry',async t=>{
   const models=[]

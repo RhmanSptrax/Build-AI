@@ -9,10 +9,10 @@ import { alignPairs, audit, corrected, fitVehicle } from '../src/geometry.js'
 import { build } from '../src/pipeline.js'
 
 test('Legacy inputs and three reasoning levels for all three quality levels', () => {
-  for (const [quality, auto] of Object.entries({ Cepat: 'low', Detail: 'low', Ultra: 'low' })) {
+  for (const [quality, auto] of Object.entries({ Cepat: 'none', Detail: 'low', Ultra: 'low' })) {
     for (const effort of ['auto', 'none', 'low', 'high', 'max']) {
       const job = cleanJob({ quality, effort })
-      assert.equal(job.effort, ['auto','none'].includes(effort) ? auto : effort)
+      assert.equal(job.effort, effort === 'auto' ? auto : effort)
       const system = taskMessages('mobil merah', job)[0].content
       assert.doesNotMatch(system, /"car"/)
       assert.match(system, /FOKUS MODEL UTAMA/)
@@ -135,7 +135,7 @@ test('DeepSeek is retained for reference, assembly and visual review', async t =
   assert.equal(calls.length,3)
   for (const job of calls) {
     assert.equal(job.model,DEFAULT_MODEL)
-    assert.equal(taskOptions(job.model,cleanJob(job)).thinking.type,'disabled')
+    assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort, job.review||job.describe ? 'low' : 'high')
   }
 })
 

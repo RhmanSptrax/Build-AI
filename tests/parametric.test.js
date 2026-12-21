@@ -51,45 +51,29 @@ test('Expression parser is arithmetic only', () => {
   assert.equal(evalExpr('W;evil', { W: 1 }), null)
 })
 
-test('Generation prompt teaches the parametric program, not free coordinates', () => {
+test('Generation prompt teaches named object rows, silhouette first', () => {
   const system = taskMessages('mobil merah', { quality: 'Ultra' })[0].content
-  assert.match(system, /PROGRAM RAKITAN parametrik/)
-  assert.match(system, /\["vars"/)
-  assert.match(system, /\["pair", bagian\]/)
-  assert.match(system, /\["span"/)
-  assert.match(system, /jangan pernah menulis kedua sisi sendiri/i)
+  assert.match(system, /75-125/)
+  assert.match(system, /Siluet dulu/)
+  assert.match(system, /"d":"Cube","l":"Lantai","p":/)
+  assert.match(system, /q opsional/)
+  assert.doesNotMatch(system, /PROGRAM RAKITAN|\["vars"/)
 })
 
-test('Repair job carries the program and audit issues back to the AI', () => {
-  const job = cleanJob({ quality: 'Ultra', repair: { program, issues: '#3 Ban kiri depan: Mungkin melayang' } })
-  assert.equal(job.repair.program.title, 'Mobil')
-  const [system, user] = taskMessages('mobil merah', job)
-  assert.match(system.content, /putaran PERBAIKAN/)
-  assert.match(user.content, /Program sebelumnya/)
-  assert.match(user.content, /Mungkin melayang/)
-  assert.throws(() => cleanJob({ repair: { program: { parts: 'x' } } }))
-})
-
-test('Pipeline audits and repairs the program before the model is final', async (t) => {
-  const floating = structuredClone(program)
-  floating.parts.push([1, 'Detail melayang', 0, 3.5, 0, 0.3, 0.3, 0.3, '#ffffff'])
-  floating.totalParts = 12
+test('One direct assembly call, no planner or repair program job', async (t) => {
   const jobs = []
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     const job = JSON.parse(options.body)
     jobs.push(job)
-    const reply = job.repair ? program : floating
-    const parsed = parseModelReply(JSON.stringify(reply))
-    return Response.json({ title: parsed.title, parts: parsed.parts, program: parsed.program })
+    const parsed = parseModelReply(JSON.stringify(program))
+    return Response.json({ title: parsed.title, parts: parsed.parts })
   })
-  const { result, note } = await build({
-    brief: 'mobil merah', quality: 'Ultra', effort: 'none', enhance: false,
+  const { result } = await build({
+    brief: 'mobil merah', quality: 'Cepat', effort: 'none', enhance: false,
     reviewEnabled: false, signal: new AbortController().signal,
     report: () => {}, preview: () => {},
   })
-  assert.ok(jobs.length >= 2)
-  assert.ok(jobs[1].repair.program)
-  assert.match(jobs[1].repair.issues, /melayang/i)
-  assert.ok(!result.parts.some((p) => p.label === 'Detail melayang'))
-  assert.match(note, /diperbaiki AI di program rakitannya/)
+  assert.equal(jobs.length, 1)
+  assert.equal(jobs[0].repair, undefined)
+  assert.ok(result.parts.length >= 10)
 })

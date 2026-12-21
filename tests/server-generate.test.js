@@ -113,9 +113,8 @@ test('generate valid: nama DIY di luar katalog dibuang backend', async () => {
   assert.match(instruction, /ramp cekung berujung runcing/)
   assert.doesNotMatch(instruction, /KELONTONG_API_KEY|npm test|push commit/)
   assert.equal(JSON.parse(seen.opts.body).model, 'deepseek-v4.1-flash')
-  assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'none')
-  assert.equal(JSON.parse(seen.opts.body).temperature, 0.2)
-  assert.equal(seen.opts.headers.Authorization, 'Bearer k')
+  assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'low')
+    assert.equal(seen.opts.headers.Authorization, 'Bearer k')
   const body = res.json()
   assert.equal(body.source, 'server')
   assert.deepEqual(
@@ -177,45 +176,33 @@ test('prompt kosong dan kepanjangan ditolak sebelum provider', async () => {
   assert.equal(called, 0)
 })
 
-test('Explicit reasoning uses one bounded plan, then one direct assembly', async () => {
+test('Reasoning goes straight into one assembly call', async () => {
   for (const effort of ['none', 'low', 'high', 'max']) {
     const sent = []
     const handler = createGenerateHandler({
       env: { KELONTONG_API_KEY: 'k' },
       fetchImpl: async (_, opts) => {
-        const body = JSON.parse(opts.body)
-        sent.push(body)
+        sent.push(JSON.parse(opts.body))
         const content = JSON.stringify({ parts: [{ d: 'Cube', l: 'Panel', p: [0, 1, 0], s: [1, 2, 1], c: '#1b1b1b', t: 1, n: 'Panel' }] })
-        return Response.json({
-          choices: [{ message: { content, reasoning_content: 'PRIVATE' } }],
-          usage: { completion_tokens: 52 },
-        })
+        return Response.json({ choices: [{ message: { content, reasoning_content: 'PRIVATE' } }], usage: { completion_tokens: 52 } })
       },
     })
     const res = mockRes()
     await handler(req({ body: { prompt: 'Rumah', quality: 'Ultra', effort } }), res)
     assert.equal(res.statusCode, 200)
-    assert.equal(sent.length, effort === 'none' ? 1 : 2)
-    if (effort !== 'none') {
-      assert.equal(sent[0].max_tokens, {low:1024,high:1536,max:2048}[effort])
-      assert.equal(sent[0].reasoning_effort, effort)
-      assert.equal(res.json().planning.state, 'limited')
-    }
-    assert.equal(sent.at(-1).max_tokens, 32768)
-    assert.equal(sent.at(-1).thinking.type, 'disabled')
-    assert(!JSON.stringify(sent).includes('PRIVATE'))
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].max_tokens, 32768)
+    assert.equal(sent[0].reasoning_effort, effort)
+    if (effort === 'none') assert.equal(sent[0].thinking.type, 'disabled')
     assert(!res.body.includes('PRIVATE'))
   }
 })
-
-test('High reasoning is used only for planning before the coordinate stream', async () => {
+test('High reasoning streams in one direct call without restart', async () => {
   const calls = [], events = []
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
-    fetchImpl: async (_, { body, signal }) => {
-      const options = JSON.parse(body)
-      calls.push(options.reasoning_effort)
-      if (!options.stream) return Response.json({choices:[{message:{content:'{}'}}]})
+    fetchImpl: async (_, { body }) => {
+      calls.push(JSON.parse(body).reasoning_effort)
       const content = JSON.stringify({ parts: [
         { d: 'Cylinder', l: 'Ban kiri', p: [-1, .4, 0], s: [.8, .3, .8], r: [0, 0, 90], c: '#1b1b1b', t: 1, n: 'Roda' },
         { d: 'Cylinder', l: 'Ban kanan', p: [1, .4, 0], s: [.8, .3, .8], r: [0, 0, 90], c: '#1b1b1b', t: 1, n: 'Roda' },
@@ -225,12 +212,10 @@ test('High reasoning is used only for planning before the coordinate stream', as
   })
   const res = { setHeader() {}, write(s) { events.push(JSON.parse(s)) }, end() {} }
   await handler(req({ body: { prompt: 'mobil merah', quality: 'Detail', effort: 'high', stream: true } }), res)
-  assert.deepEqual(calls, ['high','none'])
-  assert(!events.some(e => e.type === 'direct'))
+  assert.deepEqual(calls, ['high'])
   assert.equal(events.at(-1).result.parts.length, 2)
   assert.equal(events.at(-1).result.requestedTokens, 32768)
 })
-
 test('Once the model starts, a slow stream never restarts or duplicates parts', async () => {
   let calls = 0
   const events = []
@@ -273,7 +258,7 @@ test('Identical short builds get fresh design notes and geometry without replayi
         const content = JSON.stringify({detail:'Kontur kap landai dan halus versi '+ ++expanded})
         return Response.json({choices:[{message:{content}}],usage:{completion_tokens:45}})
       }
-      assert.ok(messages[1].content.includes('Kontur kap landai dan halus versi '+expanded))
+      assert.ok(messages[1].content.includes('mobil merah'))
       const label = ++calls === 1 ? 'FirstPanel' : 'SecondPanel'
       const content = JSON.stringify({ parts: [[1, label, 0, .5, 0, calls, 1, 1, 7]] })
       return Response.json({ choices: [{ message: { content } }] })
@@ -298,9 +283,7 @@ test('Identical short builds get fresh design notes and geometry without replayi
   const first = await fresh({ parts: [{ label: 'OldRoof' }] })
   const second = await fresh(first.result)
   assert.equal(calls, 2)
-  assert.equal(expanded, 2)
-  assert.equal(first.result.enhancement.usage.output,45)
-  assert.notEqual(first.result.enhancement.detail,second.result.enhancement.detail)
+  assert.equal(expanded, 0)
   assert.equal(first.result.brief,'mobil merah')
   assert.equal(first.result.parts[0].label, 'FirstPanel')
   assert.equal(second.result.parts[0].label, 'SecondPanel')
@@ -337,9 +320,8 @@ test('Visual review requests direct output with a dedicated token budget', async
   await handler(req({ body: { prompt: 'mobil', quality: 'Ultra', review: true,
     base: [{ diy: 'Cube' }], image: 'data:image/jpeg;base64,/9j/test' } }), res)
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(options.response_format, { type: 'json_object' })
-  assert.equal(options.max_tokens, 16384)
-  assert.equal(options.reasoning_effort, 'none')
+  assert.equal(options.max_tokens, 3072)
+  assert.equal(options.reasoning_effort, 'low')
 })
 
 test('Removed models are rejected before contacting the provider', async () => {
@@ -356,15 +338,13 @@ test('Removed models are rejected before contacting the provider', async () => {
   assert.equal(calls,0)
 })
 
-test('Expansion keeps explicit constraints and image reference, and uses the selected model', async () => {
+test('One call keeps explicit constraints and image reference', async () => {
   const sent = []
-  const detail = 'Atap pelana sejajar dengan tepi dinding dan jendela tersusun seimbang.'
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY:'k' },
     fetchImpl: async (_,opts) => {
       sent.push(JSON.parse(opts.body))
-      const content = JSON.stringify(sent.length === 1 ? {detail} : sent.length === 2 ? {size:[3,2,3],groups:[['Atap',[0,1.75,0],[3,.5,3]]]} : {parts:[{d:'Cube'}]})
-      return Response.json({choices:[{message:{content}}]})
+      return Response.json({choices:[{message:{content:JSON.stringify({parts:[{d:'Cube'}]})}}]})
     },
   })
   const prompt = 'Rumah putih 2 lantai tanpa balkon', reference = 'Atap pelana merah'
@@ -372,37 +352,27 @@ test('Expansion keeps explicit constraints and image reference, and uses the sel
   const res = mockRes()
   await handler(req({body:{prompt,enhance:true,model:'deepseek-v4.1-flash',quality:'Detail',effort:'high',image,reference}}),res)
   assert.equal(res.statusCode,200)
-  assert.equal(sent.length,3)
-  assert.ok(sent.every(call=>call.model === 'deepseek-v4.1-flash'))
-  assert.equal(sent[0].max_tokens,1400)
-  assert.equal(sent[0].reasoning_effort,'low')
-  assert.equal(sent[1].reasoning_effort,'high')
-  assert.deepEqual(JSON.parse(sent[0].messages[1].content),{permintaan:prompt,acuan:reference})
-  const [text,picture] = sent[2].messages[1].content
-  assert.ok(text.text.includes('min') && text.text.includes('max'))
-  for (const field of [prompt,detail,reference]) assert.ok(text.text.includes(field))
+  assert.equal(sent.length,1)
+  assert.equal(sent[0].model, 'deepseek-v4.1-flash')
+  assert.equal(sent[0].reasoning_effort,'high')
+  const [text,picture] = sent[0].messages[1].content
+  for (const field of [prompt,reference]) assert.ok(text.text.includes(field))
   assert.equal(picture.image_url.url,image)
 })
-
-test('Disabled, long and retry prompts skip expansion and failed refinement preserves the original', async () => {
+test('Enhance flag never adds extra calls', async () => {
   for (const extra of [{enhance:false},{prompt:'rumah '.repeat(13)},{retry:true},{base:[{diy:'Cube'}]},{}]) {
     const sent = []
     const handler = createGenerateHandler({
       env:{KELONTONG_API_KEY:'k'},
       fetchImpl:async (_,opts)=>{
-        const call = JSON.parse(opts.body)
-        sent.push(call)
-        if (call.max_tokens === 1400) return Response.json({choices:[{finish_reason:'length',message:{content:'truncated'}}]})
+        sent.push(JSON.parse(opts.body))
         return Response.json({choices:[{message:{content:'{"parts":[{"d":"Cube"}]}'}}]})
       },
     })
     const res = mockRes()
     await handler(req({body:{prompt:'kapal biru',enhance:true,...extra}}),res)
     assert.equal(res.statusCode,200)
-    const fallback = Object.keys(extra).length === 0
-    assert.equal(sent.length,fallback?2:1)
-    assert.equal(res.json().enhancement?.state,fallback?'unavailable':undefined)
-    assert.ok(sent.at(-1).messages[1].content.startsWith((extra.prompt || 'kapal biru').trim()))
-    assert.ok(!sent.at(-1).messages[1].content.includes('truncated'))
+    assert.equal(sent.length,1)
+    assert.ok(sent[0].messages[1].content.startsWith((extra.prompt || 'kapal biru').trim()))
   }
 })

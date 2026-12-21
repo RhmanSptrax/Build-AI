@@ -5,14 +5,14 @@ import { taskMessages } from '../lib/tasks.js'
 import { audit, completePairs, relabelDirections } from '../src/geometry.js'
 import { build } from '../src/pipeline.js'
 
-test('Ultra floor is mandatory and built as a parametric program', () => {
+test('Ultra uses the early neat budget and named object rows', () => {
   const system = taskMessages('mobil merah kecil sederhana dengan empat roda hitam', { quality: 'Ultra', effort: 'max' })[0].content
-  assert.match(system, /120-180/)
-  assert.match(system, /lantai detail yang wajib dicapai/)
-  assert.match(system, /\["vars"/)
-  assert.match(system, /\["pair", bagian\]/)
-  assert.match(system, /totalParts menghitung SEMUA bagian hasil ekspansi/)
-  assert.doesNotMatch(system, /Minimal .*jenis DIY/)
+  assert.match(system, /75-125/)
+  assert.match(system, /Siluet dulu/)
+  assert.match(system, /"d":"Cube","l":"Lantai","p":/)
+  assert.match(system, /q opsional/)
+  assert.match(system, /Hitung semua salinan dalam totalParts/)
+  assert.match(system, /Minimal 10 jenis DIY/)
   assert.match(system, /kaca depan belakang dan samping kiri kanan/)
 })
 
@@ -36,7 +36,7 @@ test('Ultra rejects unconnected extras, keeping original geometry', async (t) =>
     reviewEnabled: false, signal: new AbortController().signal, report() {}, preview() {},
   })
   assert.equal(jobs.length, 2)
-  assert.equal(jobs[1].detailPass, 48)
+  assert.equal(jobs[1].detailPass, 32)
   assert.equal(jobs[1].base.length, 43)
   assert.equal(result.parts.length, 43)
   assert.match(note, /tidak lolos pemeriksaan/)
