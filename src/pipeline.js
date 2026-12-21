@@ -19,7 +19,7 @@ import { fitGeminiLessons } from './gemini-fit.js'
 import { fitHoodTrim, joinGlazing, orientProfiles, formulaProfiles, orientAxles } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
-import { construction, audit, inspection, looseParts, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
+import { seatLooseGroups, construction, audit, inspection, looseParts, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
 
 function fitArchTrim(parts,brief){
@@ -40,6 +40,28 @@ function repairWindows(parts,description){
   if(candidate===parts||windowWarnings(candidate).length>=windowWarnings(parts).length)return parts
   if(!safeFit(parts,candidate)||audit(candidate).length>audit(parts).length)return parts
   return candidate
+}
+
+// Keep the generated design intact except for disconnected parts. A
+// sail can miss the mast by its entire width when X and Z are mixed up.
+export function seatGeneratedParts(parts, description) {
+  if (!parts.length || parts.some(p => p.locked || p.module || p.joint || p.nodeKey) ||
+      /terpisah|exploded|melayang|terbang|hover|floating|bercelah|celah sengaja|asimetris|asymmetr|\b(map|peta|kota|city)\b/i.test(description))
+    return parts
+  const loose = new Set(looseParts(parts).map(p => p.id))
+  if (!loose.size) return parts
+  let fitted = parts
+  const sail = p => loose.has(p.id) && p.diy === 'Right angle triangle' && /\b(layar|sail|jib|headsail)\b/i.test(p.label)
+  if (parts.some(sail)) {
+    const ship = fitShip(parts, description)
+    if (ship !== parts && ship.length === parts.length && ship.every((p,i)=>p.label===parts[i].label)) {
+      const next = parts.map((p,i) => sail(p) ? ship[i] : p)
+      const remaining = looseParts(next)
+      if (remaining.length < loose.size && remaining.every(p => loose.has(p.id)) &&
+          audit(next).length <= audit(parts).length) fitted = next
+    }
+  }
+  return seatLooseGroups(fitted)
 }
 
 export async function build({
@@ -286,9 +308,17 @@ export async function build({
   const description=[brief,result.title,reference].join(' ')
   const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
   if(!autoFit){
-    // Only solve declared joints and rest the whole model on the ground.
+    // Preserve stored edits, explicit joints and the unadjusted version.
     if(result.parts.some(p=>p.joint)) result.parts=reflow(result.parts)
     if(!result.grid) result.parts=groundAssembly(result.parts,description)
+    if (!result.grid && !resume && !recheck && !base) {
+      const seated = seatGeneratedParts(result.parts, description)
+      if (seated !== result.parts) {
+        result.original ??= result.parts
+        result.parts = seated
+        note += ' Bagian yang terlepas dirapatkan ke penopangnya.'
+      }
+    }
   }else{
   const aligned=seatCabin(alignAxes(result.parts,description),description)
   if(aligned!==result.parts){

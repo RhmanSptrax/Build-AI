@@ -18,7 +18,7 @@ export function fitShip(parts, description = '') {
   if (!parts?.length || parts.length > 300) return parts
   if (!/\b(kapal|perahu|yacht|boat|ship|sailboat)\b/i.test(description)) return parts
   if (/asimetris|asymmetr|terpisah|exploded|melayang/i.test(description)) return parts
-  const sails = parts.filter((p) => /\b(layar|sail)\b/i.test(p.label) && SAIL_SHAPE.includes(p.diy) && !p.locked)
+  const sails = parts.filter((p) => /\b(layar|sail|jib|headsail)\b/i.test(p.label) && SAIL_SHAPE.includes(p.diy) && !p.locked)
   const masts = parts.filter((p) => /\b(tiang|mast)\b/i.test(p.label) && ROD.includes(p.diy) && !p.locked &&
     !/penopang|tali|rigging|stay|boom|palang|pagar|railing|poster/i.test(p.label) &&
     Math.max(...physicalSize(p)) >= 2.5)

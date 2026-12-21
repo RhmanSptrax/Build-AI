@@ -416,6 +416,19 @@ function tighten(parts, quality, structural) {
   return candidate
 }
 
+// Only move disconnected assemblies into measured contact. Leave sizes,
+// orientations and existing joints untouched for automatic placement.
+export function seatLooseGroups(parts) {
+  const candidate = tighten(parts, 'Ultra', false)
+  if (candidate === parts) return parts
+  for (const [i, p] of candidate.entries()) {
+    const base = parts[i]
+    if (p.scale.some((v,k) => v !== base.scale[k]) ||
+        Math.hypot(...p.pos.map((v,k) => v-base.pos[k])) > .075001) return parts
+  }
+  return candidate
+}
+
 export function fitPanels(parts, quality, description = '') {
   if (!parts.length || parts.length > 300 ||
       /terpisah|exploded|melayang|bercelah|celah sengaja|\b(map|peta|kota|city)\b/i.test(description)) return parts

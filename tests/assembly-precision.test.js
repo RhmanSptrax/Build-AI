@@ -97,3 +97,37 @@ test('Direct fallback profile syntax produces the same hull and cabin geometry',
     assert.equal(assemble([JSON.parse(command)]).length,count)
   }
 })
+
+test('An absolute height mistaken for inset can recover a stack past off-axis trim', () => {
+  const parts = assemble([
+    ['Cylinder','Gagang',0,.5,0,.1,1,.1,1],
+    ['pair',['Sphere','Ornamen',-.4,.95,0,.1,.1,.1,1]],
+    ['attach',0,'+y',1,['Square board','Bilah',0,1.8,0,.2,1.6,.08,1]],
+    ['attach',0,'+y',2.6,['Regular prism','Ujung',0,2.6,0,.2,.4,.08,1]],
+  ])
+  assert.equal(parts.length,5)
+  assert.equal(parts[3].pos[1],1.8)
+  assert.equal(parts[4].pos[1],2.8)
+})
+
+test('Automatic seating closes a spoiler gap but respects intentional spacing and locks', async () => {
+  const { seatGeneratedParts } = await import('../src/pipeline.js')
+  const parts = assemble([['Cube','Bagasi',0,.4,0,1.5,.8,1,1],['Cube','Spoiler',0,.89,0,1,.06,.3,1]])
+  assert.equal(seatGeneratedParts(parts,'sedan')[1].pos[1],.83)
+  assert.equal(parts[1].pos[1],.89)
+  assert.equal(seatGeneratedParts(parts,'sedan exploded'),parts)
+  parts[1].locked = true
+  assert.equal(seatGeneratedParts(parts,'sedan'),parts)
+})
+
+test('A loose jib uses the forward mast, leaving the hull intact', async () => {
+  const { seatGeneratedParts } = await import('../src/pipeline.js')
+  const parts = assemble([
+    ['Cube','Lambung',0,.5,0,2,1,6,1],
+    ['Cylinder','Tiang depan',0,2.5,1,.12,3,.12,1],
+    ['Right angle triangle','Jib',-.75,2.5,1,1.7,2.3,.06,1,[0,-90,0]],
+  ])
+  const fitted = seatGeneratedParts(parts,'kapal layar')
+  assert.ok(new Vector3(...fitted[2].pos).distanceTo(new Vector3(0,2.5,1.85)) < 1e-5)
+  assert.deepEqual(fitted.slice(0,2),parts.slice(0,2))
+})
