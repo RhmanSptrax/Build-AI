@@ -78,8 +78,8 @@ test('End to end events exclude reasoning and validate parts before completion',
   assert.deepEqual(events, ['accepted', 'assembling', 'activity', 'activity', 'plan', 'part', 'part', 'validate'])
   assert.equal(result.parts.length, 2)
 })
-test('Incomplete output never marks success', async () => {
+test('Incomplete output salvages complete parts instead of failing', async () => {
   const raw = await simulate([reply.slice(0, -2)])
-  assert.match(raw, /invalid_model/)
-  assert.doesNotMatch(raw, /"type":"result"/)
+  assert.doesNotMatch(raw, /invalid_model/)
+  assert.match(raw, /"type":"result"/)
 })

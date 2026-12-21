@@ -36,7 +36,7 @@ test('References are inline JPEG only, no remote URLs', () => {
   assert.throws(() => cleanJob({ review: true, base: parts }))
 })
 test('Quality controls the server generation budget', () => {
-  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'low')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Detail' }).reasoning_effort, 'none')
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Cepat' }).reasoning_effort, 'none')
   assert.match(taskMessages('rumah', { quality: 'Ultra' })[0].content, /Maksimal 150/)
 })
@@ -87,7 +87,7 @@ test('Manual resume from stored draft previews saved parts before fetch', async 
   assert.deepEqual(result.parts.map(({anchor,...p})=>p), parts)
   assert.deepEqual(seen, [1, 3])
 })
-test('Initial timeout before geometry retries once as Cepat', async (t) => {
+test('Initial timeout before geometry retries once at same quality', async (t) => {
   const modes = []
   t.mock.method(globalThis, 'fetch', async (_, req) => {
     modes.push(JSON.parse(req.body).quality)
@@ -98,12 +98,13 @@ test('Initial timeout before geometry retries once as Cepat', async (t) => {
   const { result } = await build({
     brief: 'test',
     quality: 'Ultra',
+    effort: 'low',
     signal: new AbortController().signal,
     report() {},
     preview() {},
   })
-  assert.equal(result.quality, 'Cepat')
-  assert.deepEqual(modes, ['Ultra', 'Cepat'])
+  assert.equal(result.quality, 'Ultra')
+  assert.deepEqual(modes, ['Ultra', 'Ultra'])
 })
 test('Length cutoff before geometry retries once without reasoning at same quality', async (t) => {
   const calls = []
@@ -127,7 +128,7 @@ test('Length cutoff before geometry retries once without reasoning at same quali
   assert.equal(result.effort,'none')
   assert.deepEqual(calls, [['Ultra', 'high'], ['Ultra', 'none']])
 })
-test('Image builds receive the original alongside the visual description', async (t) => {
+test('Image builds use the visual description without resending the original', async (t) => {
   const calls = []
   t.mock.method(globalThis, 'fetch', async (_, req) => {
     const body = JSON.parse(req.body)
@@ -143,7 +144,7 @@ test('Image builds receive the original alongside the visual description', async
     preview() {},
   })
   assert.equal(calls[1].reference, 'Mobil merah')
-  assert.equal(calls[1].image, calls[0].image)
+  assert.equal(calls[1].image, undefined)
   assert.equal(result.image, undefined)
   assert.equal(result.imageUsage.output,321)
   assert.equal(result.reference, 'Mobil merah')
@@ -165,7 +166,7 @@ test('DeepSeek quality and reasoning are independent', () => {
     assert.equal(job.effort, effort)
     assert.match(taskMessages('roda', job)[0].content, /Maksimal 150/)
   }
-  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'low')
+  assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'none')
   assert.throws(() => cleanJob({ effort: 'unsupported' }))
 })
 test('Repeated detail positions match between streaming and finished build', async () => {

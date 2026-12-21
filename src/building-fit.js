@@ -57,18 +57,23 @@ export function fitBuilding(parts, description = '') {
   const planes = out
     .filter((p) => {
       if (!roofLabel.test(p.label) || /mobil|garasi|strip|lisplang|tepi atap|kanopi|bubungan|nok atap/i.test(p.label) || p.locked) return false
-      if (!['Square board', 'Cube', 'Round rectangle'].includes(p.diy)) return false
+      if (!['Square board', 'Cube', 'Round rectangle', 'Wedge'].includes(p.diy)) return false
       const s = physicalSize(p)
-      return Math.max(...s) >= 2 && Math.min(...s) <= 0.3 && Math.abs(p.rot[2]) >= 8 && Math.abs(p.rot[2]) <= 75
+      return Math.max(...s) >= 2 && Math.min(...s) <= 0.6 && Math.abs(p.rot[2]) >= 8 && Math.abs(p.rot[2]) <= 75
     })
     .sort((a, b) => physicalSize(b)[0] * physicalSize(b)[2] - physicalSize(a)[0] * physicalSize(a)[2])
-  const left = planes.find((p) => p.pos[0] < centerX)
-  const right = planes.find((p) => p !== left && p.pos[0] > centerX)
+  // Bidang menyilang bisa sama-sama melewati tengah; ambil dua
+  // terbesar, sisi ditentukan dari urutan X, bukan tanda posisi.
+  const byX = planes.slice(0, 2).sort((a, b) => a.pos[0] - b.pos[0])
+  const left = byX[0]
+  const right = byX[1]
   let ridgeY = null
   let eaveY = null
   let eaveHalf = null
   let angle = null
-  if (left && right && planes.length===2 && !/limas|mansard|bertingkat ganda|multi.gable/i.test(description)) {
+  if (left && right && !/limas|mansard|bertingkat ganda|multi.gable/i.test(description)) {
+    // Bidang atap besar ketiga dst adalah duplikat menyilang; buang.
+    for (const extra of planes.slice(2)) { out[extra.id - 1] = null; changed = true }
     const tudor = /tudor/i.test(description)
     angle = Math.min(56, Math.max(tudor ? 38 : 8, (Math.abs(left.rot[2]) + Math.abs(right.rot[2])) / 2))
     const rad = (angle * Math.PI) / 180
@@ -98,7 +103,7 @@ export function fitBuilding(parts, description = '') {
     }
     // Ridge beam, fascia, gables and chimney follow the same measured roof.
     for (const p of out.slice()) {
-      if (p.locked || p === out[left.id - 1] || p === out[right.id - 1]) continue
+      if (!p || p.locked || p === out[left.id - 1] || p === out[right.id - 1]) continue
       if (/bubungan|ridge|wuwung|nok atap|atap nok|puncak atap/i.test(p.label)) {
         const base = { ...p, diy: ['Tube', 'Cylinder'].includes(p.diy) ? p.diy : 'Tube', ...finish,
           pos: [round(centerX), round(ridgeY + 0.04), round(centerZ)], rot: [90, 0, 0] }

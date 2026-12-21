@@ -108,3 +108,31 @@ test('A low roof and vertical ridge are detected independently of connected part
   const underside=roof.pos[1]+(-3-roof.pos[0])*Math.tan(a)-physicalSize(roof)[1]/2/Math.cos(a)
   assert.ok(Math.abs(underside-5)<.003)
 })
+
+test('Atap biru menyilang tiga bidang melayang jadi sepasang simetris menempel dinding', () => {
+  const house = validateParts([
+    { diy: 'Cube', label: 'Dinding depan', pos: [0, 3, 2.5], scale: [7, 6, 0.25], color: '#ffffff', step: 2 },
+    { diy: 'Cube', label: 'Dinding belakang', pos: [0, 3, -2.5], scale: [7, 6, 0.25], color: '#ffffff', step: 2 },
+    { diy: 'Cube', label: 'Dinding kiri', pos: [-3.5, 3, 0], scale: [0.25, 6, 5], color: '#ffffff', step: 2 },
+    { diy: 'Cube', label: 'Dinding kanan', pos: [3.5, 3, 0], scale: [0.25, 6, 5], color: '#ffffff', step: 2 },
+    // Menyilang melewati bubungan, melayang jauh di atas dinding (atas dinding y=6).
+    { diy: 'Square board', label: 'Atap biru kiri', pos: [0.6, 8.6, 0], scale: [5.5, 0.14, 6], rot: [0, 0, -38], color: '#2b4c9b', step: 4 },
+    { diy: 'Square board', label: 'Atap biru kanan', pos: [-0.4, 8.2, 0], scale: [5, 0.14, 6], rot: [0, 0, 44], color: '#2b4c9b', step: 4 },
+    { diy: 'Square board', label: 'Atap biru duplikat', pos: [0, 9.2, 0], scale: [4, 0.14, 5], rot: [0, 0, 30], color: '#2b4c9b', step: 4 },
+  ])
+  const out = fitBuilding(house, 'rumah dua lantai atap biru')
+  const roofs = out.filter((p) => /^Atap (kiri|kanan)$/.test(p.label))
+  assert.equal(roofs.length, 2)
+  assert.equal(out.some((p) => /duplikat/.test(p.label)), false)
+  const [left, right] = roofs.sort((a, b) => a.pos[0] - b.pos[0])
+  assert.equal(left.color, right.color)
+  assert.equal(left.pos[0], -right.pos[0])
+  assert.equal(left.rot[2], -right.rot[2])
+  assert.ok(left.rot[2] > 0 && right.rot[2] < 0, 'tidak menyilang')
+  const rad = (Math.abs(left.rot[2]) * Math.PI) / 180
+  const half = physicalSize(left)[0] / 2
+  assert.ok(Math.abs(left.pos[0] + half * Math.cos(rad)) < 0.01, 'bertemu di bubungan')
+  const eaveY = left.pos[1] - half * Math.sin(rad)
+  assert.ok(Math.abs(eaveY - 6) < 0.6, 'tepi atap menempel atas dinding, bukan melayang: ' + eaveY)
+  assert.deepEqual(roofWarnings(out), [])
+})

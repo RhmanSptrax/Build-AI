@@ -135,10 +135,8 @@ test('Retry drops reasoning, usage is never estimated and limit signals are expl
   }
   assert.equal((await readProvider(Response.json(data), () => {})).usage.reasoning, 20)
   data.choices[0].finish_reason = 'length'
-  await assert.rejects(
-    readProvider(Response.json(data), () => {}),
-    { code: 'output_limit' },
-  )
+  // Bagian lengkap tetap diselamatkan walau finish length.
+  assert.equal((await readProvider(Response.json(data), () => {})).parts.length, 1)
 })
 
 test('Declared total disambiguates the final repeat in both preview and saved result', () => {

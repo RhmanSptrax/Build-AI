@@ -14,7 +14,7 @@ const base=validateParts([{...cube(0,1),scale:[1,2,1]},cube(2,.6,'Lis samping')]
 test('Early prompt excludes all hidden DIY and carries quality budgets',()=>{
   for(const diy of DIY_HIDDEN){
     assert.equal(validateParts([{diy}]),null)
-    assert.throws(()=>parseModelReply(JSON.stringify({parts:[cube(0,.5),{diy}]})))
+    assert.equal(parseModelReply(JSON.stringify({parts:[cube(0,.5),{diy}]})).parts.length,1)
   }
   assert.equal(parseModelReply(JSON.stringify({rencana:plan,parts:base})).rencana,undefined)
   for(const [quality,budget] of Object.entries({Cepat:'18–35',Detail:'45–85',Ultra:'75–125'})){

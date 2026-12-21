@@ -9,7 +9,7 @@ import { alignPairs, audit, corrected, fitVehicle } from '../src/geometry.js'
 import { build } from '../src/pipeline.js'
 
 test('Legacy inputs and early reasoning defaults for all three quality levels', () => {
-  for (const [quality, auto] of Object.entries({ Cepat: 'none', Detail: 'low', Ultra: 'low' })) {
+  for (const [quality, auto] of Object.entries({ Cepat: 'none', Detail: 'none', Ultra: 'none' })) {
     for (const effort of ['auto', 'none', 'low', 'high', 'max']) {
       const job = cleanJob({ quality, effort })
       assert.equal(job.effort, effort === 'auto' ? auto : effort)
@@ -132,7 +132,7 @@ test('DeepSeek is retained for reference, assembly and visual review', async t =
     report(){},preview(){},image:'data:image/jpeg;base64,/9j/test',signal:new AbortController().signal})
   assert.equal(result.aiModel,DEFAULT_MODEL)
   assert.equal(calls.length,3)
-  assert.ok(calls[1].image)
+  assert.equal(calls[1].image, undefined)
   for (const job of calls) {
     assert.equal(job.model,DEFAULT_MODEL)
     assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort,
@@ -140,7 +140,7 @@ test('DeepSeek is retained for reference, assembly and visual review', async t =
   }
 })
 
-test('Invalid first design retries once as Cepat without reasoning', async t => {
+test('Invalid first design retries once at same quality without reasoning', async t => {
   const calls = []
   t.mock.method(globalThis,'fetch',async (_,req)=>{
     const body = JSON.parse(req.body)
@@ -153,7 +153,7 @@ test('Invalid first design retries once as Cepat without reasoning', async t => 
   const {result} = await build({brief:'kapal',quality:'Detail',effort:'low',reviewEnabled:false,
     report(){},preview(){},signal:new AbortController().signal})
   assert.equal(calls.length,2)
-  assert.equal(calls[1].quality,'Cepat')
+  assert.equal(calls[1].quality,'Detail')
   assert.equal(calls[1].effort,'none')
   assert.equal(result.brief,'kapal')
 })

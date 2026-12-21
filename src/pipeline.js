@@ -1,5 +1,6 @@
 import { generateWithBackend, validateParts } from './generator.js'
 import { audit, render, corrected, groundVehicle } from './geometry.js'
+import { fitBuilding } from './building-fit.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
 import { DEFAULT_MODEL, effortFor } from '../lib/model.js'
 
@@ -119,7 +120,9 @@ export async function build({
       }
       try {
         result = await invoke(
-          { quality, effort, reference, image, base: prefix.length ? prefix : undefined },
+          // Gambar sudah dibaca jadi teks acuan; mengirimnya lagi
+          // saat generate terbukti bikin balasan bukan JSON model.
+          { quality, effort, reference, image: reference ? undefined : image, base: prefix.length ? prefix : undefined },
           progress,
         )
         if (prefix.length) {
@@ -141,18 +144,13 @@ export async function build({
           !partial.length &&
           attempt === 0 &&
           ['provider_timeout', 'invalid_model', 'empty_output', 'output_limit'].includes(e.code) &&
-          quality !== 'Cepat'
+          effort !== 'none'
         ) {
-          // Satu percobaan ulang tanpa reasoning. Batas token provider
-          // 32.768 bisa habis oleh reasoning sebelum bagian pertama
-          // keluar; kualitas target dipertahankan untuk output_limit.
+          // Satu percobaan ulang tanpa reasoning, kualitas sama.
+          // Reasoning bisa menghabiskan batas keluaran provider
+          // sebelum bagian pertama keluar.
           report({ type: 'retry' })
-          if (e.code === 'output_limit') {
-            note = 'Batas token tercapai sebelum bagian keluar. Mencoba lagi tanpa reasoning.'
-          } else {
-            note = 'Permintaan awal belum menghasilkan model. Hasil memakai mode Cepat.'
-            quality = 'Cepat'
-          }
+          note = 'Permintaan awal belum menghasilkan model. Mencoba lagi tanpa reasoning.'
           effort = 'none'
           continue
         }
@@ -203,6 +201,15 @@ export async function build({
     result.original = result.parts
     result.parts = grounded
   }
+  // Atap pelana dan pintu dinormalisasi deterministik: bidang atap
+  // menyilang/melayang dan pintu miring tidak boleh tampil apa adanya.
+  const buildingDesc = [brief, result.title, reference].join(' ')
+  const fitted = fitBuilding(result.parts, buildingDesc)
+  if (fitted !== result.parts) {
+    note += ' Atap dan pintu dirapikan menyambung dinding.'
+    result.original ??= result.parts
+    result.parts = validateParts(fitted) || result.parts
+  }
   show(result.parts, result)
   if (reviewEnabled && quality !== 'Cepat' && typeof document !== 'undefined') {
     report({ type: 'review', count: result.parts.length, total: result.parts.length, label: null })
@@ -223,6 +230,8 @@ export async function build({
         result.original ??= result.parts
         result.parts = revised
       }
+      const refitted = fitBuilding(result.parts, buildingDesc)
+      if (refitted !== result.parts) result.parts = validateParts(refitted) || result.parts
       note +=
         ' ' +
         (count
