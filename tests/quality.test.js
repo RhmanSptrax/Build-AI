@@ -133,7 +133,8 @@ test('DeepSeek is retained for reference, assembly and visual review', async t =
   const {result} = await build({brief:'uji',quality:'Detail',effort:'high',
     report(){},preview(){},image:'data:image/jpeg;base64,/9j/test',signal:new AbortController().signal})
   assert.equal(result.aiModel,DEFAULT_MODEL)
-  assert.equal(calls.length,3)
+  assert.equal(calls.length,4)
+  assert.equal(calls[3].compact,true)
   for (const job of calls) {
     assert.equal(job.model,DEFAULT_MODEL)
     assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort, job.describe ? 'low' : 'high')

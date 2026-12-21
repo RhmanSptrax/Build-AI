@@ -76,9 +76,10 @@ export async function reviewFrame(parts){
       ctx.fillText((i+1)+' '+name,(i%4)*size+12,Math.floor(i/4)*size+31)
     }
     ctx.fillStyle='#172136'
-    ctx.fillRect(canvas.width-157,0,157,42)
+    ctx.fillRect(canvas.width-255,0,255,62)
+    ctx.font='bold 52px monospace'
     ctx.fillStyle='white'
-    ctx.fillText('ID '+code,canvas.width-141,30)
+    ctx.fillText('ID '+code,canvas.width-234,50)
   }
   let image
   for(const quality of [.9,.78,.6,.42]){

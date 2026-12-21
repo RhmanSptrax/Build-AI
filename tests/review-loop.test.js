@@ -48,7 +48,7 @@ test('Image challenge stays out of the prompt and a wrong code never passes',asy
         return {kodeGambar:ok?code:'x',scores:Array(8).fill(95),temuan:['Bagian 1 sesuai'],changes:[]}
       }})
     assert.equal(model.verified,ok)
-    assert.equal(model.reviews.length,1)
+    assert.equal(model.reviews.length,ok?1:2)
   }
 })
 

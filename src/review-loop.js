@@ -35,12 +35,17 @@ export async function reviewDesign(result,{brief,quality,effort,signal,report,sh
       entry.read=String(response.kodeGambar)===frame.code
       if(!entry.read){
         entry.reason='Kode pada gambar tidak terkonfirmasi. Koreksi tidak diterapkan.'
+        if(!compact&&pass<limit){compact=true;continue}
         break
       }
       const score=entry.score=visualScore(response.scores)
       entry.findings=response.temuan||[]
       result.keraguan=(response.keraguan||[]).filter(x=>typeof x==='string').slice(0,10)
-      if(score===null){entry.reason='Penilaian delapan aspek tidak lengkap.';break}
+      if(score===null){
+        entry.reason='Penilaian delapan aspek tidak lengkap.'
+        if(!compact&&pass<limit){compact=true;continue}
+        break
+      }
       if(pending){
         if(score<pending.score || (pending.visual && (score<=pending.score||!response.teratasi))){
           entry.reason='Koreksi belum terbukti lebih baik. Versi sebelumnya dipertahankan.'
@@ -86,8 +91,8 @@ export async function reviewDesign(result,{brief,quality,effort,signal,report,sh
     }catch(e){
       result[key]??=e.usage||{}
       spent+=e.usage?.output??reviewTokens[effort]
-      if(e.code==='output_limit' && !compact && pass<limit && spent+reviewTokens[effort]<=result.reviewBudget){
-        entry.reason='Batas keluaran tercapai. Putaran berikutnya meminta jawaban langsung dengan gambar baru.'
+      if(['output_limit','invalid_model','empty_output','provider_error'].includes(e.code) && !compact && pass<limit && spent+reviewTokens[effort]<=result.reviewBudget){
+        entry.reason=(e.code==='output_limit'?'Batas keluaran tercapai.':String(e.message).slice(0,110))+' Putaran berikutnya meminta jawaban langsung dengan gambar baru.'
         compact=true
         continue
       }
