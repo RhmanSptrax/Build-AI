@@ -1,3 +1,4 @@
+import { fitCarEnvelope } from './car-envelope.js'
 import { fitCoupe } from './coupe-fit.js'
 import { DEFAULT_MODEL, modelNames, effortFor, qualityFloors } from '../lib/model.js'
 import { fitDeck } from './panel-fit.js'
@@ -405,6 +406,13 @@ export async function build({
         : ' Pemeriksaan visual AI tidak tersedia. Model tetap disimpan.'
       break
     }
+  }
+  const envelope = fitCarEnvelope(result.parts, description)
+  if (envelope !== result.parts && inspection(envelope).length <= inspection(result.parts).length &&
+      looseParts(envelope).length <= looseParts(result.parts).length) {
+    result.original ??= result.parts
+    result.parts = envelope
+    note += ' Profil mobil disesuaikan dengan batas bodi dan roda.'
   }
   const trim = fitHoodTrim(result.parts, description)
   if (trim !== result.parts) {

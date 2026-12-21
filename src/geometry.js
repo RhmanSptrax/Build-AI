@@ -39,7 +39,7 @@ function shape(p, padding = .018) {
 // Estimate penetration along both local frames. Ignore small attachments,
 // thin trims and concentric wheel details that intentionally share space.
 function archClearance(arch, tyre) {
-  if (arch.g !== geometry('Thin Arch') || tyre.g !== geometry('Cylinder')) return false
+  if (arch.g !== geometry('Thin Arch') || (tyre.g !== geometry('Cylinder') && tyre.g !== geometry('Tube'))) return false
   const [ax, ay, az] = [0,1,2].map(i => new T.Vector3().setFromMatrix3Column(arch.outer.rotation,i))
   const axis = new T.Vector3().setFromMatrix3Column(tyre.outer.rotation,1)
   if (Math.abs(az.dot(axis)) < .999999) return false
