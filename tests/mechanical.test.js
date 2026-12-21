@@ -74,3 +74,15 @@ test('A single design streams continuously and finishes without any candidate sw
   assert.deepEqual(result.parts.map(p=>p.anchor),[0,0])
   assert.equal(events.filter(e=>e.type==='part').length,2)
 })
+
+test('Every visible DIY carries geometry hints in both generation and review',async()=>{
+  const {DIY_DISPLAY_CATALOG}=await import('../lib/diy-catalog.js')
+  const {shapeHints}=await import('../lib/diy-shapes.js')
+  const generate=taskMessages('mobil',{quality:'Detail'})[0].content
+  const review=taskMessages('mobil',{review:true,base,validator:measure(base).report})[0].content
+  for(const name of DIY_DISPLAY_CATALOG){
+    assert.ok(shapeHints[name],name)
+    assert.ok(generate.includes(shapeHints[name]),name)
+    assert.ok(review.includes(shapeHints[name]),name)
+  }
+})

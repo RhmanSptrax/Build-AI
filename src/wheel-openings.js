@@ -257,10 +257,43 @@ export function fitWheelOpenings(parts, brief) {
 
 // A solid panel can cover half a tyre without triggering a large-volume
 // collision. Check the exposed sidewall at the axle and above it.
+const solidArch=p=>['Cylinder','Circle'].includes(p.diy)&&
+  /(?:lengkung|busur|arc[h]?)\s+(?:ban|roda|fender|spakbor)|wheel[ -]?arch/i.test(p.label)
+
+// A tyre is already present. A solid disk above it cannot form an open arch.
+export function openSolidArches(parts,brief=''){
+  if(/terpisah|exploded|roda tertutup|ban tertutup|motor|sepeda/i.test(brief))return parts
+  if(!parts.some(solidArch))return parts
+  const tyres=parts.filter(q=>wheel.test(q.label)&&!solidArch(q)&&
+    ['Cylinder','Tube'].includes(q.diy)&&Math.abs(q.pos[0])>.1&&
+    near(Math.abs(q.rot[2]),90,.1)&&near(q.rot[0],0,.1)&&near(q.rot[1],0,.1))
+  let changed=false
+  const out=parts.map(p=>{
+    if(!solidArch(p)||p.locked||p.module||p.nodeKey&&parts.some(q=>q.joint?.parent===p.nodeKey))return p
+    const matches=tyres.filter(t=>{
+      const [half,r,d]=halfExtents(t)
+      return p.pos[0]*t.pos[0]>0 && near(r,d,.005)&&half<r&&
+        near(t.pos[2],p.pos[2],r*.35)&&near(t.pos[0],p.pos[0],half+r*.35)&&
+        near(t.pos[1],p.pos[1],1.5*r)
+    })
+    if(matches.length!==1)return p
+    const tyre=matches[0], [x,y,z]=tyre.pos
+    const [half,r]=halfExtents(tyre)
+    const radius=r*1.145
+    const width=Math.max(.05,Math.min(physicalSize(p)[1],half*2))
+    const skin=Math.min(Math.abs(x)+half+.008,Math.abs(p.pos[0])+width/2)
+    const {joint,...trim}=p
+    changed=true
+    return shaped({...trim,diy:'Thin Arch'},[Math.sign(x)*(skin-width/2),y+radius/2,z],
+      [2*radius,radius,width],[0,90,0])
+  })
+  return changed?out:parts
+}
+
 export function wheelWarnings(parts) {
-  if (!parts.some(p=>wheel.test(p.label))) return []
+  const warnings=parts.filter(solidArch).map(p=>({id:p.id,reason:'Lengkung roda memakai cakram padat, periksa bukaan ban'}))
+  if (!parts.some(p=>wheel.test(p.label))) return warnings
   const axes=axles(parts)
-  const warnings=[]
   for (const a of axes) {
     for (const p of parts) {
       if (!flat(p) || !body.test(p.label) || Math.abs(p.pos[0])+halfExtents(p)[0]<a.outer-.004 ||

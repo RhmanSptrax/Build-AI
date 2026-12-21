@@ -3,7 +3,7 @@ import {groundAssembly,measure,repair} from './mechanical.js'
 import {caps} from '../lib/assembly.js'
 import {fitVehicleSurfaces} from './vehicle-surfaces.js'
 import { auditDesign, visualScore } from './quality.js'
-import { fitCabin, fitWheelOpenings } from './wheel-openings.js'
+import { fitCabin, fitWheelOpenings, openSolidArches } from './wheel-openings.js'
 import { fitCarEnvelope } from './car-envelope.js'
 import { fitCoupe } from './coupe-fit.js'
 import { DEFAULT_MODEL, effortFor } from '../lib/model.js'
@@ -15,6 +15,14 @@ import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
 import { construction, audit, inspection, looseParts, render, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
 import { applyChanges, reviseParts } from '../lib/edits.js'
+
+function fitArchTrim(parts,brief){
+  const trial=openSolidArches(parts,brief)
+  if(trial===parts)return parts
+  const loose=new Set(looseParts(trial).map(p=>p.id))
+  const corrected=trial.map((p,i)=>loose.has(p.id)?parts[i]:p)
+  return safeFit(parts,corrected)&&corrected.some((p,i)=>p!==parts[i])?corrected:parts
+}
 
 function safeFit(source,trial) {
   return trial !== source && looseParts(trial).length <= looseParts(source).length &&
@@ -258,6 +266,14 @@ export async function build({
     }
     if(!resume && result.parts.length>caps[quality])throw Error('Desain melebihi batas '+caps[quality]+' bagian. Model tidak dipotong.')
   }
+  if(!result.grid){
+    const trim=fitArchTrim(result.parts,description)
+    if(trim!==result.parts){
+      result.original??=original
+      result.parts=trim
+      note+=' Lengkung roda disesuaikan dengan radius dan posisi poros ban.'
+    }
+  }
   show(result.parts, result)
   const passes = !reviewEnabled || singleAttempt || result.grid || typeof document==='undefined'
     ? 0 : ({Cepat:2,Detail:2,Ultra:3}[quality] || 1)
@@ -379,7 +395,7 @@ export function refineSaved(model) {
   const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
   if(parts.some(p=>p.joint)) result.parts=groundAssembly(reflow(parts),description)
   else fitLocal(result,model.brief||description,quality,description,building,'',new AbortController().signal,()=>{})
-  let updated=result.parts
+  let updated=fitArchTrim(result.parts,description)
   if (building && !updated.some(p=>p.joint) && !updated[0].module) updated=construction(updated)
   if (updated===parts || JSON.stringify(updated)===JSON.stringify(parts)) return
   if (updated.length!==parts.length) {

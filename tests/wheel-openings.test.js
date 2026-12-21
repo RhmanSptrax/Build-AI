@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseModelReply } from '../lib/build-core.js'
 import { halfExtents } from '../lib/recipe.js'
-import { fitWheelOpenings } from '../src/wheel-openings.js'
+import { fitWheelOpenings, openSolidArches, wheelWarnings } from '../src/wheel-openings.js'
 import { dedupeParts, inspection, looseParts } from '../src/geometry.js'
 import { build, refineSaved } from '../src/pipeline.js'
 
@@ -79,4 +79,25 @@ test('Repair from history preserves the original, locked builds and draft state'
   assert.equal(refineSaved({...model,source:'draft'}),undefined)
   model.parts[0].locked=true
   assert.equal(refineSaved(model),undefined)
+})
+
+test('Wheel arches are open and centred on the matching axle, never a second solid tyre',()=>{
+  const parts=parseModelReply(JSON.stringify({parts:[
+    {d:'Cube',l:'Bodi',p:[0,.6,0],size:[1.84,.65,4.1]},
+    {d:'Cylinder',l:'Ban depan kanan',p:[.92,.34,1.3],size:[.68,.25,.68],r:[0,0,-90]},
+    {d:'Cylinder',l:'Lengkung roda depan kanan',p:[.92,.62,1.3],size:[.78,.16,.78],r:[0,0,-90]},
+    {d:'Cylinder',l:'Pelek depan kanan',p:[1.055,.34,1.3],size:[.42,.05,.42],r:[0,0,-90]}
+  ]})).parts
+  assert.equal(wheelWarnings(parts)[0].id,3)
+  const fixed=openSolidArches(parts,'mobil')
+  const arch=fixed[2]
+  assert.equal(arch.diy,'Thin Arch')
+  assert.deepEqual(arch.rot,[0,90,0])
+  assert.ok(Math.abs(arch.pos[1]-halfExtents(arch)[1]-.34)<.00001)
+  assert.ok(halfExtents(arch)[2]*.515/.55>.34)
+  assert.equal(fixed[1],parts[1])
+  assert.equal(fixed[3],parts[3])
+  assert.equal(openSolidArches(fixed,'mobil'),fixed)
+  parts[2].locked=true
+  assert.equal(openSolidArches(parts,'mobil'),parts)
 })
