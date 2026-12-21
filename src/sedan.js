@@ -19,7 +19,7 @@ export function passengerCar({brief,rencana,parts,quality,reference,grid}){
   const paint=wanted?palette[1][wanted[0]]:words.some(w=>/^(putih|white)$/.test(w))?white:
     words.some(w=>/^(hitam|black)$/.test(w))?black:parts.find(p=>/bodi|body|kap mesin/i.test(p.label))?.color
   if(!paint)return
-  const glass=parts.find(p=>/^(kaca|windshield|window)/i.test(p.label)&&p.color!==paint)?.color||grey
+  const glass=parts.find(p=>/^(kaca|windshield|window)/i.test(p.label)&&p.color!==paint)?.color||(parts.length?grey:palette[1][4])
   const rows=[]
   const steps=['Roda dan sasis','Pelek','Panel bodi','Lengkung roda','Kabin dan atap','Kap dan bagasi','Lampu dan bumper','Detail pintu']
   function add(t,l,c,p,size,r,d='Cube',params={}){

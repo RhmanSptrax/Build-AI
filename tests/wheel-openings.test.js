@@ -64,7 +64,7 @@ test('Measured openings and paired slopes are fitted without moving tyres',()=>{
 })
 test('Full build keeps the corrected openings after final alignment',async t=>{
   t.mock.method(globalThis,'fetch',async()=>Response.json({title:'Mobil merah kompak',parts:car()}))
-  const {result}=await build({autoFit:true,brief:'Mobil merah',quality:'Detail',singleAttempt:true,
+  const {result}=await build({autoFit:true,brief:'Mobil merah kompak',quality:'Detail',singleAttempt:true,
     reviewEnabled:false,report(){},preview(){},signal:new AbortController().signal})
   check(result.parts)
 })

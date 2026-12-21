@@ -81,7 +81,7 @@ Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON t
 
 ### DeepSeek dan anggaran token
 
-DeepSeek V4.1 Flash adalah satu-satunya model server. Batas permintaan penyusunan adalah 16.384 token (batas efektif provider, terprobe 22 Des 2026). Reasoning dibatasi maksimal 2.048 token (Low), 4.096 (High), dan 6.144 (Max) pada aliran streaming; bila batas itu tercapai sebelum bagian keluar, penyusunan diulang sekali dengan reasoning dimatikan pada kualitas yang sama, supaya sisa anggaran tetap untuk modelnya. Analisis gambar dan edit satu bagian memiliki batas 2.048 dan 8.192 token, tinjauan mengikuti level reasoning.
+DeepSeek V4.1 Flash adalah satu-satunya model server. Batas permintaan penyusunan adalah 32.768 token (batas efektif provider, terprobe 21 Des 2026). Penyedia dan batas waktu fungsi 300 detik tetap berlaku. Low, High dan Max menggunakan rencana ukuran terpisah hingga 1.024, 1.536 dan 2.048 token selama 15, 20 dan 25 detik. Cepat dengan Low langsung menyusun. Jika rencana tidak lengkap, proses berlanjut dengan permintaan pengguna. Penalaran panjang dimatikan saat menulis koordinat. Analisis gambar, edit satu bagian dan tinjauan masing-masing memiliki batas 4.096, 8.192 dan 16.384 token.
 
 ### Merapikan model tersimpan
 

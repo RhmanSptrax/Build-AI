@@ -18,7 +18,7 @@ test('Build renders the AI design unchanged apart from grounding', async () => {
   const old = globalThis.fetch
   globalThis.fetch = async () => new Response(JSON.stringify(ai), { headers: { 'content-type': 'application/json' } })
   try {
-    const { result } = await build({ brief: 'buat mobil merah', quality: 'Detail', signal: new AbortController().signal, report() {}, preview() {} })
+    const { result } = await build({ brief: 'buat mobil sport merah', quality: 'Detail', signal: new AbortController().signal, report() {}, preview() {} })
     const shape = p => [p.diy, p.pos[0], p.pos[2], p.rot, p.scale]
     assert.deepEqual(result.parts.map(shape), ai.parts.map(shape))
   } finally { globalThis.fetch = old }
@@ -29,4 +29,14 @@ test('New builds use the parametric assembly prompt', () => {
   assert.match(system.content, /PROGRAM RAKITAN/)
   assert.match(system.content, /maksimal 90 bagian/)
   assert.equal(user.content, 'buat mobil merah')
+})
+
+test('A plain car request is assembled instantly without the AI', async () => {
+  const old = globalThis.fetch
+  globalThis.fetch = async () => assert.fail('AI must not be called')
+  try {
+    const { result } = await build({ brief: 'buat mobil merah', signal: new AbortController().signal, report() {}, preview() {} })
+    assert.equal(result.source, 'template')
+    assert.ok(result.parts.length > 50)
+  } finally { globalThis.fetch = old }
 })

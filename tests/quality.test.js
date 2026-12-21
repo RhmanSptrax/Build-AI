@@ -12,7 +12,7 @@ test('Legacy inputs and three reasoning levels for all three quality levels', ()
   for (const [quality, auto] of Object.entries({ Cepat: 'low', Detail: 'low', Ultra: 'high' })) {
     for (const effort of ['auto', 'none', 'low', 'high', 'max']) {
       const job = cleanJob({ quality, effort })
-      assert.equal(job.effort, effort==='auto' ? auto : effort)
+      assert.equal(job.effort, ['auto','none'].includes(effort) ? auto : effort)
       const system = taskMessages('mobil merah', job)[0].content
       assert.doesNotMatch(system, /"car"/)
       assert.match(system, /FOKUS MODEL UTAMA/)
@@ -89,7 +89,7 @@ test('Reviews retry numeric scoped corrections while preserving overall dimensio
   }) }
   for (const [quality, expected] of Object.entries({ Cepat: 3, Detail: 3, Ultra: 3 })) {
     reviews = 0
-    const { result } = await build({ brief: 'uji', quality, report() {}, preview() {}, signal: new AbortController().signal })
+    const { result } = await build({autoReview:true, brief: 'uji', quality, report() {}, preview() {}, signal: new AbortController().signal })
     assert.equal(reviews, expected)
     assert.equal(audit(result.parts).length, 3 - expected)
     assert.equal(result.followupUsage.output, 10)
@@ -130,7 +130,7 @@ test('DeepSeek is retained for reference, assembly and visual review', async t =
     getContext:()=>({createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),putImageData(){}}),
     toDataURL:()=> 'data:image/jpeg;base64,/9j/test'
   })}
-  const {result} = await build({brief:'uji',quality:'Detail',effort:'high',
+  const {result} = await build({autoReview:true,brief:'uji',quality:'Detail',effort:'high',
     report(){},preview(){},image:'data:image/jpeg;base64,/9j/test',signal:new AbortController().signal})
   assert.equal(result.aiModel,DEFAULT_MODEL)
   assert.equal(calls.length,4)
@@ -206,7 +206,7 @@ test('One generation, eight views, visual-only patches need a better confirmed r
   for(const [n,ok,x,expectedReviews] of [[86,true,0,2],[70,true,0,3],[86,false,0,2],[0,false,.1,2]]){
     calls=reviews=frames.length=0
     score=n;confirmed=ok
-    const {result}=await build({brief:'panel',quality:'Detail',report(){},preview(){},signal:new AbortController().signal})
+    const {result}=await build({autoReview:true,brief:'panel',quality:'Detail',report(){},preview(){},signal:new AbortController().signal})
     assert.equal(calls,1)
     assert.equal(reviews,expectedReviews)
     assert.equal(new Set(frames.map(v=>v.join())).size,8)
