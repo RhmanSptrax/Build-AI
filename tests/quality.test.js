@@ -56,8 +56,9 @@ test('Attachment uses the correct support, sign and rotated physical width', () 
   assert.deepEqual(audit(p), [])
 })
 
-test('A car command builds a measured chassis; unknown commands build nothing', () => {
-  assert.ok(parseModelReply('{"parts":[["car",{"paint":7}]]}').parts.length > 80)
+test('Template commands build nothing; unknown commands build nothing', () => {
+  assert.throws(() => parseModelReply('{"parts":[["car",{"paint":7}]]}'))
+  assert.throws(() => parseModelReply('{"parts":[["house",{"floors":2}]]}'))
   assert.throws(() => parseModelReply('{"parts":[["boat",{}]]}'))
 })
 

@@ -31,17 +31,13 @@ test('New builds use the parametric assembly prompt', () => {
   assert.equal(user.content, 'buat robot')
 })
 
-test('House op gives an exact house', () => {
-  const parts = parseModelReply(JSON.stringify({ parts: [['house', { floors: 2 }]] })).parts
-  assert.ok(parts.length > 80 && parts.length <= 300)
-  for (const p of parts) assert.ok(Math.abs(p.pos[0]) <= 4.6 && Math.abs(p.pos[2]) <= 3.7, p.label)
-  assert.equal(new Set(parts.map(p => JSON.stringify([p.diy, p.pos, p.scale]))).size, parts.length)
-})
-
-test('Houses and sedans ask the AI for parameters only', () => {
-  assert.match(newBuildMessages('buatkan rumah dua lantai')[0].content, /\["house"/)
-  assert.match(newBuildMessages('buat mobil merah')[0].content, /\["car"/)
-  assert.doesNotMatch(newBuildMessages('buat mobil F1')[0].content, /\["car"/)
-  const car = parseModelReply(JSON.stringify({ parts: [['car', { paint: '#cd2c37' }]] })).parts
-  assert.ok(car.length > 80)
+test('Houses and cars are free AI builds, no template frame', () => {
+  for (const prompt of ['buatkan rumah dua lantai atap biru', 'buat mobil sedan merah']) {
+    const system = newBuildMessages(prompt, { quality: 'Detail' })[0].content
+    assert.match(system, /PROGRAM RAKITAN/)
+    assert.doesNotMatch(system, /\["house"/)
+    assert.doesNotMatch(system, /\["car"/)
+  }
+  assert.throws(() => parseModelReply(JSON.stringify({ parts: [['house', { floors: 2 }]] })))
+  assert.throws(() => parseModelReply(JSON.stringify({ parts: [['car', { paint: '#cd2c37' }]] })))
 })
