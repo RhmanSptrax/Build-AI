@@ -145,7 +145,7 @@ function eighthBallGeo() {
   }
   for (let j = 0; j < seg; j++) for (let i = 0; i < seg; i++) {
     const a = j * (seg + 1) + i, b = a + 1, c = a + seg + 1, d = c + 1
-    idx.push(a, c, b, b, c, d)
+    idx.push(a, b, c, b, d, c)
   }
   const curved = new THREE.BufferGeometry()
   curved.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
@@ -155,6 +155,9 @@ function eighthBallGeo() {
   const bottom = new THREE.CircleGeometry(r, seg, 0, Math.PI / 2)
   bottom.rotateX(Math.PI / 2)
   const sideZ = new THREE.CircleGeometry(r, seg, 0, Math.PI / 2)
+  const index = sideZ.index.array
+  for (let i=0;i<index.length;i+=3) [index[i],index[i+1]] = [index[i+1],index[i]]
+  sideZ.computeVertexNormals()
   const sideX = new THREE.CircleGeometry(r, seg, 0, Math.PI / 2)
   sideX.rotateY(-Math.PI / 2)
   const g = mergeGeometries([curved.toNonIndexed(), bottom.toNonIndexed(), sideZ.toNonIndexed(), sideX.toNonIndexed()])
@@ -163,10 +166,16 @@ function eighthBallGeo() {
 }
 function semiTubeGeo() {
   // Setengah silinder padat, sisi datar di belakang, lengkung ke depan.
-  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 36, 1, false, 0, Math.PI)
-  g.rotateY(-Math.PI / 2)
-  g.translate(0, 0, -0.25)
-  return g
+  const hull = new THREE.CylinderGeometry(.5, .5, 1, 64, 1, false, 0, Math.PI)
+  hull.rotateY(-Math.PI / 2)
+  const back = new THREE.PlaneGeometry(1,1).rotateY(Math.PI)
+  return mergeGeometries([hull, back])
+}
+function quarterDiscGeo() {
+  const arc = new THREE.CylinderGeometry(.66,.66,.09,48,1,false,0,Math.PI/2)
+  const side = new THREE.PlaneGeometry(.66,.09).rotateY(-Math.PI/2).translate(0,0,.33)
+  const back = new THREE.PlaneGeometry(.66,.09).rotateY(Math.PI).translate(.33,0,0)
+  return mergeGeometries([arc,side,back])
 }
 function halfUTableGeo() {
   // Screenshot asli Uni user 21 Des 2026: bukan balok beralur tengah,
@@ -206,20 +215,27 @@ function loadTexture(textureName,slug) {
 // pola tidak ikut memanjang saat bagian diskala (panel Uni Auto).
 // Stretch/Manual memakai UV asli geometri: tekstur ditarik
 // mengikuti wajah, pengulangan diatur repeat/offset tekstur.
-function autoUvGeometry(geometry, scale, tilingValue) {
-  const g = geometry.clone()
+export function autoUvGeometry(geometry, scale, tilingValue) {
+  // A triangle has one projection plane. Smooth vertex normals can select
+  // three different planes on a curved mesh and stretch a texture across
+  // the seam. Split shared vertices for UVs, retaining the shading normals.
+  const g = geometry.index ? geometry.toNonIndexed() : geometry.clone()
+  g.userData.privateUV = true
   const pos = g.attributes.position
-  const nor = g.attributes.normal
   const uv = new Float32Array(pos.count * 2)
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i) * scale[0], y = pos.getY(i) * scale[1], z = pos.getZ(i) * scale[2]
-    const nx = Math.abs(nor.getX(i)), ny = Math.abs(nor.getY(i)), nz = Math.abs(nor.getZ(i))
-    let u, v
-    if (nx >= ny && nx >= nz) { u = z; v = y }
-    else if (ny >= nz) { u = x; v = z }
-    else { u = x; v = y }
-    uv[i * 2] = u * tilingValue
-    uv[i * 2 + 1] = v * tilingValue
+  const dims = new THREE.Vector3(...scale)
+  const face = [new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()]
+  const normal = new THREE.Vector3()
+  for (let i = 0; i < pos.count; i+=3) {
+    for(let k=0;k<3;k++) face[k].fromBufferAttribute(pos,i+k).multiply(dims)
+    THREE.Triangle.getNormal(...face,normal)
+    const nx=Math.abs(normal.x), ny=Math.abs(normal.y), nz=Math.abs(normal.z)
+    const axis=nx>=ny && nx>=nz ? 0 : ny>=nz ? 1 : 2
+    for(let k=0;k<3;k++){
+      const {x,y,z}=face[k]
+      uv[(i+k)*2] = (axis===0 ? z : x)*tilingValue
+      uv[(i+k)*2+1] = (axis===1 ? z : y)*tilingValue
+    }
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   return g
@@ -249,6 +265,7 @@ export function makeDiyMesh(name, color = '#ffffff', textureName = 'No texture',
     metalness: ['Gold','Silver','Alloy','Aluminum foil'].includes(textureName) ? 0.55 : 0.02,
     emissive: textureName === 'Glowing' ? color : 0,
     side: THREE.DoubleSide,
+    depthWrite: name !== 'Invisible Wall' && textureName !== 'Translucent',
     transparent: name === 'Invisible Wall' || textureName === 'Translucent', opacity: name === 'Invisible Wall' ? 0.45 : textureName === 'Translucent' ? 0.55 : 1,
   })
   const geometry = map && t.tilingMode === 'Auto'
@@ -290,7 +307,7 @@ function buildGeometry(name) {
       s.quadraticCurveTo(w,h,w-r,h); s.lineTo(-w+r,h); s.quadraticCurveTo(-w,h,-w,h-r)
       s.lineTo(-w,-h+r); s.quadraticCurveTo(-w,-h,-w+r,-h); return extrude(s,0.12,0.02) }
     case 'Circle': return new THREE.CylinderGeometry(0.56, 0.56, 0.1, 40)
-    case 'Quarter disc': { const g = new THREE.CylinderGeometry(0.66,0.66,0.09,28,1,false,0,Math.PI/2); g.translate(-0.33,0,-0.33); return g }
+    case 'Quarter disc': return quarterDiscGeo()
     case 'Square frame': return frameGeo(0.13, 0.12)
     case 'Ring': { const g=new THREE.TorusGeometry(0.44,0.065,14,48); g.rotateX(Math.PI/2); return g }
     case 'Arched': return archGeo('arched')

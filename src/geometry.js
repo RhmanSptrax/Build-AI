@@ -1,3 +1,5 @@
+import { wheelWarnings } from './wheel-openings.js'
+import { measuredBox, surfaceGap, shallowJoint } from './surface-bounds.js'
 import { closeGroups, supportChanges } from './contact-fit.js'
 import { panelChanges, separateSlats, ornamentChanges, preservesJoints } from './panel-fit.js'
 import * as T from 'three'
@@ -27,9 +29,9 @@ function shape(p, padding = .018) {
     .multiply(new T.Vector3(...p.scale))
     .multiplyScalar(0.5)
   const axes = new T.Matrix3().setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(rot))
-  const bounds = g.boundingBox.clone().applyMatrix4(matrix)
+  const bounds = measuredBox(p, g, matrix)
   return {
-    matrix,
+    name: p.diy, matrix,
     g,
     bounds,
     outer: new OBB(center, size.clone().addScalar(padding), axes),
@@ -39,7 +41,7 @@ function shape(p, padding = .018) {
 // Estimate penetration along both local frames. Ignore small attachments,
 // thin trims and concentric wheel details that intentionally share space.
 function archClearance(arch, tyre) {
-  if (arch.g !== geometry('Thin Arch') || tyre.g !== geometry('Cylinder')) return false
+  if (arch.g !== geometry('Thin Arch') || (tyre.g !== geometry('Cylinder') && tyre.g !== geometry('Tube'))) return false
   const [ax, ay, az] = [0,1,2].map(i => new T.Vector3().setFromMatrix3Column(arch.outer.rotation,i))
   const axis = new T.Vector3().setFromMatrix3Column(tyre.outer.rotation,1)
   if (Math.abs(az.dot(axis)) < .999999) return false
@@ -53,9 +55,10 @@ function archClearance(arch, tyre) {
 function substantial(a, b) {
   // Concentric details (hub inside tyre, lamp inside housing) share
   // space on purpose; only offset overlaps are suspicious.
-  if (a.outer.center.distanceTo(b.outer.center) <= 0.03) return false
+  if (a.outer.center.distanceTo(b.outer.center) <= 0.03 &&
+      !(['Cube','Square board'].includes(a.name) && ['Cube','Square board'].includes(b.name))) return false
   if (!a.inner.intersectsOBB(b.inner)) return false
-  if (archClearance(a,b) || archClearance(b,a)) return false
+  if (shallowJoint(a,b) || archClearance(a,b) || archClearance(b,a)) return false
   const axes = (obb) => [0, 1, 2].map((i) => new T.Vector3().setFromMatrix3Column(obb.rotation, i))
   const A = axes(a.outer),
     B = axes(b.outer)
@@ -95,15 +98,12 @@ function contacts(parts, padding = .018, nearLink = false) {
       if (shapes[j].bounds.min.y > max.y + ySlack || shapes[j].bounds.max.y < min.y - ySlack) continue
       const b = shapes[j]
       if (!a.outer.intersectsOBB(b.outer)) {
-        // Near contact (<=12 cm AABB gap) still supports: hull shells and
-        // layered panels are routinely written a few centimetres apart,
-        // and reporting the whole model as floating helps nobody. The
-        // strict looseParts graph keeps its own tight tolerance.
         if (!nearLink) continue
         const gap = ['x', 'y', 'z'].some((axis) =>
           a.bounds.min[axis] > b.bounds.max[axis] + .12 || b.bounds.min[axis] > a.bounds.max[axis] + .12)
         if (gap) continue
       }
+      if (parts.length <= 300 && surfaceGap(a, b, 2 * padding + .000001)) continue
       links[i].push(j)
       links[j].push(i)
       if (padding === .018 && substantial(a, b))
@@ -125,7 +125,21 @@ function supported({ connected, links }) {
 export function dedupeParts(parts) {
   const seen = new Set()
   const out = parts.filter((p) => {
-    const key = JSON.stringify([p.diy, p.pos, p.scale, p.rot, p.color, p.texture])
+    let orientation = p.rot
+    const box = ['Cube','Square board'].includes(p.diy)
+    if (p.texture === 'No texture' && (box || ['Cylinder','Circle','Tube','Thin Hollow Cylinder','Thick Hollow Cylinder','Ring','Thin Ring','Thick Ring'].includes(p.diy))) {
+      // Opposite axle directions represent the same untextured wheel.
+      // Preserve roll on elliptical sections by retaining both radial axes.
+      const matrix = new T.Matrix4().makeRotationFromEuler(new T.Euler(...p.rot.map(T.MathUtils.degToRad)))
+      const axis = i => {
+        const v = new T.Vector3().setFromMatrixColumn(matrix,i)
+        if (v.toArray().find(x=>Math.abs(x)>.000001)<0) v.negate()
+        return v.toArray().map(x=>+x.toFixed(6))
+      }
+      orientation = box ? [axis(0),axis(1),axis(2)] : [axis(1), ...(p.scale[0]===p.scale[2] ? [] : [axis(0)])]
+    }
+    const key = JSON.stringify([p.diy, p.pos, p.scale, orientation, p.color, p.textureSlug, p.tilingMode,
+      p.tilingValue,p.tilingX,p.tilingY,p.offsetX,p.offsetY])
     if (seen.has(key)) return false
     seen.add(key)
     return true
@@ -134,7 +148,7 @@ export function dedupeParts(parts) {
 }
 
 export function audit(parts) {
-  const graph = contacts(parts, .018, true)
+  const graph = contacts(parts, .018)
   const { shapes, issues } = graph
   const connected = supported(graph)
   parts.forEach((p, i) => {
@@ -171,8 +185,8 @@ export function alignPairs(parts, brief) {
   for (const [a, b] of pairs(parts)) {
     const error = mismatch(a, b)
     const angle = angleError(a, b)
-    const adjust = angle > .001 && angle <= 3
-    if (a.locked || b.locked || (error < .001 && !adjust) || error > Math.min(.12, Math.abs(a.pos[0]) * .18)) continue
+    const adjust = angle > .001 && angle <= 8
+    if (a.locked || b.locked || a.module || b.module || (error < .001 && !adjust) || error > Math.min(.12, Math.abs(a.pos[0]) * .18)) continue
     if (a.scale.some((v, i) => Math.abs(v - b.scale[i]) > .001)) continue
     const [x, y, z] = a.pos.map((v, i) => +((v + (i ? 1 : -1) * b.pos[i]) / 2).toFixed(6))
     changes.push({ id: a.id, pos: [x, y, z] }, { id: b.id, pos: [-x, y, z], ...(adjust ? { rot: mirroredPart(a).rot } : {}) })
@@ -375,6 +389,7 @@ export function looseParts(parts) {
 export function inspection(parts) {
   const warnings = audit(parts)
   if (parts.length > 300) return warnings
+  warnings.push(...wheelWarnings(parts))
   const flagged = new Set(warnings.filter(w => !w.other).map(w => w.id))
   for (const p of looseParts(parts)) {
     if (!flagged.has(p.id))
@@ -414,7 +429,8 @@ export function fitPanels(parts, quality, description = '') {
   const passes = quality === 'Ultra' ? 3 : quality === 'Detail' ? 2 : 1
   for (let pass = 0; pass < passes; pass++) {
     const previous = fitted
-    for (const phase of ['backing', 'mount', 'seam']) {
+    for (const phase of ['backing', 'inset', 'mount', 'seam']) {
+      if (phase === 'inset' && /menonjol|overhang|menjorok/i.test(description)) continue
       const changes = panelChanges(fitted, quality, phase)
       if (!changes.length) continue
       const candidate = corrected(fitted, changes)
@@ -461,6 +477,46 @@ export function corrected(parts, changes) {
     : parts
 }
 
+// Additional detail must join the existing model, not just the ground.
+// Keep base IDs stable while checking a whole chain of new attachments.
+export function attachedDetails(parts, additions, quality, description) {
+  if (!parts.length || !additions.length) return parts
+  const start = parts.length
+  const proposed = additions.slice(0, 300-start).map((p,i) => ({ ...p, id:start+i+1 }))
+  // Lock the existing assembly, including deliberate negative space.
+  const fixed = parts.map(p => ({ ...p, locked:true }))
+  const candidate = fitPanels([...fixed, ...proposed], quality, description)
+  const graph = contacts(candidate,.00025)
+  const { shapes, links } = graph
+  const box = new T.Box3()
+  const accepted = new Set()
+  const rejected = new Set()
+  for (let i=0;i<start;i++) {
+    accepted.add(i)
+    box.union(shapes[i].bounds)
+  }
+  const dimensions = box.getSize(new T.Vector3())
+  const floor = Math.min(-.002, box.min.y - .002)
+  box.expandByVector(dimensions.multiplyScalar(.055).clampScalar(.015, .16))
+  for (let i=start; i<candidate.length; i++) {
+    const a = shapes[i]
+    if (!box.containsBox(a.bounds) || a.bounds.min.y < floor) rejected.add(i)
+  }
+  for (const issue of contacts(candidate).issues) if (issue.id>start) rejected.add(issue.id-1)
+  // Reject buried boxes and layers coincident with a support's outer face.
+  for (let i=start;i<candidate.length;i++) {
+    for (const j of links[i]) {
+      if (j>=i || rejected.has(j) || !['Cube','Square board'].includes(candidate[j].diy)) continue
+      const parent = shapes[j], child = shapes[i]
+      const local = child.g.boundingBox.clone().applyMatrix4(parent.matrix.clone().invert().multiply(child.matrix))
+      if (parent.g.boundingBox.clone().expandByScalar(.00001).containsBox(local)) rejected.add(i)
+    }
+  }
+  for (const i of accepted) for (const j of links[i]) if (!rejected.has(j)) accepted.add(j)
+  const fresh = candidate.slice(start).filter((_,i) => accepted.has(start+i))
+  return fresh.length ? [...parts,...fresh.map((p,i)=>({...p,id:start+i+1}))] : parts
+}
+
 // Orthographic depth-buffer renderer for visual checks and devices without WebGL.
 export function render(parts, views = [0, 0.76], width = 380, selected = null) {
   const canvas = document.createElement('canvas')
@@ -491,17 +547,22 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
       const rgb = new T.Color(parts[i].id === selected ? '#3d4ad6' : parts[i].color).convertLinearToSRGB()
       const attr = g.getAttribute('position')
       const points = []
+      const normals = g.getAttribute('normal')
+      const normalMatrix = new T.Matrix3().getNormalMatrix(m)
+      const n = new T.Vector3()
       for (let j = 0; j < attr.count; j++) {
         const v = new T.Vector3().fromBufferAttribute(attr, j).applyMatrix4(m)
         // Rasterize at pixel centers, matching WebGL at shared panel edges.
         const mid = (width - 1) / 2
-        points.push([mid + v.x * scale, mid - v.y * scale, v.z * scale])
+        n.fromBufferAttribute(normals,j).applyNormalMatrix(normalMatrix)
+        const light = 62 * (-.4*n.x + .72*n.y + .45*n.z)
+        points.push([mid + v.x * scale, mid - v.y * scale, v.z * scale, light])
       }
       const id = (j) => (g.index ? g.index.getX(j) : j)
       for (let j = 0; j < (g.index?.count ?? attr.count); j += 3) {
-        const [x, y, z] = points[id(j)],
-          [x1, y1, z1] = points[id(j + 1)],
-          [x2, y2, z2] = points[id(j + 2)]
+        const [x, y, z, l0] = points[id(j)],
+          [x1, y1, z1, l1] = points[id(j + 1)],
+          [x2, y2, z2, l2] = points[id(j + 2)]
         const a = x1 - x,
           b = y1 - y,
           c = z1 - z,
@@ -510,10 +571,6 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
           f = z2 - z
         const det = a * e - b * d
         if (Math.abs(det) < 0.00001) continue
-        const nx = b * f - c * e,
-          ny = c * d - a * f
-        const light =
-          205 + (50 * Math.sign(det) * (-0.4 * nx - 0.72 * ny + 0.45 * det)) / Math.hypot(nx, ny, det)
         const maxX = Math.min(width - 1, Math.max(x, x1, x2)),
           maxY = Math.min(width - 1, Math.max(y, y1, y2))
         const minX = Math.max(0, Math.ceil(Math.min(x, x1, x2)))
@@ -526,6 +583,9 @@ export function render(parts, views = [0, 0.76], width = 380, selected = null) {
               h = z + u * c + v * f
             if (h <= depth[at]) continue
             depth[at] = h
+            // Flip once per back-facing triangle. Smooth silhouette normals
+            // can point both ways within the same projected triangle.
+            const light = 195 + (det < 0 ? 1 : -1) * (l0 + u*(l1-l0) + v*(l2-l0))
             bytes[at * 4] = rgb.r * light
             bytes[at * 4 + 1] = rgb.g * light
             bytes[at * 4 + 2] = rgb.b * light

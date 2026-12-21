@@ -16,14 +16,14 @@ test('Ultra floor is mandatory and built as a parametric program', () => {
   assert.match(system, /kaca depan belakang dan samping kiri kanan/)
 })
 
-test('Ultra model that stops below the floor gets a detail pass, not a rebuild', async (t) => {
+test('Ultra rejects unconnected extras, keeping original geometry', async (t) => {
   const main = validateParts(Array.from({ length: 43 }, (_, i) => ({
     diy: 'Cube', label: 'Bagian ' + i,
     pos: [(i % 7) - 3, 0.5 + Math.floor(i / 7) * 0.5, Math.floor(i / 7) - 3], scale: [0.5, 0.5, 0.5],
   })))
   const detail = validateParts(Array.from({ length: 80 }, (_, i) => ({
     diy: 'Square board', label: 'Detail ' + i,
-    pos: [-3, 3.8 + i * 0.05, 3], scale: [0.4, 0.1, 0.4],
+    pos: [(i % 10) - 4.5, 0.25 + Math.floor(i / 10) * 0.5, 4], scale: [0.4, 0.4, 0.1],
   })))
   const jobs = []
   t.mock.method(globalThis, 'fetch', async (_, req) => {
@@ -36,10 +36,10 @@ test('Ultra model that stops below the floor gets a detail pass, not a rebuild',
     reviewEnabled: false, signal: new AbortController().signal, report() {}, preview() {},
   })
   assert.equal(jobs.length, 2)
-  assert.equal(jobs[1].detailPass, 120 - 43)
+  assert.equal(jobs[1].detailPass, 48)
   assert.equal(jobs[1].base.length, 43)
-  assert.ok(result.parts.length >= 120, result.parts.length)
-  assert.match(note, /Ditambah \d+ detail/)
+  assert.equal(result.parts.length, 43)
+  assert.match(note, /tidak lolos pemeriksaan/)
 })
 
 test('Direction labels follow position and missing paired side is completed', () => {

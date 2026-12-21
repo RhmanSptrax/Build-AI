@@ -8,11 +8,11 @@ import { measuredPlan } from '../lib/planner.js'
 import { alignPairs, audit, corrected, fitVehicle } from '../src/geometry.js'
 import { build } from '../src/pipeline.js'
 
-test('Auto and four explicit choices for all three quality levels', () => {
-  for (const [quality, auto] of Object.entries({ Cepat: 'none', Detail: 'none', Ultra: 'none' })) {
+test('Legacy inputs and three reasoning levels for all three quality levels', () => {
+  for (const [quality, auto] of Object.entries({ Cepat: 'low', Detail: 'low', Ultra: 'low' })) {
     for (const effort of ['auto', 'none', 'low', 'high', 'max']) {
       const job = cleanJob({ quality, effort })
-      assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, effort === 'auto' ? auto : effort)
+      assert.equal(job.effort, ['auto','none'].includes(effort) ? auto : effort)
       const system = taskMessages('mobil merah', job)[0].content
       assert.doesNotMatch(system, /"car"/)
       assert.match(system, /FOKUS MODEL UTAMA/)
@@ -135,7 +135,7 @@ test('DeepSeek is retained for reference, assembly and visual review', async t =
   assert.equal(calls.length,3)
   for (const job of calls) {
     assert.equal(job.model,DEFAULT_MODEL)
-    assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort,job.review ? 'none' : job.describe ? 'low' : 'high')
+    assert.equal(taskOptions(job.model,cleanJob(job)).thinking.type,'disabled')
   }
 })
 

@@ -105,7 +105,7 @@ test('Initial timeout before geometry retries once without downgrading quality',
   assert.equal(result.quality, 'Ultra')
   assert.deepEqual(modes, ['Ultra', 'Ultra'])
 })
-test('Length cutoff before geometry retries once without reasoning at same quality', async (t) => {
+test('Length cutoff before geometry retries once with LOW at same quality', async (t) => {
   const calls = []
   t.mock.method(globalThis, 'fetch', async (_, req) => {
     const body = JSON.parse(req.body)
@@ -117,14 +117,15 @@ test('Length cutoff before geometry retries once without reasoning at same quali
   const { result } = await build({
     brief: 'rumah tudor',
     quality: 'Ultra',
-    effort: 'low',
+    effort: 'high',
     reviewEnabled: false,
     signal: new AbortController().signal,
     report() {},
     preview() {},
   })
   assert.equal(result.quality, 'Ultra')
-  assert.deepEqual(calls, [['Ultra', 'low'], ['Ultra', 'none']])
+  assert.equal(result.effort,'low')
+  assert.deepEqual(calls, [['Ultra', 'high'], ['Ultra', 'low']])
 })
 test('Image builds receive the original alongside the visual description', async (t) => {
   const calls = []
@@ -161,7 +162,7 @@ test('Floating vehicle is grounded as a unit, preserving intentional flight', ()
 test('DeepSeek quality and reasoning are independent', () => {
   for (const effort of ['low', 'high', 'max', 'none']) {
     const job = cleanJob({ quality: 'Ultra', effort })
-    assert.equal(taskOptions(DEFAULT_MODEL, job).reasoning_effort, effort)
+    assert.equal(job.effort, effort === 'none' ? 'low' : effort)
     assert.match(taskMessages('roda', job)[0].content, /120-180/)
   }
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'none')
@@ -277,7 +278,7 @@ test('Subject guidance follows the request and visual description independently 
   for (const quality of ['Cepat','Detail','Ultra']) {
     const systems = ['none','low','high','max'].map(effort =>
       taskMessages('ikuti gambar', { quality, effort, reference:'motor sport' })[0].content)
-    assert.equal(new Set(systems).size,4)
+    assert.equal(new Set(systems).size,3)
     for (const system of systems) {
       assert.match(system,/kedua roda di X=0/)
       assert.doesNotMatch(system,/kaca depan belakang dan samping/)

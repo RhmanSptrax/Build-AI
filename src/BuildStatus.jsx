@@ -34,6 +34,7 @@ export default function BuildStatus({ status, cancel }) {
     accepted: 'Menunggu respons AI',
     enhancing: 'Memperjelas prompt singkat',
     enhanced: 'Menyiapkan arahan desain',
+    planning: 'DeepSeek menghitung proporsi dan titik sambung',
     assembling: 'Menyusun model',
     activity: status.providerStage === 'thinking' ? 'AI sedang berpikir' : 'Menerima desain dari AI',
     plan: 'Membaca rencana build',

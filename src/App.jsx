@@ -1,3 +1,4 @@
+import { positionPart, instanceBatch, configureSun, updateDepth } from './scene-fit.js'
 import { physicalSize } from '../lib/recipe.js'
 import { serialize, deserialize } from './archive.js'
 import { copyGroups } from './city.js'
@@ -7,7 +8,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
 import { DIY_DISPLAY_CATALOG, makeDiyMesh } from './diy.js'
-import { build } from './pipeline.js'
+import { build, refineSaved } from './pipeline.js'
 import { inspection, reference } from './geometry.js'
 import { clipboardImageFile } from '../lib/clipboard-image.js'
 import { FlatView, Options, PartEditor } from './Tools.jsx'
@@ -43,7 +44,7 @@ function releaseMesh(mesh) {
   if (mesh.isInstancedMesh) mesh.dispose()
   mesh.material.map?.dispose()
   mesh.material.dispose()
-  if (mesh.material.map) mesh.geometry.dispose()
+  if (mesh.geometry.userData.privateUV) mesh.geometry.dispose()
 }
 
 function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
@@ -61,22 +62,24 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
     }
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     renderer.shadowMap.enabled = true
+    renderer.outputColorSpace = THREE.SRGBColorSpace
+    const anisotropy = Math.min(8,renderer.capabilities.getMaxAnisotropy())
     mount.appendChild(renderer.domElement)
     const scene = new THREE.Scene()
     scene.background = new THREE.Color('#e7edf7')
     scene.fog = new THREE.Fog('#e7edf7', 65, 180)
     const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 1200)
-    scene.add(new THREE.HemisphereLight('#ffffff', '#8a9a6a', 1.9))
+    scene.add(new THREE.HemisphereLight('#ffffff', '#c2c9d2', 1.55))
+    const rim = new THREE.DirectionalLight('#ffffff', .72)
+    rim.position.set(-2,1,-1)
+    scene.add(rim)
     const sun = new THREE.DirectionalLight('#ffffff', 2.2)
     sun.position.set(14, 20, 10)
     sun.castShadow = true
-    sun.shadow.normalBias = 0.025
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
-    sun.shadow.mapSize.set(2048, 2048)
-    sun.shadow.camera.left = -18
-    sun.shadow.camera.right = 18
-    sun.shadow.camera.top = 18
-    sun.shadow.camera.bottom = -18
+    sun.shadow.autoUpdate = false
+    const shadowSize = Math.min(renderer.capabilities.maxTextureSize, 2048)
+    sun.shadow.mapSize.set(shadowSize,shadowSize)
     scene.add(sun)
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(500, 500),
@@ -118,6 +121,8 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
     const draw = () => {
       const w = mount.clientWidth
       const h = mount.clientHeight
+      if (!w || !h) return
+      updateDepth(camera,stateRef.current.center,stateRef.current.radius)
       renderer.setViewport(0, 0, w, h)
       renderer.render(scene, camera)
       const vp = axisCubeViewport(w, h)
@@ -155,6 +160,8 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
           -((e.clientY - r.top) / r.height) * 2 + 1,
         )
         const ray = new THREE.Raycaster()
+        camera.updateMatrixWorld()
+        group.updateMatrixWorld()
         ray.setFromCamera(mouse, camera)
         const hit = ray.intersectObjects(
           group.children.filter((c) => c.visible),
@@ -175,16 +182,9 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
         .copy(front ? new THREE.Vector3(0, 0.03, 1) : new THREE.Vector3(0.58, 0.47, 1))
         .setLength(dist)
         .add(center)
-      sun.target.position.copy(center)
-      sun.position.copy(center).add(new THREE.Vector3(1, 2, 1.3).multiplyScalar(radius * 2))
-      Object.assign(sun.shadow.camera, {
-        left: -radius,
-        right: radius,
-        top: radius,
-        bottom: -radius,
-        far: radius * 10,
-      })
-      sun.shadow.camera.updateProjectionMatrix()
+      configureSun(sun,center,radius)
+      controls.minDistance = Math.min(.5, radius*.2)
+      controls.maxDistance = Math.max(850,dist*2)
       scene.fog.near = dist + radius * 1.25
       scene.fog.far = dist + radius * 5
       controls.update()
@@ -215,10 +215,11 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
     resize()
     const ro = new ResizeObserver(resize)
     ro.observe(mount)
-    stateRef.current = { group, fit, draw }
+    stateRef.current = { group, fit, draw, sun, anisotropy }
     return () => {
       window.removeEventListener('texture-ready', draw)
       ro.disconnect()
+      controls.removeEventListener('change',draw)
       controls.dispose()
       group.children.forEach(releaseMesh)
       for (const m of [grid, ground]) {
@@ -248,11 +249,16 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
     const { group } = stateRef.current
     if (!group) return
     const append =
-      group.children.length <= parts.length &&
+      parts.length <= 300 && group.children.length <= parts.length &&
       group.children.every((m, i) => m.userData.original === parts[i])
     if (!append) {
       group.children.forEach(releaseMesh)
       group.clear()
+    }
+    const makePart = p => {
+      const mesh = makeDiyMesh(p.diy, p.color, p.texture, p, p.scale)
+      if (mesh.material.map) mesh.material.map.anisotropy = stateRef.current.anisotropy
+      return mesh
     }
     if (parts.length > 300) {
       const batches = new Map()
@@ -260,7 +266,8 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
         const key = JSON.stringify([
           p.diy,
           p.color,
-          p.scale,
+          p.texture !== 'No texture' && p.tilingMode === 'Auto' ? p.scale : null,
+          p.texture,
           p.textureSlug,
           p.tilingMode,
           p.tilingValue,
@@ -274,27 +281,13 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
       }
       for (const batch of batches.values()) {
         const p = batch[0]
-        const proto = makeDiyMesh(p.diy, p.color, p.texture, p, p.scale)
-        const mesh = new THREE.InstancedMesh(proto.geometry, proto.material, batch.length)
-        mesh.userData.ids = batch.map((r) => r.id)
-        batch.forEach((r, i) => {
-          proto.position.set(...r.pos)
-          proto.scale.set(...r.scale)
-          proto.rotation.set(...r.rot.map(THREE.MathUtils.degToRad))
-          proto.updateMatrix()
-          mesh.setMatrixAt(i, proto.matrix)
-        })
-        mesh.receiveShadow = true
-        mesh.castShadow = true
+        const mesh = instanceBatch(makePart(p), batch)
         group.add(mesh)
       }
     } else
       parts.forEach((p, i) => {
         if (group.children[i]) return
-        const mesh = makeDiyMesh(p.diy, p.color, p.texture, p, p.scale)
-        mesh.position.set(...p.pos)
-        mesh.scale.set(...p.scale)
-        mesh.rotation.set(...p.rot.map((d) => (d * Math.PI) / 180))
+        const mesh = positionPart(makePart(p),p)
         mesh.userData = {
           original: p,
           opacity: mesh.material.opacity,
@@ -305,6 +298,7 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
         group.add(mesh)
       })
     const sphere = new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere())
+    sphere.radius = Math.max(.01,sphere.radius)
     Object.assign(stateRef.current, sphere)
     stateRef.current.fit()
   }, [parts])
@@ -335,7 +329,8 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
       }
       if (t > 0 && t < 1) {
         const e = 1 - Math.pow(1 - t, 3)
-        mesh.position.y = mesh.userData.baseY + (1 - e) * 6
+        const lift = Math.min(1.5, stateRef.current.radius * .35)
+        mesh.position.y = mesh.userData.baseY + (1 - e) * lift
         mesh.material.transparent = true
         mesh.material.opacity = e * mesh.userData.opacity
       } else if (t >= 1) {
@@ -345,12 +340,15 @@ function Scene({ ghost, commands, parts, progress, selectedId, onSelect }) {
           mesh.material.opacity = mesh.userData.opacity
         }
       }
+      mesh.material.depthWrite = !mesh.material.transparent
+      mesh.castShadow = mesh.visible && !(ghost && t===0)
       const sel = mesh.userData.partId === selectedId
       if (mesh.material.emissive) {
         mesh.material.emissive.copy(mesh.material.color)
         mesh.material.emissiveIntensity = sel ? 0.6 : mesh.userData.original.texture === 'Glowing' ? 1 : 0
       }
     })
+    stateRef.current.sun.shadow.needsUpdate = true
     stateRef.current.draw()
   }, [progress, selectedId, parts, ghost])
 
@@ -474,6 +472,7 @@ const format = (values) => values.map((v) => Number(v.toFixed(5))).join(' / ')
 const source = {
   draft: 'Draf',
   manual: 'Edit manual',
+  fitted: 'Sambungan dirapikan',
   server: 'AI server',
 }
 
@@ -632,14 +631,15 @@ export default function App() {
   const chat = useRef(null),
     commands = useRef(null),
     active = useRef(null)
-  const [effort, setEffort] = useState('auto')
+  const [effort, setEffort] = useState('low')
   const [enhance, setEnhance] = useState(true)
   const [reviewEnabled, setReviewEnabled] = useState(true)
-  const [quality, setQuality] = useState('Ultra')
+  const [quality, setQuality] = useState('Detail')
   const [image, setImage] = useState(null)
   const [imageError, setImageError] = useState('')
   const [reading, setReading] = useState(false)
   const [draft, setDraft] = useState(null)
+  const [fitNotice,setFitNotice] = useState('')
   const [editing, setEditing] = useState(null)
   const editor = useRef(null),
     checks = useRef(null)
@@ -901,7 +901,6 @@ export default function App() {
       const { result, note } = await build({
         brief,
         quality: mode,
-        aiModel: DEFAULT_MODEL,
         effort: effortFor(mode, resume?.effort || effort),
         reviewEnabled,
         enhance,
@@ -1027,13 +1026,24 @@ export default function App() {
           />
         )}
       </dialog>
-      <dialog ref={checks} className="checks">
+      <dialog ref={checks} className="checks" onClose={()=>setFitNotice('')}>
         <button onClick={() => checks.current.close()}>Tutup</button>
         <h2>Pemeriksaan bagian</h2>
         <p>
-          Perkiraan berdasarkan kotak batas dan sambungan ke tanah. Beberapa sambungan memang sengaja
-          bertumpuk.
+          Perkiraan dari bentuk, jarak, dan sambungan ke tanah. Pilih peringatan untuk melihat bagiannya.
         </p>
+        {parts.length <= 300 && model.source !== 'draft' && !parts.some(p=>p.locked || p.module) && (
+          <button className="primary" onClick={()=>{
+            const updated=refineSaved(model)
+            if (!updated) {
+              setFitNotice('Tidak ada penyesuaian aman yang ditemukan.')
+              return
+            }
+            checks.current.close()
+            record(updated,'Sambungan dirapikan. Versi sebelumnya tetap tersedia di chat.')
+          }}>Rapikan sambungan</button>
+        )}
+        {fitNotice && <p role="status">{fitNotice}</p>}
         {!issues.length && <p>Tidak ada peringatan.</p>}
         {issues.slice(0, 100).map((x) => (
           <button
@@ -1068,9 +1078,17 @@ export default function App() {
               <div className="messages" ref={chat} role="log">
                 {!messages.length && (
                   <div className="intro">
-                    <b>✦ &nbsp; ASISTEN BUILD</b>
-                    <h2>Mau bikin apa?</h2>
-                    <p>Ceritakan bentuk, warna, dan detailnya. Ikuti panduan untuk merakitnya sendiri.</p>
+                    <svg className="stack-mark" viewBox="0 0 100 86" aria-hidden="true">
+                      <path d="m10 58 40 21 40-21-40-21z" fill="#eeeaff" stroke="#b2a3ff" strokeDasharray="3 3"/>
+                      {[36,22,8].map((y,i)=><g key={y} transform={'translate(50 '+y+')'}>
+                        <path d="M-30 15 0 30v8l-30-15Z" fill={['#c0b2ff','#a494ff','#7957f5'][i]}/>
+                        <path d="M30 15 0 30v8l30-15Z" fill={['#9984ff','#7755eb','#5030cb'][i]}/>
+                        <path d="M-30 15 0 0l30 15L0 30Z" fill={['#ded6ff','#c9bbff','#aa94ff'][i]}/>
+                      </g>)}
+                      <path d="M82 1q0 10 9 10-9 0-9 10 0-10-9-10 9 0 9-10M14 27q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6" fill="#7459ef"/>
+                    </svg>
+                    <h2>Mau bikin apa hari ini?</h2>
+                    <p>Tulis idemu atau tambahkan gambar untuk membuat model 3D dan panduan merakitnya.</p>
                     {!messages.length && (
                       <div className="ideas">
                         {ideas.map((v) => (
@@ -1084,7 +1102,9 @@ export default function App() {
                 )}
                 {messages.map((m, i) => (
                   <div key={i} className={m.user ? 'user' : m.error ? 'error' : 'answer'}>
-                    {m.text}
+                    {m.result?.source === 'server' && m.text.length > 95
+                      ? <details className="build-notes"><summary>Catatan proses</summary>{m.text}</details>
+                      : m.text}
                     {m.result && (
                       <div className="result">
                         <strong>{m.result.title}</strong>
@@ -1106,6 +1126,9 @@ export default function App() {
                         <small>
                           {modelNames[m.result.aiModel] || source[m.result.source] || 'Arsip'} {m.result.quality}{' '}
                           {m.result.effort && ' · ' + m.result.effort} · {m.result.parts.length} bagian
+                        </small>
+                        {m.seconds && m.result.source === 'server' && <small className="done">Selesai dalam {m.seconds} dtk</small>}
+                        {m.result.source === 'server' && <details className="usage"><summary>Pemakaian token</summary>
                           {m.result.source === 'server' && Number.isSafeInteger(m.result.usage?.output) && (
                             <span className="done">
                               Penyusunan · {m.result.usage.output.toLocaleString('id-ID')} token output
@@ -1130,6 +1153,7 @@ export default function App() {
                               ['Perincian prompt', !m.result.changed && m.result.enhancement?.usage],
                               ['Analisis gambar', m.result.imageUsage],
                               ['Percobaan awal', m.result.previousUsage],
+                              ['Detail tambahan', m.result.detailUsage],
                               ['Tinjauan', m.result.reviewUsage],
                               ['Tinjauan kedua', m.result.followupUsage],
                             ].map(
@@ -1143,10 +1167,7 @@ export default function App() {
                                   </span>
                                 ),
                             )}
-                          {m.seconds && m.result.source === 'server' && (
-                            <span className="done">100% selesai · {m.seconds} dtk</span>
-                          )}
-                        </small>
+                        </details>}
                         {m.result.source === 'draft' && (
                           <>
                             {m.result.needsImage && !image && (
@@ -1212,21 +1233,6 @@ export default function App() {
                         : ''}
                     </label>
                   )}
-                  <Options
-                    quality={quality}
-                    effort={effort}
-                    setEffort={setEffort}
-                    showEnhance={!revise}
-                    enhance={enhance}
-                    setEnhance={setEnhance}
-                    reviewEnabled={reviewEnabled}
-                    setReviewEnabled={setReviewEnabled}
-                    setQuality={setQuality}
-                    image={image}
-                    setImage={setImage}
-                    setReading={setReading}
-                    busy={busy || reading}
-                  />
                   {(image || reading) && (
                     <div className="pasted-image">
                       {image && <img src={image} alt="Gambar referensi yang ditempel" />}
@@ -1251,13 +1257,13 @@ export default function App() {
                   )}
                   <textarea
                     aria-label="Deskripsi build"
-                    rows="3"
+                    rows="2"
                     value={input}
                     disabled={busy}
                     placeholder={
                       revise
                         ? 'Misalnya, ubah warna atap jadi biru…'
-                        : 'Misalnya, rumah modern dua lantai… atau tempel gambar (Ctrl+V)'
+                        : 'Jelaskan model 3D yang ingin kamu buat…'
                     }
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -1267,17 +1273,32 @@ export default function App() {
                       }
                     }}
                   />
-                  <div>
-                    <small>
-                      {input.length} / {limit}
-                    </small>
+                  <Options
+                    quality={quality}
+                    effort={effort}
+                    setEffort={setEffort}
+                    showEnhance={!revise}
+                    enhance={enhance}
+                    setEnhance={setEnhance}
+                    reviewEnabled={reviewEnabled}
+                    setReviewEnabled={setReviewEnabled}
+                    setQuality={setQuality}
+                    image={image}
+                    setImage={setImage}
+                    setReading={setReading}
+                    busy={busy || reading}
+                  >
+                    <small className={input.length>limit?'over-limit':''}>{input.length}/{limit}</small>
                     <button
-                      className="primary"
+                      className="primary" aria-label="Kirim"
                       disabled={busy || reading || (!input.trim() && !image) || input.length > limit}
                     >
-                      Kirim ↑
+                      <span>Kirim</span>
+                      <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 20V4m-7 7 7-7 7 7" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
                     </button>
-                  </div>
+                  </Options>
                 </form>
               )}
             </>

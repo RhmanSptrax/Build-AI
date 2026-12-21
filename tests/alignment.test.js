@@ -1,3 +1,4 @@
+import { fitHoodTrim } from '../src/glazing.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Euler, Vector3 } from 'three'
@@ -18,7 +19,7 @@ test('All catalog bounds are centered at the requested pivot', () => {
 })
 
 test('Mirrored slopes match reflected vertices after compound rotations', () => {
-  for (const diy of ['Corner wedge', 'Quarter prism', 'Right angle triangle', 'Half U-shaped table']) {
+  for (const diy of ['Corner wedge', 'Quarter prism', 'Right angle triangle', 'Half U-shaped table','Eighth ball']) {
     const [a, b] = decode([diy, 'Atap', -2, 4, 0, 4, 2, 3, 1, [12, 18, 27]], ['mirror', 0, 'x'])
     const attr = diyGeometry(diy).getAttribute('position')
     const vertices = (p) => {
@@ -62,4 +63,20 @@ test('Roof and trim settle on indirect supports even when supplied top first', (
 test('Mirror updates only the direction on its axis in the assembly guide', () => {
   const parts = decode([12, 'Atap Kiri depan', -2, 3, 1, 4, 1, 6, 1], ['mirror', 0, 'x'])
   assert.deepEqual(parts.map((p) => p.label), ['Atap Kiri depan', 'Atap Kanan depan'])
+})
+
+test('Sloped hood trim stops at the bumper while preserving its anchored edge',()=>{
+  const parts=decode(
+    {d:'Cube',l:'Bumper depan',p:[0,.3,2],size:[1.8,.2,.2]},
+    {d:'Square board',l:'Garis kap',p:[0,.69,1.9],size:[.18,.02,1.5],r:[12,0,0]},
+    {d:'Square board',l:'Splitter depan',p:[0,.15,2],size:[.2,.02,1.2]}
+  )
+  const fixed=fitHoodTrim(parts,'Mobil merah ramping')
+  const rear=p=>new Vector3(0,0,-physicalSize(p)[2]/2).applyEuler(new Euler(12*Math.PI/180,0,0)).add(new Vector3(...p.pos))
+  assert.ok(rear(fixed[1]).distanceTo(rear(parts[1]))<.00001)
+  assert.ok(Math.abs(fixed[1].pos[2]+halfExtents(fixed[1])[2]-2.1)<.00001)
+  assert.equal(fixed[2],parts[2])
+  assert.equal(fitHoodTrim(fixed,'mobil'),fixed)
+  assert.equal(fitHoodTrim(parts,'mobil F1'),parts)
+  assert.equal(fitHoodTrim(parts,'mobil kap menonjol'),parts)
 })

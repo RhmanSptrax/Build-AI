@@ -258,3 +258,32 @@ export function orientAxles(parts, brief) {
   })
   return result
 }
+
+// A contact test alone cannot detect a strip attached at one end but
+// projecting past the nose. Require a wide front bumper as a measured stop.
+export function fitHoodTrim(parts, brief) {
+  if (!/\b(mobil|sedan|coupe|car|suv)\b/i.test(brief) ||
+      /formula|\bf1\b|menjorok|menonjol|terpisah|exploded|asimetri|overhang|\bmap\b/i.test(brief) ||
+      parts.some(p=>p.locked || p.module)) return parts
+  const bumpers = parts.filter(p=>center(p) && panel(p) && p.pos[2]>0 &&
+    /bumper|bemper/i.test(p.label) && halfExtents(p)[0] > .4)
+  if (!bumpers.length) return parts
+  const limit = Math.max(...bumpers.map(p=>edge(p,2,1)))
+  const width = Math.max(...bumpers.map(p=>2*halfExtents(p)[0]))
+  const out = parts.map(p=>{
+    if (!panel(p) || !/\b(kap|hood|garis|strip|lis|panel depan|aksen depan)\b/i.test(p.label) ||
+        /sayap|splitter|spoiler|bumper|bemper|lampu|wing/i.test(p.label) ||
+        p.rot[1] || p.rot[2] || Math.abs(p.rot[0])>30 || p.pos[2]<=0) return p
+    const [w,h,d] = physicalSize(p)
+    const over = edge(p,2,1)-limit
+    if (over<width*.045 || w>width*.4 || h>width*.055 || d<2*w ||
+        Math.abs(p.pos[0])+w/2>width/2) return p
+    const angle = p.rot[0]*Math.PI/180
+    const cut = over/Math.cos(angle)
+    if (d-cut<.06) return p
+    // Shorten along local Z, preserving the back edge and pitch.
+    return fitted(p,[p.pos[0],p.pos[1]+cut*Math.sin(angle)/2,p.pos[2]-over/2],
+      [w,h,d-cut])
+  })
+  return out.some((p,i)=>p!==parts[i]) ? out : parts
+}
