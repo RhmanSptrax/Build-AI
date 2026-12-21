@@ -1,3 +1,4 @@
+import {seatWindows,windowWarnings} from './window-frame.js'
 import {fitDimensions} from './size-fit.js'
 import {reflow} from '../lib/joints.js'
 import {groundAssembly,measure} from './mechanical.js'
@@ -32,6 +33,13 @@ function safeFit(source,trial) {
     inspection(trial).length <= inspection(source).length
 }
 
+function repairWindows(parts,description){
+  const candidate=seatWindows(parts,description)
+  if(candidate===parts||windowWarnings(candidate).length>=windowWarnings(parts).length)return parts
+  if(!safeFit(parts,candidate)||audit(candidate).length>audit(parts).length)return parts
+  return candidate
+}
+
 export async function build({
   brief,
   quality = 'Detail',
@@ -59,6 +67,7 @@ export async function build({
     const edited=out.result
     for(const k of ['reviews','reviewScore','reviewUsage','followupUsage','thirdUsage','fourthUsage','qualityCheck','pemeriksaan','koreksi'])delete edited[k]
     edited.verified=false
+    edited.reviewSkipped=!reviewEnabled?"Tinjauan AI dimatikan.":"Tinjauan visual tidak dijalankan."
     if(reviewEnabled && !singleAttempt && typeof document!=='undefined' && edited.parts.length<=300)
       out.note+=await reviewDesign(edited,{brief,quality,effort,signal,report,readOnly:true,sourceImage:image,
         invoke:job=>invoke(job,special('review'))})
@@ -305,13 +314,20 @@ export async function build({
       note+=' Dimensi luar disesuaikan dengan rencana.'
     }
   }
+  const windows=repairWindows(result.parts,description)
+  if(windows!==result.parts){
+    result.original??=result.parts
+    result.parts=windows
+    note+=' Kaca diselaraskan dengan atap dan ambang bodi.'
+  }
   show(result.parts, result)
   if(reviewEnabled && !singleAttempt && typeof document!=='undefined'){
     note+=await reviewDesign(result,{brief,quality,effort,signal,report,show,reference,sourceImage:image,
       design:enhancement?.detail,invoke:job=>invoke(job,special('review'))})
   }else{
     result.verified=false
-    note+=result.grid?' Peta belum diperiksa secara visual.':' Tinjauan visual tidak dilakukan.'
+    result.reviewSkipped=!reviewEnabled?'Tinjauan AI dimatikan.': 'Tinjauan visual tidak dijalankan.'
+    note+=' '+result.reviewSkipped
   }
   if (result.grid && /\b(map|peta|kota|city)\b/i.test(brief)) {
     result.verified=false
@@ -354,6 +370,7 @@ export function refineSaved(model) {
   if(parts.some(p=>p.joint)) result.parts=groundAssembly(reflow(parts),description)
   else fitLocal(result,model.brief||description,quality,description,building,'',new AbortController().signal,()=>{})
   let updated=seatCabin(alignAxes(fitArchTrim(result.parts,description),description),description)
+  updated=repairWindows(updated,description)
   if (building && !updated.some(p=>p.joint) && !updated[0].module) updated=construction(updated)
   if (updated===parts || JSON.stringify(updated)===JSON.stringify(parts)) return
   if (updated.length!==parts.length) {

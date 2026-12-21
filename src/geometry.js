@@ -1,3 +1,4 @@
+import {windowWarnings} from './window-frame.js'
 import {roofWarnings} from './building-fit.js'
 import { wheelWarnings } from './wheel-openings.js'
 import { measuredBox, surfaceGap, shallowJoint } from './surface-bounds.js'
@@ -390,7 +391,7 @@ export function looseParts(parts) {
 export function inspection(parts) {
   const warnings = audit(parts)
   if (parts.length > 300) return warnings
-  warnings.push(...wheelWarnings(parts),...roofWarnings(parts))
+  warnings.push(...windowWarnings(parts),...wheelWarnings(parts),...roofWarnings(parts))
   const flagged = new Set(warnings.filter(w => !w.other).map(w => w.id))
   for (const p of looseParts(parts)) {
     if (!flagged.has(p.id))

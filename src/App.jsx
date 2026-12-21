@@ -1,3 +1,4 @@
+import {windowWarnings} from './window-frame.js'
 import { positionPart, instanceBatch, configureSun, updateDepth } from './scene-fit.js'
 import { physicalSize } from '../lib/recipe.js'
 import { serialize, deserialize } from './archive.js'
@@ -51,8 +52,11 @@ function ReviewHistory({model}){
   const popup=useRef(null)
   if(model.source!=='server'||model.verified==null)return null
   const rounds=model.reviews||[]
+  const glazing=windowWarnings(model.parts)
+  const passed=model.verified&&!glazing.length
   return <section className="review-log">
-    <strong className={model.verified?'pass':'check'}>{model.verified?'✓ Lolos pemeriksaan':'Perlu ditinjau'}</strong>
+    <strong className={passed?'pass':'check'}>{passed?'✓ Lolos pemeriksaan':'Perlu ditinjau'}</strong>
+    {!!glazing.length&&<small>{glazing[0].reason}. Buka Cek bagian untuk merapikan tanpa token.</small>}
     {rounds.length>0 ? <>
       <button onClick={()=>popup.current.showModal()}>Lihat {rounds.length} tinjauan</button>
       <dialog ref={popup} aria-label="Riwayat pemeriksaan">
@@ -68,7 +72,7 @@ function ReviewHistory({model}){
           <p>{r.reason}</p>
         </section>)}
       </dialog>
-    </>:<small>Belum ada konfirmasi visual.</small>}
+    </>:<small>{model.reviewSkipped||"Tidak ada rekaman tinjauan visual."}</small>}
   </section>
 }
 

@@ -74,13 +74,17 @@ export async function reviewDesign(result,{brief,quality,effort,signal,report,sh
       }
       if(!proposed){
         entry.reason=feedback='Belum ada koreksi. Periksa kembali proporsi, sambungan, skor rendah dan peringatan per ID.'
-        if(pass>1)break
+        if(pass>1 || (!issues.length && cost===0))break
         continue
       }
       const patch=repair(candidate,response,result.rencana,quality,brief,initial,true)
       const hash=JSON.stringify(patch.parts)
-      if(seen.has(hash)||!patch.table.length||inspection(patch.parts).length>issues.length){
-        entry.reason=feedback=patch.reason||'Usulan berulang, mengubah penopang terikat atau menambah masalah. Coba koreksi yang lebih kecil.'
+      const nextIssues=inspection(patch.parts)
+      if(seen.has(hash)||!patch.table.length||nextIssues.length>issues.length){
+        const reason=patch.reason||'Usulan berulang, mengubah penopang terikat atau menambah masalah. Coba koreksi yang lebih kecil.'
+        entry.reason=reason
+        if(feedback===reason)break
+        feedback=reason
         continue
       }
       seen.add(hash)

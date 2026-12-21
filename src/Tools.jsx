@@ -92,6 +92,7 @@ export function Options({
         </button>}
         {children}
       </div>
+      {showEnhance && !reviewEnabled && <small>Tinjauan AI nonaktif · hanya cek geometri</small>}
       {showEnhance && reviewEnabled && <small>1 rancangan + hingga {reviewLimits[quality]} tinjauan AI. Token ekstra.</small>}
       {error && <p className="paste-error" role="alert">{error}</p>}
       <dialog ref={dialog} className="build-settings" aria-labelledby="settings-heading">

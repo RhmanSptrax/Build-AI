@@ -1,3 +1,4 @@
+import {windowWarnings} from './window-frame.js'
 import {roofWarnings} from './building-fit.js'
 import {validateParts} from '../lib/build-core.js'
 import {checkAxes} from './vehicle-axis.js'
@@ -43,7 +44,7 @@ export function measure(parts,plan,quality,brief=''){
   const unsupported=parts.filter(p=>!queue.has(p.id)).map(p=>p.id)
   const isolated=parts.filter((_,i)=>!links[i].length).map(p=>p.id)
   const atap=roofWarnings(parts)
-  const axes=[...checkAxes(parts,brief),...wheelWarnings(parts)]
+  const axes=[...windowWarnings(parts),...checkAxes(parts,brief),...wheelWarnings(parts)]
   const bad=new Set([...axes.map(x=>x.id),...unsupported,...atap.flatMap(w=>[w.id,w.other].filter(Boolean)),...issues.flatMap(w=>[w.id,w.other].filter(Boolean))])
   const buried=[]
   // Containment in a solid box is certain if all eight corners of the
