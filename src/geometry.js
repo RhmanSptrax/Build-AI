@@ -1,5 +1,5 @@
 import { wheelWarnings } from './wheel-openings.js'
-import { measuredBox, surfaceGap } from './surface-bounds.js'
+import { measuredBox, surfaceGap, shallowJoint } from './surface-bounds.js'
 import { closeGroups, supportChanges } from './contact-fit.js'
 import { panelChanges, separateSlats, ornamentChanges, preservesJoints } from './panel-fit.js'
 import * as T from 'three'
@@ -58,7 +58,7 @@ function substantial(a, b) {
   if (a.outer.center.distanceTo(b.outer.center) <= 0.03 &&
       !(['Cube','Square board'].includes(a.name) && ['Cube','Square board'].includes(b.name))) return false
   if (!a.inner.intersectsOBB(b.inner)) return false
-  if (archClearance(a,b) || archClearance(b,a)) return false
+  if (shallowJoint(a,b) || archClearance(a,b) || archClearance(b,a)) return false
   const axes = (obb) => [0, 1, 2].map((i) => new T.Vector3().setFromMatrix3Column(obb.rotation, i))
   const A = axes(a.outer),
     B = axes(b.outer)

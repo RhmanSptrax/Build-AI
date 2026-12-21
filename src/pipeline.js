@@ -469,5 +469,5 @@ export function refineSaved(model) {
     if (parts.some(p=>p.anchor)) updated=construction(updated)
     updated=updated.map((p,i)=>({...p,id:i+1,uid:i+1}))
   }
-  return {...model,parts:updated,source:'manual',aiModel:undefined,original:undefined,changed:undefined}
+  return {...model,parts:updated,source:'fitted',aiModel:undefined,original:undefined,changed:undefined}
 }

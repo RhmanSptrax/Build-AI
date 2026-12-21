@@ -80,6 +80,13 @@ function separated(a, b, tolerance) {
   return points(b.g).every(p => v.copy(p).applyMatrix4(local).dot(direction) > radius + pad)
 }
 
+// Only test flat profile faces for penetration. A normal 1–3 mm
+// attachment to a slope must not be classified as a deep intersection.
+export function shallowJoint(a,b) {
+  return (faceted.has(a.name) && separated(a,b,-.00301)) ||
+    (faceted.has(b.name) && separated(b,a,-.00301))
+}
+
 export function surfaceGap(a, b, tolerance) {
   return separated(a, b, tolerance) || separated(b, a, tolerance)
 }

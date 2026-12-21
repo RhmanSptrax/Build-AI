@@ -78,3 +78,12 @@ test('Previously open cut surfaces take real ray hits',()=>{
 test('Rotations keep periodicity instead of clamping to one turn',()=>{
   assert.deepEqual(parse({...base,r:[450,-380,0]})[0].rot,[90,-20,0])
 })
+test('A transverse accent on a shallow slope has a contact face, deep penetration still warns',()=>{
+  const r = -Math.atan2(.05,.46)
+  const lid={d:'Wedge',l:'Bagasi',size:[.46,.05,.88],r:[0,90,0],p:[-.44,.942,-1.66]}
+  const stripe={d:'Cube',l:'Lis bagasi',size:[1,.05,.41],r:[MathUtils.radToDeg(r),0,0],
+    p:[0,.942+.023*Math.cos(r),-1.66+.023*Math.sin(r)]}
+  const overlap = p => audit(parse(lid,p)).some(i=>i.other)
+  assert.equal(overlap(stripe),false)
+  assert.equal(overlap({...stripe,p:[0,.942,-1.66]}),true)
+})

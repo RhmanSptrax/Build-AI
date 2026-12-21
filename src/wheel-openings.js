@@ -15,8 +15,11 @@ function shaped(p,pos,size,rot=p.rot) {
 // Identify two symmetric axes. Do not infer missing wheels or change
 // deliberately exposed wheels, multi-vehicle scenes, locked parts or maps.
 function axles(parts) {
-  const tyres=parts.filter(p=>wheel.test(p.label) && ['Cylinder','Tube'].includes(p.diy) &&
+  const candidates=parts.filter(p=>wheel.test(p.label) && ['Cylinder','Tube'].includes(p.diy) &&
     Math.abs(p.pos[0])>.2 && near(Math.abs(p.rot[2]),90,.01) && near(p.rot[0],0,.01))
+  const tyres=candidates.filter((w,i)=>!candidates.slice(0,i).some(v=>
+    v.diy===w.diy && v.pos.every((x,k)=>near(x,w.pos[k],.000001)) &&
+    v.scale.every((n,k)=>near(n,w.scale[k],.000001))))
   if(tyres.length!==4) return []
   const right=tyres.filter(w=>w.pos[0]>0).sort((a,b)=>a.pos[2]-b.pos[2])
   if(right.length!==2) return []
@@ -124,11 +127,17 @@ export function fitWheelOpenings(parts, brief) {
     for(const lid of lids) replacements.set(lid,[shaped(lid,
       [Math.sign(lid.pos[0])*w/2,level+rise/2,sign*(end+start)/2],[run,rise,w],[0,-sign*90,0])])
     for(const strip of parts.filter(p=>flat(p) && (sign>0?/^lis kap/i:/^lis bagasi/i).test(p.label))){
-      const [width,height]=physicalSize(strip)
+      const [width,height,depth]=physicalSize(strip)
       const angle=Math.atan2(rise,run)
       const shift=height/2-.002
-      replacements.set(strip,[shaped(strip,[strip.pos[0],level+rise/2+shift*Math.cos(angle),
-        sign*((end+start)/2+shift*Math.sin(angle))],[width,height,Math.hypot(run,rise)-height],
+      // A transverse stripe keeps its original depth. Project its center
+      // onto the ramp, then clamp both ends within that ramp.
+      const span=Math.hypot(run,rise)
+      const length=Math.min(depth,span-height)
+      if (length<.05 || Math.abs(strip.pos[0])+width/2 > w+.01) continue
+      const t=Math.max(length/2, Math.min(span-length/2, (sign*strip.pos[2]-start)/Math.cos(angle)))
+      replacements.set(strip,[shaped(strip,[strip.pos[0],level+rise-t*Math.sin(angle)+shift*Math.cos(angle),
+        sign*(start+t*Math.cos(angle)+shift*Math.sin(angle))],[width,height,length],
         [sign*angle*180/Math.PI,0,0])])
     }
   }

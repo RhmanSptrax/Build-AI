@@ -50,6 +50,7 @@ function check(out){
   assert.deepEqual(looseParts(out).map(p=>p.label),[])
 }
 test('Measured openings and paired slopes are fitted without moving tyres',()=>{
+  assert.ok(inspection(car()).some(x=>x.reason.includes('menutupi')))
   const initial=dedupeParts(car())
   const fixed=fitWheelOpenings(initial,'Mobil merah')
   check(fixed)

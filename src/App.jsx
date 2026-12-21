@@ -475,6 +475,7 @@ const format = (values) => values.map((v) => Number(v.toFixed(5))).join(' / ')
 const source = {
   draft: 'Draf',
   manual: 'Edit manual',
+  fitted: 'Sambungan dirapikan',
   server: 'AI server',
 }
 
@@ -843,7 +844,6 @@ export default function App() {
     if (!prompt || busy || reading || prompt.length > (target || resume ? 500 : limit)) return
     const brief = prompt
     const mode = resume?.quality || quality
-    const selectedModel = DEFAULT_MODEL
     const fresh = !target && !revise && !resume
     if (fresh) setDraft([])
     setInput('')
@@ -875,7 +875,7 @@ export default function App() {
         source: 'draft',
         parts: partial,
         quality: mode,
-        aiModel: selectedModel,
+        aiModel: DEFAULT_MODEL,
         effort: effortFor(mode, resume?.effort || effort),
         reviewEnabled,
         reference,
@@ -904,7 +904,6 @@ export default function App() {
       const { result, note } = await build({
         brief,
         quality: mode,
-        aiModel: selectedModel,
         effort: effortFor(mode, resume?.effort || effort),
         reviewEnabled,
         enhance,
