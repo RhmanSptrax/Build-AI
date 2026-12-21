@@ -1,7 +1,7 @@
 import {reflow} from '../lib/joints.js'
 import {groundAssembly,measure} from './mechanical.js'
 import {reviewDesign} from './review-loop.js'
-import {alignAxes} from './vehicle-axis.js'
+import {alignAxes,seatCabin} from './vehicle-axis.js'
 import {repairCaps as caps} from '../lib/assembly.js'
 import {fitVehicleSurfaces} from './vehicle-surfaces.js'
 import { auditDesign } from './quality.js'
@@ -37,6 +37,7 @@ export async function build({
   effort,
   enhance = true,
   singleAttempt = false,
+  recheck = false,
   reviewEnabled = true,
   image,
   signal,
@@ -161,7 +162,11 @@ export async function build({
   let partial = resume?.parts || []
   const show = (parts, complete) => preview(parts, complete, reference, enhancement)
   if (resume) show(partial)
-  for (let attempt = 0; attempt < 3; attempt++) {
+  if(recheck){
+    result={parts:base.parts,title:base.title,rencana:base.rencana,source:'server',original:base.parts}
+    reference=base.reference
+  }
+  for (let attempt = 0; !recheck && attempt < 3; attempt++) {
     const prefix = partial.slice()
     const progress = (e) => {
       if (e.type === 'enhanced') enhancement = e.enhancement
@@ -260,11 +265,11 @@ export async function build({
   }
   const description=[brief,result.title,reference].join(' ')
   const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
-  const aligned=alignAxes(result.parts,description)
+  const aligned=seatCabin(alignAxes(result.parts,description),description)
   if(aligned!==result.parts){
     result.original??=result.parts
     result.parts=aligned
-    note+=' Arah bodi dan ban diselaraskan dengan kedua poros.'
+    note+=' Sambungan kabin dan arah kendaraan diselaraskan.'
   }
   const original=result.parts
   const constrained=original.some(p=>p.joint)
@@ -281,7 +286,7 @@ export async function build({
       result.parts=baseline
       note='Susunan dasar dipertahankan setelah validasi.'
     }
-    if(!resume && result.parts.length>caps[quality])throw Error('Desain melebihi batas '+caps[quality]+' bagian. Model tidak dipotong.')
+    if(!resume && !recheck && result.parts.length>caps[quality])throw Error('Desain melebihi batas '+caps[quality]+' bagian. Model tidak dipotong.')
   }
   if(!result.grid){
     const trim=fitArchTrim(result.parts,description)
@@ -339,7 +344,7 @@ export function refineSaved(model) {
   const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
   if(parts.some(p=>p.joint)) result.parts=groundAssembly(reflow(parts),description)
   else fitLocal(result,model.brief||description,quality,description,building,'',new AbortController().signal,()=>{})
-  let updated=alignAxes(fitArchTrim(result.parts,description),description)
+  let updated=seatCabin(alignAxes(fitArchTrim(result.parts,description),description),description)
   if (building && !updated.some(p=>p.joint) && !updated[0].module) updated=construction(updated)
   if (updated===parts || JSON.stringify(updated)===JSON.stringify(parts)) return
   if (updated.length!==parts.length) {

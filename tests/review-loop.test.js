@@ -51,3 +51,24 @@ test('Image challenge stays out of the prompt and a wrong code never passes',asy
     assert.equal(model.reviews.length,1)
   }
 })
+
+test('Close the 12 cm measured cabin gap without detaching the mirrors',async()=>{
+  const {seatCabin}=await import('../src/vehicle-axis.js')
+  const {looseParts}=await import('../src/geometry.js')
+  const parts=[]
+  const add=(label,pos,scale,diy='Cube',rot=[0,0,0])=>parts.push({label,pos,scale,diy,rot})
+  add('Bodi tengah',[0,.62,0],[4.2,.32,1.8],'Cube',[0,90,0])
+  add('Kabin',[0,1.12,-.2],[2,.44,1.52])
+  add('Atap',[0,1.38,-.2],[1.7,.08,1.4])
+  add('Kaca depan',[0,1.1,.68],[1.352,.6,.685],'Square board',[-30,0,0])
+  add('Kaca belakang',[0,1.1,-1.06],[1.352,.6,.648],'Square board',[30,0,0])
+  for(const sign of [-1,1]){
+    add('Kaca samping',[sign*1.028,1.12,-.2],[.057,3.4,1.238],'Square board')
+    add('Spion',[sign*.95,.92,.62],[.14,.1,.08])
+    for(const z of [-1.28,1.28])add('Ban',[sign*.92,.33,z],[.66,.24,.66],'Cylinder',[0,0,90])
+  }
+  const src=validateParts(parts)
+  assert.ok(looseParts(src).length>0)
+  const out=seatCabin(src,'Mobil merah')
+  assert.deepEqual(looseParts(out).map(p=>p.label),[])
+})

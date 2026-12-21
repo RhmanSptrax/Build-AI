@@ -13,9 +13,9 @@ export async function reviewDesign(result,{brief,quality,effort,signal,report,sh
   result.verified=false
   result.koreksi=[]
   result.reviewBudget=limit*reviewTokens[effort]
-  let spent=0
+  let spent=0,compact=false
   for(let pass=1;pass<=limit&&!signal.aborted;pass++){
-    const entry={pass,effort}
+    const entry={pass,effort:compact?'Jawaban langsung':effort}
     trail.push(entry)
     const key=['reviewUsage','followupUsage','thirdUsage','fourthUsage'][pass-1]
     const candidate=pending?.parts||result.parts
@@ -28,7 +28,7 @@ export async function reviewDesign(result,{brief,quality,effort,signal,report,sh
       const frame=await reviewFrame(candidate)
       Object.assign(entry,{mode:frame.mode,image:frame.thumbnail,count:candidate.length,issues:issues.length})
       if(signal.aborted)throw Error()
-      const response=await invoke({quality,effort,reference,design,review:true,validator,sourceImage,
+      const response=await invoke({quality,effort,compact,reference,design,review:true,validator,sourceImage,
         image:frame.image,base:candidate,issues:issues.slice(0,25).map(x=>'#'+x.id+' '+x.reason).join(', ')})
       result[key]=response.usage||{}
       spent+=response.usage?.output??reviewTokens[effort]
@@ -85,6 +85,12 @@ export async function reviewDesign(result,{brief,quality,effort,signal,report,sh
       report({type:'repair',pass})
     }catch(e){
       result[key]??=e.usage||{}
+      spent+=e.usage?.output??reviewTokens[effort]
+      if(e.code==='output_limit' && !compact && pass<limit && spent+reviewTokens[effort]<=result.reviewBudget){
+        entry.reason='Batas keluaran tercapai. Putaran berikutnya meminta jawaban langsung dengan gambar baru.'
+        compact=true
+        continue
+      }
       entry.reason=signal.aborted?'Tinjauan dibatalkan.': 'Tinjauan gagal. '+String(e.message||'Render atau respons tidak tersedia.').slice(0,160)
       break
     }

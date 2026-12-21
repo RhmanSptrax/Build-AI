@@ -861,14 +861,14 @@ export default function App() {
     setTab('Chat')
     setMessages((m) => [...m, { text, result }])
   }
-  async function send(value = input, target = null, resume = null) {
+  async function send(value = input, target = null, resume = null, recheck = false) {
     const prompt = value.trim() || (image ? 'Buat model DIY sesuai gambar referensi.' : '')
     if (!prompt || busy || reading || prompt.length > (target || resume ? 500 : limit)) return
     const brief = prompt
     const mode = resume?.quality || quality
-    const fresh = !target && !revise && !resume
+    const fresh = !target && !revise && !resume && !recheck
     if (fresh) setDraft([])
-    setInput('')
+    if(!recheck)setInput('')
     setPlaying(false)
     setTab('Chat')
     setCompare(false)
@@ -882,7 +882,7 @@ export default function App() {
     setBusy(true)
     const user = {
       text:
-        (target ? 'Revisi #' + target + ' · ' : resume ? 'Lanjutkan · ' : revise ? 'Revisi · ' : '') + prompt,
+        (recheck ? 'Tinjau ulang · ' : target ? 'Revisi #' + target + ' · ' : resume ? 'Lanjutkan · ' : revise ? 'Revisi · ' : '') + prompt,
       user: true,
     }
     setMessages((m) => [...m, user])
@@ -927,12 +927,13 @@ export default function App() {
         brief,
         quality: mode,
         effort: effortFor(mode, resume?.effort || effort),
-        reviewEnabled,
+        reviewEnabled:recheck||reviewEnabled,
+        recheck,
         enhance,
-        base: target || revise ? model : undefined,
+        base: target || revise || recheck ? model : undefined,
         scope: scopeId,
-        revise: revise && !resume && !target,
-        image: target ? null : image,
+        revise: revise && !resume && !target && !recheck,
+        image: target || recheck ? null : image,
         signal: controller.signal,
         report,
         preview,
@@ -942,7 +943,7 @@ export default function App() {
       let uid = Math.max(0, ...model.parts.map((p) => p.uid || p.id))
       result.parts = result.parts.map((p, i) => (p.uid ? p : { ...p, uid: target || revise ? ++uid : i + 1 }))
       open(result)
-      if (!target) setImage(null)
+      if (!target && !recheck) setImage(null)
       setMessages((m) => [...m, { text: note, result, seconds: Math.ceil((Date.now() - start) / 1000) }])
     } catch (e) {
       setInput(target ? '' : prompt)
@@ -1071,6 +1072,11 @@ export default function App() {
             record(updated,'Sambungan dirapikan. Versi sebelumnya tetap tersedia di chat.')
           }}>Rapikan sambungan</button>
         )}
+        {parts.length<=300 && !busy && model.source!=='draft' && !parts.some(p=>p.module||p.locked) &&
+          <button onClick={()=>{
+            checks.current.close()
+            send((model.brief||model.title).slice(0,500),null,null,true)
+          }}>Tinjau ulang dengan AI · token ekstra</button>}
         {fitNotice && <p role="status">{fitNotice}</p>}
         {!issues.length && <p>Tidak ada peringatan.</p>}
         {issues.slice(0, 100).map((x) => (

@@ -42,3 +42,60 @@ export function alignAxes(parts,brief){
     looseParts(trial).length<=looseParts(parts).length &&
     inspection(trial).length<=inspection(parts).length ? trial:parts
 }
+
+import {expandRow,validateParts} from '../lib/build-core.js'
+
+
+// Some plans express cabin, floor and roof in length-first order, while
+// the glass and wheels are world-aligned. Reconstruct only an unsupported
+// closed cabin with two pairs of panes and an unambiguous deck.
+export function seatCabin(parts,brief){
+  if(!/\b(mobil|car|sedan|coupe|suv)\b/i.test(brief) ||
+    /terbuka|asimetris|terpisah|garasi|koleksi|\d+\s*(bagian|part)/i.test(brief) ||
+    parts.some(p=>p.joint||p.locked||p.module))return parts
+  const one=re=>{
+    const group=parts.filter(p=>re.test(p.label)&&Math.abs(p.pos[0])<.01)
+    return group.length===1?group[0]:null
+  }
+  const box=one(/^(kabin|cabin)( utama)?$/i),roof=one(/^(atap|roof)( utama)?$/i)
+  const front=one(/^kaca depan$/i),rear=one(/^kaca belakang$/i)
+  const sides=parts.filter(p=>/^kaca samping/i.test(p.label))
+  if(!box||box.diy!=='Cube'||!roof||!front||!rear||sides.length!==2||
+    !looseParts(parts).includes(box)||front.pos[2]<=rear.pos[2])return parts
+  const body=parts.filter(p=>/^(bodi|badan|body)/i.test(p.label)&&p.diy==='Cube'&&Math.abs(p.pos[0])<.01&&
+    halfExtents(p)[2]>halfExtents(p)[0]*1.4).sort((a,b)=>b.pos[1]-a.pos[1])[0]
+  if(!body)return parts
+  const deck=body.pos[1]+halfExtents(body)[1],width=halfExtents(body)[0]*2
+  const h=roof.pos[1]-deck-.016, z=box.pos[2]
+  const w=Math.min(width*.93,box.scale[0],box.scale[2])
+  const length=Math.max(box.scale[0],box.scale[2])
+  const top=Math.min(w-.1,roof.scale[0],roof.scale[2])
+  const roofLen=Math.min(length-.24,Math.max(roof.scale[0],roof.scale[2]))
+  if(h<.12||h>width*.6||length>2*halfExtents(body)[2]||w<width*.55)return parts
+  const shell=expandRow({d:'Square board',l:'Kaca',p:[0,deck-.002,z],
+    loft:[[w,length,h],[top,roofLen,0]],trim:roof.color,c:front.color,t:box.step,n:box.stepName})
+  if(!shell.length)return parts
+  const replace=new Set([box,roof,front,rear,...sides])
+  const out=[]
+  for(const p of parts){
+    if(p===box)out.push(...shell)
+    if(replace.has(p)||/^pilar [abc]\b/i.test(p.label))continue
+    const [x,y,d]=p.pos
+    const [a,b,c]=halfExtents(p)
+    const side=Math.sign(x)
+    if(/^spion/i.test(p.label)&&side&&Math.abs(x)>w/2){
+      const t=Math.max(.1,Math.min(.8,(y-deck)/h))
+      out.push({...p,pos:[side*((w+(top-w)*t)/2+a-.015),deck+t*h,
+        Math.max(z-roofLen/2+.05,Math.min(d,z+roofLen/2-.05))]})
+    }else if(/^(garis pintu|handle pintu|lis samping)/i.test(p.label)&&side&&Math.abs(x)>width/2){
+      const extra=/^handle/i.test(p.label) ? .035 : 0
+      out.push({...p,pos:[side*(width/2+a-.002+extra),Math.min(y,deck-b),d]})
+    }else if(/^(grille|lampu (depan|belakang))/i.test(p.label)&&Math.abs(d)>halfExtents(body)[2]-.12&&y<=deck){
+      const end=body.pos[2]+Math.sign(d)*(halfExtents(body)[2]+c-.003)
+      out.push({...p,pos:[x,y,end]})
+    }else out.push(p)
+  }
+  if(out.length>300)return parts
+  const trial=validateParts(out)
+  return trial&&looseParts(trial).length<looseParts(parts).length&&inspection(trial).length<=inspection(parts).length?trial:parts
+}
