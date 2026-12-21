@@ -57,12 +57,13 @@ $('form').onsubmit=async e=>{
       try {
         const {result}=await build({brief,quality,aiModel,effort:effortFor(quality),signal,
           enhance:false,reviewEnabled:false,singleAttempt:true,preview(){},
-          report:event=>{if(event.type==='part') info.textContent=event.count+' bagian diterima'}
+          report:event=>{if(event.type==='part') info.textContent=event.count+' bagian diterima'
+            else if(event.type==='activity' && event.providerStage==='thinking') info.textContent='Penyedia sedang memproses desain...'}
         })
         const {parts,usage}=result
         info.textContent=[parts.length+' bagian',looseParts(parts).length+' tanpa kontak terdeteksi',
           inspection(parts).length+' peringatan',Math.round((performance.now()-start)/1000)+' detik',
-          (usage?.output??'?')+' token keluaran'].join(' / ')
+          (usage?.output??'?')+' token keluaran', (usage?.reasoning??'?')+' token reasoning'].join(' / ')
         box.append(render(parts,[0,.76,[Math.PI/2,0]],480),render(parts,[[Math.PI,0],[-.76,0],[0,Math.PI/2]],480))
         const link=document.createElement('a')
         link.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(result))

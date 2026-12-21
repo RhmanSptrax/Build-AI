@@ -1,3 +1,4 @@
+import { fitCoupe } from './coupe-fit.js'
 import { DEFAULT_MODEL, modelNames, effortFor, qualityFloors } from '../lib/model.js'
 import { fitDeck } from './panel-fit.js'
 import { fitBuilding } from './building-fit.js'
@@ -299,6 +300,13 @@ export async function build({
     const count = fittedPanels.filter((p, i) => p !== result.parts[i]).length
     note += ' Sambungan ' + count + ' bagian dirapikan.'
     result.parts = fittedPanels
+  }
+  const coupe = fitCoupe(result.parts, description)
+  if (coupe !== result.parts && inspection(coupe).length <= inspection(result.parts).length &&
+      looseParts(coupe).length <= looseParts(result.parts).length) {
+    result.original ??= result.parts
+    result.parts = coupe
+    note += ' Kabin coupe diselaraskan dengan bodi dan garis atap.'
   }
   const buildingFit = fitBuilding(result.parts, description)
   if (buildingFit !== result.parts) {
