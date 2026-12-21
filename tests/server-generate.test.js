@@ -191,9 +191,9 @@ test('Reasoning goes straight into one assembly call', async () => {
     await handler(req({ body: { prompt: 'Rumah', quality: 'Ultra', effort } }), res)
     assert.equal(res.statusCode, 200)
     assert.equal(sent.length, 1)
-    assert.equal(sent[0].max_tokens, 32768)
-    assert.equal(sent[0].reasoning_effort, effort==='none' ? 'high' : effort)
-    assert.notEqual(sent[0].thinking?.type, 'disabled')
+    assert.equal(sent[0].max_tokens, 16384)
+    assert.equal(sent[0].reasoning_effort, effort)
+    assert.equal(sent[0].thinking?.type, effort==='none' ? 'disabled' : undefined)
     assert(!res.body.includes('PRIVATE'))
   }
 })
@@ -214,7 +214,7 @@ test('High reasoning streams in one direct call without restart', async () => {
   await handler(req({ body: { prompt: 'mobil merah', quality: 'Detail', effort: 'high', stream: true } }), res)
   assert.deepEqual(calls, ['high'])
   assert.equal(events.at(-1).result.parts.length, 2)
-  assert.equal(events.at(-1).result.requestedTokens, 32768)
+  assert.equal(events.at(-1).result.requestedTokens, 16384)
 })
 test('Once the model starts, a slow stream never restarts or duplicates parts', async () => {
   let calls = 0
@@ -302,7 +302,7 @@ test('A provider length cutoff reports actual tokens separately from the request
   await handler(req(), res)
   const data = res.json()
   assert.equal(data.code, 'output_limit')
-  assert.equal(data.requestedTokens, 32768)
+  assert.equal(data.requestedTokens, 16384)
   assert.equal(data.usage.output, 32768)
   assert.equal(data.usage.reasoning, 32768)
 })
@@ -405,4 +405,30 @@ test('Persistent 503 stops, respects long Retry-After and never leaks upstream b
     assert.equal(res.json().code,'provider_unavailable')
     assert.doesNotMatch(res.body,/private/)
   }
+})
+test('Reasoning ceiling aborts thinking stream and retries without reasoning', async () => {
+  const calls = [], events = []
+  const handler = createGenerateHandler({
+    env: { KELONTONG_API_KEY: 'k' },
+    fetchImpl: async (_, { body }) => {
+      const payload = JSON.parse(body)
+      calls.push(payload)
+      if (calls.length === 1) {
+        // Low cap is 2048 tokens (~8192 chars): flood reasoning past it.
+        const chunk = 'data: ' + JSON.stringify({ choices: [{ delta: { reasoning_content: 'x'.repeat(9000) } }] }) + '\n\n'
+        return new Response(chunk, { headers: { 'Content-Type': 'text/event-stream' } })
+      }
+      const content = JSON.stringify({ parts: [{ d: 'Cube', l: 'Panel', p: [0, 1, 0], s: [1, 2, 1], c: '#1b1b1b', t: 1, n: 'Panel' }] })
+      return Response.json({ choices: [{ message: { content } }] })
+    },
+  })
+  const res = { setHeader() {}, write(s) { events.push(JSON.parse(s)) }, end() {} }
+  await handler(req({ body: { prompt: 'rumah dua lantai atap biru', quality: 'Detail', effort: 'low', stream: true } }), res)
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0].reasoning_effort, 'low')
+  assert.equal(calls[0].max_tokens, 16384)
+  assert.equal(calls[1].reasoning_effort, 'none')
+  assert.equal(calls[1].thinking.type, 'disabled')
+  assert.equal(events.at(-1).result.parts.length, 1)
+  assert.equal(events.at(-1).result.directFallback, true)
 })

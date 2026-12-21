@@ -238,23 +238,22 @@ export async function build({
       if (
         !partial.length &&
         attempt < 2 &&
-        ['provider_timeout', 'invalid_model', 'empty_output', 'output_limit'].includes(e.code) &&
-        quality !== 'Cepat'
+        ['provider_timeout', 'invalid_model', 'empty_output', 'output_limit', 'reasoning_cap'].includes(e.code)
       ) {
         // A length cutoff before any part means reasoning ate the whole budget.
         // Retry once without reasoning at the same quality target instead of
         // failing the build outright.
-        if (e.code === 'output_limit') attemptEffort = 'none'
+        if (e.code === 'output_limit' || e.code === 'reasoning_cap') attemptEffort = 'none'
         if (e.code === 'invalid_model') jsonFix = e.message
         report({ type: 'retry' })
-        note = e.code === 'output_limit'
+        note = e.code === 'output_limit' || e.code === 'reasoning_cap'
           ? 'Batas token tercapai sebelum bagian keluar. Mencoba lagi tanpa reasoning pada kualitas yang sama.'
           : 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
         continue
       }
       if (partial.length) {
         if (attempt === 0 && partial.length < 300 && e.code !== 'rate_limited') {
-          if (e.code === 'output_limit') attemptEffort = 'none'
+          if (e.code === 'output_limit' || e.code === 'reasoning_cap') attemptEffort = 'none'
           report({ type: 'resume' })
           continue
         }

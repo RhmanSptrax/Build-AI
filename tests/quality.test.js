@@ -12,7 +12,7 @@ test('Legacy inputs and three reasoning levels for all three quality levels', ()
   for (const [quality, auto] of Object.entries({ Cepat: 'low', Detail: 'low', Ultra: 'high' })) {
     for (const effort of ['auto', 'none', 'low', 'high', 'max']) {
       const job = cleanJob({ quality, effort })
-      assert.equal(job.effort, ['auto','none'].includes(effort) ? auto : effort)
+      assert.equal(job.effort, effort==='auto' ? auto : effort)
       const system = taskMessages('mobil merah', job)[0].content
       assert.doesNotMatch(system, /"car"/)
       assert.match(system, /FOKUS MODEL UTAMA/)
