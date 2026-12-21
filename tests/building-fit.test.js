@@ -136,3 +136,20 @@ test('Atap biru menyilang tiga bidang melayang jadi sepasang simetris menempel d
   assert.ok(Math.abs(eaveY - 6) < 0.6, 'tepi atap menempel atas dinding, bukan melayang: ' + eaveY)
   assert.deepEqual(roofWarnings(out), [])
 })
+
+test('Pasangan Wedge pelana terbalik jadi bidang atap bertemu di bubungan', () => {
+  const house = validateParts([
+    { diy: 'Cube', label: 'Dinding lantai atas', pos: [0, 4.35, 0], scale: [6.9, 1.9, 5.7], color: '#e6d7b8', step: 3 },
+    { diy: 'Cube', label: 'Dinding lantai bawah', pos: [0, 2.1, 0], scale: [6.2, 2.7, 5], color: '#e6d7b8', step: 2 },
+    { diy: 'Wedge', label: 'Atap pelana kiri', pos: [-1.75, 5.3, 0], scale: [3.5, 1.4, 6.4], rot: [0, 0, 0], color: '#9e4539', step: 4 },
+    { diy: 'Wedge', label: 'Atap pelana kanan', pos: [1.75, 5.3, 0], scale: [3.5, 1.4, 6.4], rot: [0, 180, 0], color: '#9e4539', step: 4 },
+    { diy: 'Cube', label: 'Bubungan atap', pos: [0, 6.02, 0], scale: [0.28, 0.16, 6.5], color: '#694426', step: 4 },
+  ])
+  const out = fitBuilding(house, 'rumah cottage atap genteng merah')
+  const roofs = out.filter((p) => /^Atap (kiri|kanan)$/.test(p.label))
+  assert.equal(roofs.length, 2)
+  const [left, right] = roofs.sort((a, b) => a.pos[0] - b.pos[0])
+  assert.ok(left.rot[2] > 0 && right.rot[2] < 0, 'bidang naik ke bubungan, bukan lembah')
+  assert.equal(left.pos[0], -right.pos[0])
+  assert.deepEqual(roofWarnings(out), [])
+})

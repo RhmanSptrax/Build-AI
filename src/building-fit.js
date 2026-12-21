@@ -59,7 +59,11 @@ export function fitBuilding(parts, description = '') {
       if (!roofLabel.test(p.label) || /mobil|garasi|strip|lisplang|tepi atap|kanopi|bubungan|nok atap/i.test(p.label) || p.locked) return false
       if (!['Square board', 'Cube', 'Round rectangle', 'Wedge'].includes(p.diy)) return false
       const s = physicalSize(p)
-      return Math.max(...s) >= 2 && Math.min(...s) <= 0.6 && Math.abs(p.rot[2]) >= 8 && Math.abs(p.rot[2]) <= 75
+      if (Math.abs(p.rot[2]) >= 8 && Math.abs(p.rot[2]) <= 75)
+        return Math.max(...s) >= 2 && Math.min(...s) <= 0.6
+      // Pasangan Wedge pelana rotasi Y: sisi tinggi sering terbalik
+      // keluar sehingga atap jadi lembah di tengah. Tetap bidang atap.
+      return p.diy === 'Wedge' && !/dormer/i.test(p.label) && s[0] >= 2 && s[2] >= 2 && s[1] >= 0.5
     })
     .sort((a, b) => physicalSize(b)[0] * physicalSize(b)[2] - physicalSize(a)[0] * physicalSize(a)[2])
   // Bidang menyilang bisa sama-sama melewati tengah; ambil dua
@@ -75,7 +79,10 @@ export function fitBuilding(parts, description = '') {
     // Bidang atap besar ketiga dst adalah duplikat menyilang; buang.
     for (const extra of planes.slice(2)) { out[extra.id - 1] = null; changed = true }
     const tudor = /tudor/i.test(description)
-    angle = Math.min(56, Math.max(tudor ? 38 : 8, (Math.abs(left.rot[2]) + Math.abs(right.rot[2])) / 2))
+    const slopeAngle = (p) => Math.abs(p.rot[2]) >= 8
+      ? Math.abs(p.rot[2])
+      : Math.atan2(physicalSize(p)[1], physicalSize(p)[0]) * 180 / Math.PI
+    angle = Math.min(56, Math.max(tudor ? 38 : 28, (slopeAngle(left) + slopeAngle(right)) / 2))
     const rad = (angle * Math.PI) / 180
     const eaves = [left, right].map((p) => p.pos[1] - (physicalSize(p)[0] / 2) * Math.sin(rad))
     eaveY = eaves.reduce((a, b) => a + b, 0) / 2
@@ -135,6 +142,10 @@ export function fitBuilding(parts, description = '') {
           const base = { ...p, pos: [round(x), round(roofAtX + 0.1), round(p.pos[2])], rot: [0, 0, 0] }
           replace(p, sized(base, [Math.min(0.8, Math.max(0.45, s[0])), 1.5, Math.min(0.8, Math.max(0.45, s[2]))]))
         }
+      } else if (/dormer/i.test(p.label) && p.diy === 'Wedge' && /atap/i.test(p.label)) {
+        // Sisi tinggi Wedge dormer harus di sisi dalam (bubungan kecil).
+        const rotY = /kiri/i.test(p.label) ? 180 : /kanan/i.test(p.label) ? 0 : p.rot[1]
+        if (rotY !== p.rot[1]) replace(p, { ...p, rot: [p.rot[0], rotY, p.rot[2]] })
       } else if (/serambi|kanopi|porch/i.test(p.label) && !/serambi|kanopi|porch|teras/i.test(description)) {
         // An invented porch roof hides the front door; drop it and its posts.
         out[p.id - 1] = null
@@ -142,7 +153,7 @@ export function fitBuilding(parts, description = '') {
       } else if (/lis atap/i.test(p.label) && Math.abs(p.pos[0] - centerX) < eaveHalf * 0.6) {
         out[p.id - 1] = null
         changed = true
-      } else if (!walls.includes(p) && roofLabel.test(p.label) && !/mobil|garasi/i.test(p.label)) {
+      } else if (!walls.includes(p) && roofLabel.test(p.label) && !/mobil|garasi|lumut|moss/i.test(p.label)) {
         // Tile rows / extra roof strips: same finish as the slopes, and
         // drop strips that stick past the ridge or the eaves.
         if (p.pos[1] > ridgeY + 0.05 || Math.abs(p.pos[0] - centerX) > eaveHalf + 0.1) {
@@ -150,6 +161,47 @@ export function fitBuilding(parts, description = '') {
           changed = true
         } else if (p.color !== finish.color || p.texture !== finish.texture) {
           replace(p, { ...p, ...finish })
+        }
+      }
+    }
+  }
+
+  if (left && right && ridgeY && Number.isFinite(wallTop) &&
+      !/limas|mansard|bertingkat ganda|multi.gable/i.test(description)) {
+    const rad = (angle * Math.PI) / 180
+    // Segitiga gable kosong bikin atap terlihat melayang dari depan.
+    if (!out.some((p) => p && /gable|dinding segitiga|segitiga atap|gunungan/i.test(p.label)) &&
+        out.filter(Boolean).length <= 298) {
+      const bottom = wallTop - 0.002
+      const rise = ridgeY - 0.07 / Math.cos(rad) - bottom + 0.003
+      if (rise > 0.3) {
+        const wall = walls[0] || frame[0]
+        for (const [name, z] of [['Gable depan', maxZ - 0.09], ['Gable belakang', minZ + 0.09]]) {
+          out.push(sized({ ...wall, diy: 'Regular prism', label: name, locked: undefined,
+            pos: [round(centerX), round(bottom + rise / 2), round(z)], rot: [0, 0, 0],
+            step: left.step, stepName: left.stepName }, [width, rise, 0.18]))
+          changed = true
+        }
+      }
+    }
+    // Dormer di ujung gable (menghadap +Z) tertanam di bawah bidang
+    // atap; pindahkan kelompoknya ke bidang samping menghadap keluar.
+    const dormer = out.filter((p) => p && /dormer/i.test(p.label) && !p.locked)
+    if (dormer.length >= 3) {
+      const cx = dormer.reduce((a, p) => a + p.pos[0], 0) / dormer.length
+      const cz = dormer.reduce((a, p) => a + p.pos[2], 0) / dormer.length
+      if (Math.abs(cz - centerZ) > depth * 0.25 && Math.abs(cx - centerX) < width * 0.3) {
+        const sign = cx >= centerX ? 1 : -1
+        const baseY = Math.min(...dormer.map((p) => p.pos[1] - halfExtents(p)[1]))
+        const dy = wallTop - baseY
+        for (const p of dormer) {
+          const dx = p.pos[0] - cx, dz = p.pos[2] - cz
+          const s = physicalSize(p)
+          const next = { ...p,
+            pos: [round(centerX + sign * (eaveHalf - 0.75) + sign * dz),
+              round(p.pos[1] + dy), round(centerZ - sign * dx)],
+            rot: [p.rot[0], p.rot[1] + (sign > 0 ? -90 : 90), p.rot[2]] }
+          replace(p, sized(next, [s[2], s[1], s[0]]))
         }
       }
     }
@@ -288,7 +340,7 @@ export function roofWarnings(parts) {
     const h=halfExtents(p)
     if(/bubungan|ridge|wuwung|nok atap|atap nok|puncak atap/i.test(p.label)&&h[1]>Math.max(.25,h[2]))
       warnings.push({id:p.id,reason:'Bubungan tegak, periksa sumbu panjangnya'})
-    if(!/dinding|wall|fasad/i.test(p.label)||/segitiga|gable|gunungan|pelana|balkon|parapet/i.test(p.label)||
+    if(!/dinding|wall|fasad/i.test(p.label)||/segitiga|gable|gunungan|pelana|balkon|parapet|dormer/i.test(p.label)||
        !['Cube','Square board'].includes(p.diy))continue
     for(const panel of slopes){
       if(Math.abs(p.pos[2]-panel.pos[2])>h[2]+halfExtents(panel)[2])continue
