@@ -1,3 +1,4 @@
+import {fitSurfaces} from './surface-fit.js'
 import {passengerCar} from './sedan.js'
 import {seatWindows,windowWarnings} from './window-frame.js'
 import {fitDimensions} from './size-fit.js'
@@ -329,6 +330,12 @@ export async function build({
     note+=' Kaca diselaraskan dengan atap dan ambang bodi.'
   }
   }
+  const fittedSurfaces=fitSurfaces(result.parts)
+  if(fittedSurfaces!==result.parts){
+    result.original??=result.parts
+    result.parts=fittedSurfaces
+    note+=' Arah dan posisi bagian diselaraskan dengan penopangnya.'
+  }
   show(result.parts, result)
   if(reviewEnabled && !singleAttempt && typeof document!=='undefined'){
     note+=await reviewDesign(result,{brief,quality,effort,signal,report,show,directReview:!!sedan,reference,sourceImage:image,
@@ -379,14 +386,16 @@ export function refineSaved(model) {
   if(parts.some(p=>p.joint)) result.parts=groundAssembly(reflow(parts),description)
   else fitLocal(result,model.brief||description,quality,description,building,'',new AbortController().signal,()=>{})
   let updated=seatCabin(alignAxes(fitArchTrim(fitGeminiLessons(result.parts),description),description),description)
-  updated=repairWindows(updated,description)
+  updated=fitSurfaces(repairWindows(updated,description))
   if (building && !updated.some(p=>p.joint) && !updated[0].module) updated=construction(updated)
   if (updated===parts || JSON.stringify(updated)===JSON.stringify(parts)) return
   if (updated.length!==parts.length) {
     if (parts.some(p=>p.anchor)) updated=construction(updated)
     updated=updated.map((p,i)=>({...p,id:i+1,uid:i+1}))
   }
-  return {...model,reviews:[],verified:false,pemeriksaan:undefined,koreksi:undefined,parts:updated,qualityCheck:auditDesign(updated),source:'fitted',aiModel:undefined,original:undefined,changed:undefined}
+  const {anchors,report:check}=measure(updated,model.rencana,quality,description)
+  updated=updated.map((p,i)=>({...p,anchor:anchors[i]}))
+  return {...model,reviews:[],verified:false,pemeriksaan:check,koreksi:undefined,parts:updated,qualityCheck:auditDesign(updated),source:'fitted',aiModel:undefined,original:undefined,changed:undefined}
 }
 
 function fitLocal(result, brief, quality, description, building, note, signal, report) {

@@ -549,6 +549,25 @@ function linesFor(model) {
         ].join('\n'),
   )
 }
+function DiagnosticExport({model}) {
+  const [status,setStatus]=useState('')
+  const pending=status==='Menyiapkan gambar…'
+  async function save(){
+    const note=window.prompt('Bagian mana yang salah? Contoh: #24 kusen kiri terbalik. Opsional. ZIP berisi prompt, model lengkap, audit dan 8 sudut. Hanya diunduh ke perangkat.')
+    if(note===null)return
+    setStatus('Menyiapkan gambar…')
+    try{
+      const {downloadDiagnostics}=await import('./diagnostics.js')
+      await downloadDiagnostics(model,note.slice(0,1000))
+      setStatus('ZIP siap. Kirim file ZIP ke chat untuk diperiksa.')
+    }catch{
+      setStatus('Gambar gagal dibuat. Gunakan Ekspor JSON dan sertakan tangkapan layar.')
+    }
+  }
+  return <><button disabled={pending||model.parts.length>300} onClick={save}>Ekspor diagnostik · ZIP</button>
+    <small role="status">{model.parts.length>300?'Diagnostik tersedia hingga 300 bagian.':status}</small></>
+}
+
 function download(model) {
   const rows = linesFor(model)
   const link = document.createElement('a')
@@ -826,6 +845,10 @@ export default function App() {
   })
   function switchChat(item) {
     if (busy) return
+    if (!item) {
+      setEnhance(true)
+      setReviewEnabled(true)
+    }
     setImage(null)
     const thread = item?.messages || []
     setChatId(item?.id || crypto.randomUUID())
@@ -1408,6 +1431,7 @@ export default function App() {
                 <button onClick={() => download(model)}>TXT</button>
                 <button onClick={() => exportJson(model)}>Ekspor JSON</button>
                 <button onClick={() => window.print()}>PDF</button>
+                <DiagnosticExport model={model} />
                 {version > 0 && (
                   <button aria-pressed={compare} onClick={() => setCompare(!compare)}>
                     {compare ? 'Kembali ke hasil' : 'Bandingkan'}
