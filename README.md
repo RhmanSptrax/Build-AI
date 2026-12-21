@@ -16,7 +16,6 @@ variable Vercel, tidak pernah dikirim ke browser pengunjung:
 
 - `KELONTONG_API_KEY` (wajib)
 - `BASE_URL` (opsional, default `https://api.kelontongai.id/v1`)
-- `BUILD_AI_MODEL` (menggantikan `MODEL`, default `deepseek-v4.1-flash`)
 
 Pasang di Vercel: project **build-ai** > Settings > Environment Variables,
 isi untuk Production (dan Preview kalau mau), lalu Redeploy. Tanpa env
@@ -73,4 +72,4 @@ Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON t
 - Satu model dibatasi 300 bagian. Peta dapat memakai grid blok rancangan AI hingga 10.000 bagian gabungan. Jumlah token yang ditampilkan berasal dari respons model saat penyedia menyertakan data penggunaan. Biaya panggilan tambahan tidak termasuk.
 
 ### Pilihan model dan anggaran
-Pilih DeepSeek V4.1 Flash (awal) atau GPT-6 Luna di formulir. Permintaan pembuatan dan revisi menggunakan max_tokens 32768 untuk DeepSeek (batas efektif Kelontong per respons termasuk reasoning, terprobe 21 Des 2026; metadata 384000 tidak berlaku) dan 128000 untuk Luna. Bila DeepSeek terpotong batas sebelum bagian keluar atau di tengah jalan, aplikasi otomatis menyusun ulang atau melanjutkan sekali tanpa reasoning pada target kualitas yang sama. Luna mendukung low, medium, high, xhigh dan max. Auto pada Luna memakai low di semua kualitas. Ini batas yang diminta, bukan target pemakaian. Analisis gambar dibatasi 4096 token, perubahan satu bagian 8192 dan tinjauan visual 16384. Tinjauan memakai low untuk Luna dan tanpa reasoning untuk DeepSeek. Pilihan reasoning untuk penyusunan dipertahankan sepanjang permintaan. Perincian prompt singkat menambah satu panggilan bila aktif. Penyedia dapat menerapkan batas lain. Batas fungsi Vercel tetap 300 detik per permintaan.
+Build AI menggunakan DeepSeek V4.1 Flash. Permintaan pembuatan dan revisi menggunakan max_tokens 32768 untuk DeepSeek (batas efektif Kelontong per respons termasuk reasoning, terprobe 21 Des 2026; metadata 384000 tidak berlaku). Bila DeepSeek terpotong batas sebelum bagian keluar atau di tengah jalan, aplikasi otomatis menyusun ulang atau melanjutkan sekali tanpa reasoning pada target kualitas yang sama. Ini batas yang diminta, bukan target pemakaian. Analisis gambar dibatasi 4096 token, perubahan satu bagian 8192 dan tinjauan visual 16384. Tinjauan berjalan tanpa reasoning. Pilihan reasoning untuk penyusunan dipertahankan sepanjang permintaan. Perincian prompt singkat menambah satu panggilan bila aktif. Penyedia dapat menerapkan batas lain. Batas fungsi Vercel tetap 300 detik per permintaan.

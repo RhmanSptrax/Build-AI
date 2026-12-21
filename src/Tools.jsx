@@ -1,5 +1,5 @@
 import { maxScale } from '../lib/recipe.js'
-import { effortsFor, effortFor, modelNames } from '../lib/model.js'
+import { effortNames, effortFor } from '../lib/model.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { render, reference } from './geometry.js'
 import { DIY_CATALOG } from './diy.js'
@@ -32,8 +32,6 @@ export function FlatView({ parts, progress, selected, commands }) {
 }
 
 export function Options({
-  aiModel,
-  setAiModel,
   quality,
   effort,
   setEffort,
@@ -52,14 +50,6 @@ export function Options({
   return (
     <>
       <div className="options">
-        <select aria-label="Model AI" value={aiModel} disabled={busy}
-          onChange={e => {
-            const next = e.target.value
-            if (!effortsFor(next).includes(effort)) setEffort('auto')
-            setAiModel(next)
-          }}>
-          {Object.entries(modelNames).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
         <select
           aria-label="Kualitas"
           disabled={busy}
@@ -77,9 +67,9 @@ export function Options({
           onChange={(e) => setEffort(e.target.value)}
         >
           <option value="auto">
-            Auto · {effortFor(quality,undefined,aiModel) === 'none' ? 'langsung' : effortFor(quality,undefined,aiModel)}
+            Auto · {effortFor(quality) === 'none' ? 'langsung' : effortFor(quality)}
           </option>
-          {effortsFor(aiModel).map((n) => (
+          {effortNames.map((n) => (
             <option key={n} value={n}>
               {n === 'none' ? 'Tanpa reasoning' : n.toUpperCase()}
             </option>
@@ -129,11 +119,9 @@ export function Options({
         {{
           none: 'Langsung menyusun bentuk dan sambungan utama.',
           low: 'LOW memeriksa ukuran dan titik sambung utama.',
-          medium: 'MEDIUM memeriksa garis luar dan sambungan sebelum detail.',
-          xhigh: 'XHIGH memeriksa penampang, lapisan dan lengkungan dari beberapa sisi.',
           high: 'HIGH memeriksa proporsi dan sudut tiap kelompok dari beberapa sisi. Bisa lebih lama.',
           max: 'MAX membandingkan susunan DIY, kontur dan warna. Waktu dan token bisa meningkat.',
-        }[effortFor(quality, effort, aiModel)]}
+        }[effortFor(quality, effort)]}
       </small>
       <small>
         {image

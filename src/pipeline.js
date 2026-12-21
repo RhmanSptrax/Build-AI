@@ -1,3 +1,4 @@
+import { DEFAULT_MODEL, effortFor } from '../lib/model.js'
 import { fitDeck } from './panel-fit.js'
 import { fitBuilding } from './building-fit.js'
 import { fitShip } from './ship-fit.js'
@@ -9,7 +10,6 @@ import { applyChanges, reviseParts } from '../lib/edits.js'
 
 export async function build({
   brief,
-  aiModel,
   quality,
   effort,
   enhance = true,
@@ -24,7 +24,8 @@ export async function build({
   scope,
   resume,
 }) {
-  aiModel = resume?.aiModel || aiModel
+  const aiModel = DEFAULT_MODEL
+  if (resume) effort = effortFor(resume.quality || quality, resume.effort || effort)
   const invoke = (job, progress, abort = signal) =>
     generateWithBackend(brief, progress, abort, { model: aiModel, effort, ...job })
   const special = (phase) => (e) => report({ type: phase, contactOnly: e.type === 'ping' })
@@ -173,7 +174,7 @@ export async function build({
         // length cutoff before any part means reasoning ate the whole budget.
         // Retry once without reasoning at the same quality target instead of
         // failing the build outright.
-        if (e.code === 'output_limit' && aiModel !== 'gpt-6-luna') attemptEffort = 'none'
+        if (e.code === 'output_limit') attemptEffort = 'none'
         report({ type: 'retry' })
         note = e.code === 'output_limit'
           ? 'Batas token tercapai sebelum bagian keluar. Menyusun ulang tanpa reasoning, kualitas dipertahankan.'
@@ -183,7 +184,7 @@ export async function build({
       if (partial.length) {
         if (attempt === 0 && partial.length < 300 && e.code !== 'rate_limited') {
           // Resume without reasoning so the remaining budget goes to parts.
-          if (e.code === 'output_limit' && aiModel !== 'gpt-6-luna') attemptEffort = 'none'
+          if (e.code === 'output_limit') attemptEffort = 'none'
           report({ type: 'resume' })
           continue
         }

@@ -115,7 +115,7 @@ test('Vehicle repair uses the current AI dimensions and preserves attached modul
   }
 })
 
-test('Luna is retained for reference, assembly and visual review', async t => {
+test('DeepSeek is retained for reference, assembly and visual review', async t => {
   const calls = []
   t.mock.method(globalThis,'fetch',async (_,request) => {
     const job = JSON.parse(request.body)
@@ -129,13 +129,13 @@ test('Luna is retained for reference, assembly and visual review', async t => {
     getContext:()=>({createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),putImageData(){}}),
     toDataURL:()=> 'data:image/jpeg;base64,/9j/test'
   })}
-  const {result} = await build({brief:'uji',quality:'Detail',aiModel:'gpt-6-luna',effort:'medium',
+  const {result} = await build({brief:'uji',quality:'Detail',effort:'high',
     report(){},preview(){},image:'data:image/jpeg;base64,/9j/test',signal:new AbortController().signal})
-  assert.equal(result.aiModel,'gpt-6-luna')
+  assert.equal(result.aiModel,DEFAULT_MODEL)
   assert.equal(calls.length,3)
   for (const job of calls) {
-    assert.equal(job.model,'gpt-6-luna')
-    assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort,job.review || job.describe ? 'low' : 'medium')
+    assert.equal(job.model,DEFAULT_MODEL)
+    assert.equal(taskOptions(job.model,cleanJob(job)).reasoning_effort,job.review ? 'none' : job.describe ? 'low' : 'high')
   }
 })
 
@@ -158,4 +158,20 @@ test('Retry after a streamed design reuses it without another refinement', async
   assert.equal(calls[1].design,detail)
   assert.equal(result.enhancement.detail,detail)
   assert.equal(result.brief,'kapal')
+})
+
+test('Old drafts resume on DeepSeek with a supported reasoning setting', async t => {
+  const sent = []
+  t.mock.method(globalThis,'fetch',async (_,request) => {
+    sent.push(JSON.parse(request.body))
+    return Response.json({parts:[{diy:'Cube',pos:[0,1.5,0]}],model:DEFAULT_MODEL})
+  })
+  const resume = {aiModel:'gpt-6-luna',effort:'xhigh',quality:'Detail',parts:validateParts([{diy:'Cube'}])}
+  const {result} = await build({brief:'uji',quality:resume.quality,resume,reviewEnabled:false,
+    signal:new AbortController().signal,report(){},preview(){}})
+  assert.equal(sent.length,1)
+  assert.equal(sent[0].model,DEFAULT_MODEL)
+  assert.equal(sent[0].effort,cleanJob({quality:'Detail'}).effort)
+  assert.equal(result.parts.length,2)
+  assert.equal(result.aiModel,DEFAULT_MODEL)
 })

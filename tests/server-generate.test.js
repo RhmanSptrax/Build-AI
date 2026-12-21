@@ -339,33 +339,18 @@ test('Visual review leaves room for corrections and avoids spending its budget o
   assert.equal(options.reasoning_effort, 'none')
 })
 
-test('Luna routes only supported reasoning and applies its own token ceiling per request', async () => {
-  const sent = []
+test('Removed models are rejected before contacting the provider', async () => {
+  let calls = 0
   const handler = createGenerateHandler({
-    env: { KELONTONG_API_KEY:'k' },
-    fetchImpl: async (_,opts) => {
-      sent.push(JSON.parse(opts.body))
-      return Response.json({choices:[{message:{content:JSON.stringify({parts:[{d:'Cube'}]})}}]})
-    },
+    env:{KELONTONG_API_KEY:'k'},
+    fetchImpl:async()=>{ calls++ },
   })
-  for (const effort of ['auto','low','medium','high','xhigh','max']) {
+  for (const model of ['gpt-6-luna','other','constructor']) {
     const res = mockRes()
-    await handler(req({body:{prompt:'kapal',model:'gpt-6-luna',quality:'Cepat',effort}}),res)
-    assert.equal(res.statusCode,200)
-    assert.equal(res.json().model,'gpt-6-luna')
-    const job = sent.at(-1)
-    assert.equal(job.model,'gpt-6-luna')
-    assert.equal(job.max_tokens,128000)
-    assert.equal(job.reasoning_effort,effort === 'auto' ? 'low' : effort)
-    assert.equal(job.thinking,undefined)
-    assert.equal(job.temperature,undefined)
-  }
-  for (const [model,effort] of [['gpt-6-luna','none'],['deepseek-v4.1-flash','xhigh'],['other','low'],['constructor','low']]) {
-    const res = mockRes()
-    await handler(req({body:{prompt:'kapal',model,effort}}),res)
+    await handler(req({body:{prompt:'kapal',model}}),res)
     assert.equal(res.statusCode,400)
   }
-  assert.equal(sent.length,6)
+  assert.equal(calls,0)
 })
 
 test('Expansion keeps explicit constraints and image reference, and uses the selected model', async () => {
@@ -382,12 +367,12 @@ test('Expansion keeps explicit constraints and image reference, and uses the sel
   const prompt = 'Rumah putih 2 lantai tanpa balkon', reference = 'Atap pelana merah'
   const image = 'data:image/jpeg;base64,/9j/AAA='
   const res = mockRes()
-  await handler(req({body:{prompt,enhance:true,model:'gpt-6-luna',quality:'Detail',effort:'high',image,reference}}),res)
+  await handler(req({body:{prompt,enhance:true,model:'deepseek-v4.1-flash',quality:'Detail',effort:'high',image,reference}}),res)
   assert.equal(res.statusCode,200)
   assert.equal(sent.length,2)
-  assert.ok(sent.every(call=>call.model === 'gpt-6-luna'))
+  assert.ok(sent.every(call=>call.model === 'deepseek-v4.1-flash'))
   assert.equal(sent[0].max_tokens,1400)
-  assert.equal(sent[0].reasoning_effort,'low')
+  assert.equal(sent[0].reasoning_effort,'none')
   assert.equal(sent[1].reasoning_effort,'high')
   assert.deepEqual(JSON.parse(sent[0].messages[1].content),{permintaan:prompt,acuan:reference})
   const [text,picture] = sent[1].messages[1].content
