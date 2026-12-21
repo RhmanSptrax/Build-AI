@@ -1427,13 +1427,15 @@ export default function App() {
               />
               <div className="tools">
                 <button
+                  aria-label="Layar penuh"
+                  title="Layar penuh"
                   onClick={(e) =>
                     document.fullscreenElement
                       ? document.exitFullscreen()
                       : e.currentTarget.closest('.view').requestFullscreen?.()
                   }
                 >
-                  Layar
+                  ⛶
                 </button>
                 {[
                   ['Perbesar', 0.8, '+'],

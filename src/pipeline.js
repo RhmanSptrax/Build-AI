@@ -1,5 +1,6 @@
 import { fitDeck } from './panel-fit.js'
 import { fitBuilding } from './building-fit.js'
+import { fitShip } from './ship-fit.js'
 import { joinGlazing, orientProfiles, formulaProfiles, orientAxles } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
@@ -295,6 +296,12 @@ export async function build({
     result.parts = validateParts(buildingFit)
     note += ' Atap dan pintu depan dinormalkan.'
   }
+  const shipFit = fitShip(result.parts, description)
+  if (shipFit !== result.parts) {
+    result.original ??= result.parts
+    result.parts = validateParts(shipFit)
+    note += ' Tiang, layar, dan tali kapal diluruskan.'
+  }
   show(result.parts, result)
   const passes = !reviewEnabled || quality === 'Cepat' ? 0 : quality === 'Ultra' ? 2 : 1
   for (let pass = 1; pass <= passes; pass++) {
@@ -345,6 +352,11 @@ export async function build({
   if (buildingRefit !== result.parts) {
     result.original ??= result.parts
     result.parts = validateParts(buildingRefit)
+  }
+  const shipRefit = fitShip(result.parts, description)
+  if (shipRefit !== result.parts) {
+    result.original ??= result.parts
+    result.parts = validateParts(shipRefit)
   }
   if (building && !result.parts[0].module) result.parts = construction(result.parts)
   if (result.grid && /\b(map|peta|kota|city)\b/i.test(brief)) {

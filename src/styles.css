@@ -475,8 +475,9 @@ dialog input {
     font-size: 11px;
   }
   .tools {
-    top: 6px;
-    right: 6px;
+    /* Tetap di bawah kubus arah 80px, jangan menimpanya di HP. */
+    top: 102px;
+    right: 8px;
   }
   .tools button {
     padding: 6px;
