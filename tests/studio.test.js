@@ -162,7 +162,7 @@ test('Floating vehicle is grounded as a unit, preserving intentional flight', ()
 test('DeepSeek quality and reasoning are independent', () => {
   for (const effort of ['low', 'high', 'max', 'none']) {
     const job = cleanJob({ quality: 'Ultra', effort })
-    assert.equal(job.effort, effort==='none'?'high':effort)
+    assert.equal(job.effort, effort)
     assert.match(taskMessages('roda', job)[0].content, /Maksimal 150/)
   }
   assert.equal(taskOptions(DEFAULT_MODEL, { quality: 'Ultra' }).reasoning_effort, 'high')
