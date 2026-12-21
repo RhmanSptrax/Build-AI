@@ -197,8 +197,8 @@ test('One direct generation call, no separate planning loop', async () => {
     assert.equal(res.statusCode, 200)
     assert.equal(sent.length, 1)
     assert.equal(sent[0].max_tokens, 131072)
-    assert.equal(sent[0].reasoning_effort, effort)
-    if (effort === 'none') assert.equal(sent[0].thinking.type, 'disabled')
+    assert.equal(sent[0].reasoning_effort, effort === 'none' ? 'low' : effort)
+    assert.notEqual(sent[0].thinking?.type, 'disabled')
     assert.equal(res.json().planning, undefined)
     assert(!JSON.stringify(sent).includes('PRIVATE'))
     assert(!res.body.includes('PRIVATE'))
@@ -321,7 +321,7 @@ test('A provider length cutoff reports actual tokens separately from the request
   assert.equal(data.usage.reasoning, 32768)
 })
 
-test('Visual review leaves room for corrections and avoids spending its budget on reasoning', async () => {
+test('Visual review requests LOW with a dedicated token budget', async () => {
   let options
   const handler = createGenerateHandler({
     env: { KELONTONG_API_KEY: 'k' },
@@ -336,7 +336,7 @@ test('Visual review leaves room for corrections and avoids spending its budget o
   assert.equal(res.statusCode, 200)
   assert.deepEqual(options.response_format, { type: 'json_object' })
   assert.equal(options.max_tokens, 16384)
-  assert.equal(options.reasoning_effort, 'none')
+  assert.equal(options.reasoning_effort, 'low')
 })
 
 test('Removed models are rejected before contacting the provider', async () => {
@@ -372,7 +372,7 @@ test('Expansion keeps explicit constraints and image reference, and uses the sel
   assert.equal(sent.length,2)
   assert.ok(sent.every(call=>call.model === 'glm-5.3-flash'))
   assert.equal(sent[0].max_tokens,1400)
-  assert.equal(sent[0].reasoning_effort,'none')
+  assert.equal(sent[0].reasoning_effort,'low')
   assert.equal(sent[1].reasoning_effort,'high')
   assert.deepEqual(JSON.parse(sent[0].messages[1].content),{permintaan:prompt,acuan:reference})
   const [text,picture] = sent[1].messages[1].content

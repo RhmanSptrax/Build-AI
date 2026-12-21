@@ -633,10 +633,10 @@ export default function App() {
     commands = useRef(null),
     active = useRef(null)
   const [aiModel, setAiModel] = useState(DEFAULT_MODEL)
-  const [effort, setEffort] = useState('auto')
+  const [effort, setEffort] = useState('low')
   const [enhance, setEnhance] = useState(true)
   const [reviewEnabled, setReviewEnabled] = useState(true)
-  const [quality, setQuality] = useState('Ultra')
+  const [quality, setQuality] = useState('Detail')
   const [image, setImage] = useState(null)
   const [imageError, setImageError] = useState('')
   const [reading, setReading] = useState(false)

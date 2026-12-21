@@ -34,7 +34,7 @@ Jangan masukkan kunci ke variabel VITE_ atau ke dalam kode aplikasi.
 
 Buka /banding.html di situs atau server pengembangan. Tombol Jalankan dua build
 mengirim satu permintaan berbayar per model, memakai prompt yang sama,
-kualitas yang sama, Auto, tanpa perincian, tinjauan, atau percobaan ulang.
+kualitas yang sama, LOW, tanpa perincian, tinjauan, atau percobaan ulang.
 Periksa enam sudut dan bandingkan kecocokan desain, sambungan, waktu dan
 token. Peringatan berbasis geometri perlu diperiksa secara visual.
 Gunakan beberapa prompt dan pengulangan sebelum memilih model utama.
@@ -77,9 +77,9 @@ Klik Panduan untuk memulai dari bagian pertama. Klik model untuk memeriksa bagia
 Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON tersedia melalui Riwayat.
 
 ## Studio DIY
-- Auto pada GLM 5.3 Flash memakai tanpa reasoning di semua kualitas supaya seluruh anggaran keluaran dipakai bagian model. Pilihan reasoning manual tetap tersedia dan bila terpotong batas, aplikasi otomatis mengulang atau melanjutkan tanpa reasoning. Kisaran 25-50, 70-120 dan 120-180 bagian adalah panduan. Aplikasi tidak meminta generasi tambahan untuk memenuhi kuota jumlah.
+- Studio dimulai dengan Detail dan LOW. LOW adalah tingkat reasoning minimum untuk kedua model. HIGH dan MAX tersedia untuk penyusunan. Klien lama yang mengirim auto atau none juga memakai LOW.
 - Gambar JPEG, PNG, WebP hingga 8 MB dikonversi di perangkat menjadi JPEG, sisi panjang maksimal 1280 px. Hanya kirim gambar yang boleh diproses penyedia AI. Gambar asli tidak masuk riwayat aplikasi. Analisis gambar memakai panggilan terpisah dan deskripsi disimpan bersama hasil. JPEG yang sama dikirim saat penyusunan dan sebagai pembanding saat tinjauan visual aktif. Lanjutan tanpa unggahan hanya memakai deskripsi tersimpan.
-- Detail dan Ultra dengan tinjauan aktif mengirim enam sudut render dalam satu JPEG untuk tinjauan tambahan berbiaya token. Ultra bisa meninjau sekali lagi jika koreksi pertama masih menyisakan bagian terlepas. Reasoning yang dipilih berlaku untuk perencanaan, penyusunan awal, revisi dan analisis. Tinjauan otomatis menggunakan keluaran langsung. Penyedia harus menerima image_url. Jika pemeriksaan gagal, hasil awal tetap tersedia.
+- Detail dan Ultra dengan tinjauan aktif mengirim enam sudut render dalam satu JPEG untuk tinjauan tambahan berbiaya token. Ultra bisa meninjau sekali lagi jika koreksi pertama masih menyisakan bagian terlepas. Penyusunan awal dan revisi penuh mengikuti pilihan pengguna. Analisis, tinjauan, penambahan detail dan perubahan satu bagian memakai LOW. Penyedia harus menerima image_url. Jika pemeriksaan gagal, hasil awal tetap tersedia.
 - Cek bagian memakai perkiraan kontak kotak berorientasi, bukan simulasi fisika. Pilih bagian dalam Panduan untuk mengeditnya. Versi lama tetap di Chat.
 - Aliran NDJSON membawa tiap komponen yang lolos validasi. Draf disimpan berkala di browser. Jika koneksi gagal sesudah bagian diterima, klien mencoba melanjutkan sekali dan menyimpan draf bila masih gagal. Lanjutan memerlukan panggilan AI baru. Mengunggah kembali gambar diperlukan setelah reload.
 - Server menargetkan Vercel Fluid compute dengan batas fungsi 300 detik per panggilan. Klien tidak memasang timer pemutusan. Jika waktu penyedia habis sebelum ada bagian, mode Detail atau Ultra mencoba sekali lagi dengan kualitas yang sama. Permintaan pertama, tinjauan dan lanjutan masing-masing memakai kuota API.
@@ -87,6 +87,6 @@ Revisi menggunakan bagian model aktif. Riwayat disimpan di browser. Impor JSON t
 - Satu model dibatasi 300 bagian. Peta dapat memakai grid blok rancangan AI hingga 10.000 bagian gabungan. Jumlah token yang ditampilkan berasal dari respons model saat penyedia menyertakan data penggunaan. Biaya panggilan tambahan tidak termasuk.
 
 ### Pilihan model dan anggaran
-Build AI menggunakan GLM 5.3 Flash. Permintaan pembuatan dan revisi menggunakan max_tokens 131072 (metadata maxOutput Kelontong untuk model ini, dicek 21 Des 2026). Bila terpotong batas sebelum bagian keluar atau di tengah jalan, aplikasi otomatis menyusun ulang atau melanjutkan sekali tanpa reasoning pada target kualitas yang sama. Ini batas yang diminta, bukan target pemakaian. Analisis gambar dibatasi 4096 token, perubahan satu bagian 8192 dan tinjauan visual 16384. Tinjauan berjalan tanpa reasoning. Pilihan reasoning untuk penyusunan dipertahankan sepanjang permintaan. Perincian prompt singkat menambah satu panggilan bila aktif. Penyedia dapat menerapkan batas lain. Batas fungsi Vercel tetap 300 detik per permintaan.
+Build AI menggunakan GLM 5.3 Flash. Permintaan pembuatan dan revisi menggunakan max_tokens 131072 (metadata maxOutput Kelontong untuk model ini, dicek 21 Des 2026). Bila terpotong batas sebelum bagian keluar atau di tengah jalan, aplikasi otomatis menyusun ulang atau melanjutkan sekali dengan LOW pada target kualitas yang sama. Ini batas yang diminta, bukan target pemakaian. Analisis gambar dibatasi 4096 token, perubahan satu bagian 8192 dan tinjauan visual 16384. Tinjauan meminta LOW. Pilihan reasoning untuk penyusunan dipertahankan sepanjang permintaan. Perincian prompt singkat menambah satu panggilan bila aktif. Penyedia dapat menerapkan batas lain. Batas fungsi Vercel tetap 300 detik per permintaan.
 
 DeepSeek V4.1 Flash juga tersedia dengan batas 32.768 token per penyusunan.

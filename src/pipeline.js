@@ -3,7 +3,7 @@ import { DEFAULT_MODEL, modelNames, effortFor, qualityFloors } from '../lib/mode
 import { fitDeck } from './panel-fit.js'
 import { fitBuilding } from './building-fit.js'
 import { fitShip } from './ship-fit.js'
-import { joinGlazing, orientProfiles, formulaProfiles, orientAxles } from './glazing.js'
+import { fitHoodTrim, joinGlazing, orientProfiles, formulaProfiles, orientAxles } from './glazing.js'
 import { expandMap } from '../lib/grid.js'
 import { generateWithBackend, validateParts } from './generator.js'
 import { construction, audit, inspection, looseParts, render, corrected, groundVehicle, alignPairs, fitVehicle, fitPanels, relabelDirections, completePairs, dedupeParts } from './geometry.js'
@@ -29,7 +29,7 @@ export async function build({
 }) {
   const candidate = resume?.aiModel ?? selectedModel
   const aiModel = Object.hasOwn(modelNames, candidate) ? candidate : DEFAULT_MODEL
-  if (resume) effort = effortFor(resume.quality || quality, resume.effort || effort)
+  effort = effortFor(resume?.quality || quality, resume?.effort || effort)
   const invoke = (job, progress, abort = signal) =>
     generateWithBackend(brief, progress, abort, { model: aiModel, effort, ...job })
   const special = (phase) => (e) => report({ type: phase, contactOnly: e.type === 'ping' })
@@ -175,20 +175,16 @@ export async function build({
         ['provider_timeout', 'invalid_model', 'empty_output', 'output_limit'].includes(e.code) &&
         quality !== 'Cepat'
       ) {
-        // A length cutoff before any part means reasoning ate the whole budget.
-        // Retry once without reasoning at the same quality target instead of
-        // failing the build outright.
-        if (e.code === 'output_limit') attemptEffort = 'none'
+        if (e.code === 'output_limit') attemptEffort = 'low'
         report({ type: 'retry' })
         note = e.code === 'output_limit'
-          ? 'Batas token tercapai sebelum bagian keluar. Menyusun ulang dengan instruksi ringkas, kualitas dipertahankan.'
+          ? 'Batas token tercapai sebelum bagian keluar. Mencoba lagi dengan LOW pada kualitas yang sama.'
           : 'Permintaan awal belum menghasilkan model. Kualitas dipertahankan.'
         continue
       }
       if (partial.length) {
         if (attempt === 0 && partial.length < 300 && e.code !== 'rate_limited') {
-          // Resume without reasoning so the remaining budget goes to parts.
-          if (e.code === 'output_limit') attemptEffort = 'none'
+          if (e.code === 'output_limit') attemptEffort = 'low'
           report({ type: 'resume' })
           continue
         }
@@ -200,7 +196,7 @@ export async function build({
             aiModel,
             usage: e.usage,
             quality,
-            effort,
+            effort: attemptEffort,
             brief,
             reference,
             enhancement,
@@ -225,7 +221,7 @@ export async function build({
     brief,
     quality,
     reference,
-    effort,
+    effort: attemptEffort,
   }
   signal.throwIfAborted()
   report({ type: 'fit', count: result.parts.length, total: result.parts.length, label: null })
@@ -321,7 +317,7 @@ export async function build({
     note += ' Tiang, layar, dan tali kapal diluruskan.'
   }
   show(result.parts, result)
-  // Detail completion: a single no-reasoning call routinely stops far below
+  // Detail completion: a single call routinely stops far below
   // the quality floor (a 43-part Ultra ship against a 120-180 target), and
   // the render review may only move existing parts, never add missing ones.
   // Workspace models reach their quality by iterating; this is the same
@@ -337,7 +333,7 @@ export async function build({
       report({ type: 'detail', count: result.parts.length, total: floor, label: null })
       try {
         const extra = await invoke(
-          { quality, effort: 'none', image, reference, design: enhancement?.detail, base: result.parts, detailPass: needed },
+          { quality, effort: 'low', image, reference, design: enhancement?.detail, base: result.parts, detailPass: needed },
           special('detail'),
         )
         const keys = new Set(result.parts.map((p) => JSON.stringify([p.diy, p.pos, p.scale, p.rot])))
@@ -408,6 +404,15 @@ export async function build({
         ? ' Pemeriksaan dihentikan. Model tetap disimpan.'
         : ' Pemeriksaan visual AI tidak tersedia. Model tetap disimpan.'
       break
+    }
+  }
+  const trim = fitHoodTrim(result.parts, description)
+  if (trim !== result.parts) {
+    const before = new Set(inspection(result.parts).map(w=>JSON.stringify(w)))
+    if (inspection(trim).every(w=>before.has(JSON.stringify(w)))) {
+      result.original ??= result.parts
+      result.parts = validateParts(trim)
+      note += ' Ujung panel kap dirapikan mengikuti batas bumper.'
     }
   }
   const buildingRefit = fitBuilding(result.parts, description)

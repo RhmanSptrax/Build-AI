@@ -71,12 +71,9 @@ export function Options({
           disabled={busy}
           onChange={(e) => setEffort(e.target.value)}
         >
-          <option value="auto">
-            Auto · {effortFor(quality) === 'none' ? 'langsung' : effortFor(quality)}
-          </option>
           {effortNames.map((n) => (
             <option key={n} value={n}>
-              {n === 'none' ? 'Tanpa reasoning' : n.toUpperCase()}
+              {n.toUpperCase()}
             </option>
           ))}
         </select>
@@ -123,8 +120,7 @@ export function Options({
       <small><a href="/banding.html" target="_blank" rel="noreferrer">Bandingkan dua model</a></small>
       <small>
         {{
-          none: 'Langsung menyusun bentuk dan sambungan utama.',
-          low: 'LOW memeriksa ukuran dan titik sambung utama.',
+          low: 'LOW meminta AI memeriksa ukuran, kemiringan dan sambungan utama.',
           high: 'HIGH memeriksa proporsi dan sudut tiap kelompok dari beberapa sisi. Bisa lebih lama.',
           max: 'MAX membandingkan susunan DIY, kontur dan warna. Waktu dan token bisa meningkat.',
         }[effortFor(quality, effort)]}
