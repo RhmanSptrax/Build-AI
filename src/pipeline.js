@@ -1,3 +1,4 @@
+import {fitEnvelope} from './envelope-fit.js'
 import {fitAssembly,endGaps,panelRuns,separateOverlaps} from './assembly-fit.js'
 import {houseDetails} from './house-details.js'
 import { repairShell } from './shell-fit.js'
@@ -75,6 +76,7 @@ export function seatGeneratedParts(parts, description) {
 export function modelIssues(model) {
   const warnings = inspection(model.parts)
   warnings.push(...houseDetails(model.parts,model.brief).issues)
+  warnings.push(...fitEnvelope(model.parts,model.brief).issues)
   for (const {patch,...issue} of [...endGaps(model.parts,model.brief),...panelRuns(model.parts,model.brief)]) {
     if (!warnings.some(w=>w.id===issue.id)) warnings.push(issue)
   }
@@ -91,7 +93,7 @@ export function modelIssues(model) {
 }
 
 function checkedAssembly(parts, description, quality, plan) {
-  const fixed = separateOverlaps(fitAssembly(repairShell(parts, description), description),description)
+  const fixed = separateOverlaps(fitAssembly(repairShell(fitEnvelope(parts,description).parts, description), description),description)
   if (fixed === parts || JSON.stringify(parts) === JSON.stringify(fixed)) return
   const {anchors, report} = measure(fixed, plan, quality, description)
   if (report.terkubur.length || report.tanpa_penopang.length || report.orientasi.length ||
