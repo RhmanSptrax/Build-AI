@@ -96,3 +96,13 @@ test('A draft is never a guide version, including after restoring history',async
  assert.deepEqual(completedModels([{result:draft}]),[])
  assert.equal(messages.at(-1).result.parts.length,1)
 })
+test('Saved rows use the output syntax and older nested continuation rows remain valid',()=>{
+ const base=validateParts([row(1,'Fondasi')])
+ const [,user]=newBuildMessages('rumah',{base})
+ assert.ok(user.content.includes('["Cube","Fondasi",1,0.5,0,1,1,1,'))
+ const parsed=parseModelReply(JSON.stringify({parts:[
+   ['Atap','Cube',[0,3,0],[6,.2,4],[0,0,0],'#ffffff',4],
+   ['Cube','Panel',[0,2,0],[1,.2,1],'#ffffff',[0,0,0],5]
+ ]}))
+ assert.deepEqual(parsed.parts.map(p=>[p.label,p.step]),[['Atap',4],['Panel',5]])
+})
