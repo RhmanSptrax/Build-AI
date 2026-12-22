@@ -70,3 +70,15 @@ test('Rebuild collapsed stairs to the deck height and preserve supported plants'
   assert.equal(fixed.some(p=>p.label.startsWith('KONTAK_')),false)
   assert.deepEqual(fitEnvelope(fixed).issues,[])
 })
+
+test('Side gutter runs along slab and balusters meet the upper rail',()=>{
+  const parts=indexed([item('Plafon',[0,4,0],[8,.15,6]),item('Talang samping',[3.9,4,0],[.08,5,.08],'Tube'),
+    item('Pagar balkon bawah',[0,2,3],[3,.1,.1]),item('Pagar balkon atas',[0,3.4,3],[3,.1,.1]),
+    item('Rel balkon vertikal',[0,2.5,3],[.06,1,.06]),item('Papan nama',[-5,1.5,3],[.5,.7,.1])])
+  const fitted=fitEnvelope(parts)
+  assert.equal(fitted.issues.length,3)
+  assert.ok(halfExtents(fitted.parts[1])[2]>2)
+  assert.equal(fitted.parts[4].scale[1],1.3)
+  assert.equal(fitted.parts.at(-1).label,'Penyangga papan nama')
+  assert.deepEqual(fitEnvelope(fitted.parts).issues,[])
+})

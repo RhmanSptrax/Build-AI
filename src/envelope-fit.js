@@ -132,6 +132,7 @@ export function fitEnvelope(input,brief=''){
   const decorate=(...args)=>optional.push(args)
   roof(parts,issues,brief,decorate)
   ridgeCaps(parts,issues)
+  attachments(parts,issues,add)
   approach(parts,issues,add)
   openings(parts,issues,add)
   terraces(parts,issues,add,brief,decorate)
@@ -239,7 +240,7 @@ function ridgeCaps(parts,issues){
     slopes.every(q=>q.pos[1]<p.pos[1]&&Math.abs(q.pos[2]-p.pos[2])<.1))
   if(!ridge)return
   for(const cap of parts.filter(p=>flat(p)&&/^bubungan/i.test(p.label)&&h(p,0)>1&&h(p,2)<.25&&
-    Math.abs(p.pos[0]-ridge.pos[0])<.05&&Math.abs(p.pos[2]-ridge.pos[2])<.05&&p.pos[1]>slopes[0].pos[1])){
+    Math.abs(p.pos[0]-ridge.pos[0])<.05&&Math.abs(p.pos[2]-ridge.pos[2])<.05&&p.pos[1]>slopes[0].pos[1]-h(slopes[0],1))){
     issues.push({id:cap.id,reason:'Penutup melintang menembus bidang atap'})
     const [x,y,z]=ridge.pos,level=y+h(ridge,1)+h(cap,1)-.015
     for(const end of parts.filter(q=>q.diy==='Cylinder'&&/^ujung bubungan/i.test(q.label)&&
@@ -247,6 +248,9 @@ function ridgeCaps(parts,issues){
       const sign=Math.sign(end.pos[0]-x)
       place(end,[x,level,z+sign*(h(ridge,2)+physicalSize(end)[1]/2-.005)],physicalSize(end),[90,0,0])
     }
+    for(const ornament of parts.filter(p=>/^hiasan bubungan/i.test(p.label)&&Math.abs(p.pos[1]-cap.pos[1])<.3&&
+      Math.abs(p.pos[0]-x)<.1&&Math.abs(p.pos[2]-z)<.1))
+      ornament.pos=[x,round(level+h(cap,1)+h(ornament,1)-.003),z]
     place(cap,[x,level,z],[2*h(cap,2),2*h(cap,1),2*h(ridge,2)])
   }
 }
@@ -281,5 +285,42 @@ function approach(parts,issues,add){
     const height=Math.min(.85,2*h(p,0)*.4)
     p.pos[1]=round(top+height+h(p,1))
     for(const s of [-1,1])add('Tiang tepi '+p.label,p,[p.pos[0]+s*(h(p,0)-.05),top+height/2,p.pos[2]],[.1,height,.1])
+  }
+}
+
+function attachments(parts,issues,add){
+  for(const p of parts){
+    if(p.diy==='Tube'&&/^talang samping/i.test(p.label)&&h(p,1)>1){
+      const slab=parts.find(q=>flat(q)&&/^plafon/i.test(q.label)&&Math.abs(q.pos[1]-p.pos[1])<.2&&
+        Math.abs(Math.abs(p.pos[0]-q.pos[0])-h(q,0))<.4&&h(q,2)>=h(p,1))
+      if(!slab)continue
+      issues.push({id:p.id,reason:'Talang menembus atap alih-alih mengikuti tepinya'})
+      p.rot=[90,0,0]
+      p.pos=[round(slab.pos[0]+Math.sign(p.pos[0]-slab.pos[0])*(h(slab,0)+h(p,0)-.005)),slab.pos[1],slab.pos[2]]
+    }
+    if(!flat(p))continue
+    if(/^rel pintu/i.test(p.label)&&h(p,2)>1&&h(p,0)<.15){
+      const leaves=parts.filter(q=>/^daun pintu geser/i.test(q.label)&&Math.abs(q.pos[2]-p.pos[2])<.15&&
+        Math.abs(q.pos[1]+h(q,1)-p.pos[1])<.15&&h(q,0)>h(q,2))
+      if(leaves.length!==2)continue
+      issues.push({id:p.id,reason:'Rel tidak sejajar dengan daun pintu geser'})
+      p.rot=[0,90,0]
+    }
+    if(/^rel balkon vertikal/i.test(p.label)){
+      const rails=['bawah','atas'].map(side=>parts.find(q=>flat(q)&&q.label.toLowerCase()==='pagar balkon '+side&&
+        Math.abs(q.pos[0]-p.pos[0])<h(q,0)&&Math.abs(q.pos[2]-p.pos[2])<.05&&Math.abs(q.pos[1]-p.pos[1])<1.5))
+      if(!rails.every(Boolean))continue
+      const [lo,hi]=rails,bottom=lo.pos[1]+h(lo,1),top=hi.pos[1]-h(hi,1)
+      if(top-bottom<.2||p.pos[1]+h(p,1)>=top-.01)continue
+      issues.push({id:p.id,reason:'Jeruji tidak mencapai pegangan balkon'})
+      place(p,[p.pos[0],(bottom+top)/2,p.pos[2]],[2*h(p,0),top-bottom,2*h(p,2)])
+    }
+    if(/^papan nama/i.test(p.label)&&p.pos[1]-h(p,1)>.15&&p.pos[1]<3&&
+      !parts.some(q=>q!==p&&[0,2].every(k=>Math.abs(q.pos[k]-p.pos[k])<=h(q,k)+h(p,k)+.02)&&
+      q.pos[1]-h(q,1)<=p.pos[1]+h(p,1))){
+      const height=p.pos[1]-h(p,1)
+      issues.push({id:p.id,reason:'Papan nama tanpa penyangga'})
+      add('Penyangga papan nama',p,[p.pos[0],height/2,p.pos[2]],[.08,height,.08])
+    }
   }
 }

@@ -60,6 +60,19 @@ function opening(glass, walls, parts) {
     if (distance <= (/^kaca jendela/i.test(glass.label) ? 1 : 0.2) && (!best || distance < best.distance))
       best = { wall, face, sign, distance }
   }
+  // A pane straddling the free edge of a split wall has no complete
+  // backing. Keep it on its own wall and leave room for both jambs.
+  if (!best && /^kaca jendela/i.test(glass.label) && glass.diy === 'Cube') {
+    const hosts = walls.filter(p => half(p,n)<.25 && half(p,u)>.48 &&
+      Math.abs(p.pos[u]-glass.pos[u])<half(p,u) &&
+      Math.abs(p.pos[1]-glass.pos[1])+b<half(p,1) &&
+      Math.abs(Math.abs(p.pos[n]-glass.pos[n])-half(p,n))<.1)
+    if (hosts.length===1) {
+      const wall=hosts[0],sign=Math.sign(glass.pos[n]-wall.pos[n])
+      a=Math.min(a,half(wall,u)-.16)
+      best={wall,sign,face:edge(wall,n,sign)}
+    }
+  }
   if (!best) return
   const { wall, sign, face } = best
   const xyz = (x, y, z) => (n === 2 ? [x, y, z] : [z, y, x])
