@@ -116,10 +116,11 @@ export function fitEnvelope(input,brief=''){
   const issues=[]
   if(input.length>300||/terbuka|melayang|terpisah|exploded|multi.gable/i.test(brief)||
     input.some(p=>p.locked||p.module||p.joint||p.nodeKey||p.copyOf))return {parts:input,issues}
+  let overflow=false
   const optional=[]
   const parts=input.map(p=>({...p,pos:[...p.pos]}))
   function add(label,source,pos,size,rot=[0,0,0]){
-    if(parts.length>=300)return
+    if(parts.length>=300){overflow=true;return}
     const last=input.at(-1)
     const step=Math.min(12,(last.step||1)+1)
     const stepName=step===last.step?last.stepName:'Penyelarasan dan detail sambungan'
@@ -130,12 +131,29 @@ export function fitEnvelope(input,brief=''){
   // Reserve capacity for structural repairs before adding decorative runs.
   const decorate=(...args)=>optional.push(args)
   roof(parts,issues,brief,decorate)
+  ridgeCaps(parts,issues)
+  approach(parts,issues,add)
   openings(parts,issues,add)
   terraces(parts,issues,add,brief,decorate)
   infill(parts,issues,add)
   if(parts.length+optional.length<=300)for(const args of optional)add(...args)
+  // Only lower isolated garden objects with a clear path to the ground.
+  for(const p of parts.filter(p=>/^(semak taman|batu hias|garden rock|shrub)\b/i.test(p.label)&&p.pos[1]-h(p,1)>.01)){
+    if(parts.some(q=>q!==p&&[0,2].every(k=>Math.abs(q.pos[k]-p.pos[k])<=h(q,k)+h(p,k))&&
+      q.pos[1]-h(q,1)<=p.pos[1]+h(p,1)+.01))continue
+    issues.push({id:p.id,reason:'Objek taman di atas tanah tanpa alas'})
+    p.pos[1]=round(h(p,1))
+  }
+  // A tiny hidden construction marker is not a physical connector.
+  const markers=parts.filter(p=>flat(p)&&/^(kontak_|contact_marker)/i.test(p.label)&&
+    Math.max(...p.scale)<=.06&&parts.some(q=>flat(q)&&q!==p&&p.pos.every((x,k)=>Math.abs(q.pos[k]-x)+h(p,k)<h(q,k))))
+  for(const p of markers)issues.push({id:p.id,reason:'Penanda kontak tersembunyi di dalam komponen'})
+  if(markers.length){
+    for(const p of markers)parts.splice(parts.indexOf(p),1)
+    parts.forEach((p,i)=>p.id=i+1)
+  }
   const valid=parts.every(p=>p.scale.every((x,i)=>x>=.05&&x<=maxScale(p.diy,i)))
-  return {parts:valid&&issues.length?parts:input,issues}
+  return {parts:valid&&!overflow&&issues.length?parts:input,issues}
 }
 // Require a deck immediately below the rail and one known post. An
 // unsupported end can still pass the ordinary connected-component test.
@@ -209,5 +227,59 @@ function infill(parts,issues,add){
         p.scale=diyScale(p.diy,[2*h(p,0),2*h(p,1)+gap,2*h(p,2)])
       }
     }
+  }
+}
+
+// For a pitched board pair the peak already exists. Align an accidental
+// transverse cap and its two finials as one assembly on the actual ridge.
+function ridgeCaps(parts,issues){
+  const slopes=parts.filter(p=>/^atap (kiri|kanan)$/i.test(p.label)&&Math.abs(p.rot[2])>5)
+  if(slopes.length!==2||slopes[0].rot[2]*slopes[1].rot[2]>=0)return
+  const ridge=parts.find(p=>/^balok bubungan$/i.test(p.label)&&h(p,2)>1&&h(p,0)<.2&&
+    slopes.every(q=>q.pos[1]<p.pos[1]&&Math.abs(q.pos[2]-p.pos[2])<.1))
+  if(!ridge)return
+  for(const cap of parts.filter(p=>flat(p)&&/^bubungan/i.test(p.label)&&h(p,0)>1&&h(p,2)<.25&&
+    Math.abs(p.pos[0]-ridge.pos[0])<.05&&Math.abs(p.pos[2]-ridge.pos[2])<.05&&p.pos[1]>slopes[0].pos[1])){
+    issues.push({id:cap.id,reason:'Penutup melintang menembus bidang atap'})
+    const [x,y,z]=ridge.pos,level=y+h(ridge,1)+h(cap,1)-.015
+    for(const end of parts.filter(q=>q.diy==='Cylinder'&&/^ujung bubungan/i.test(q.label)&&
+      Math.abs(q.pos[1]-cap.pos[1])<.1&&Math.abs(Math.abs(q.pos[0]-x)-h(cap,0))<.25)){
+      const sign=Math.sign(end.pos[0]-x)
+      place(end,[x,level,z+sign*(h(ridge,2)+physicalSize(end)[1]/2-.005)],physicalSize(end),[90,0,0])
+    }
+    place(cap,[x,level,z],[2*h(cap,2),2*h(cap,1),2*h(ridge,2)])
+  }
+}
+
+function approach(parts,issues,add){
+  const deck=parts.filter(p=>flat(p)&&/^lantai (teras|engawa)/i.test(p.label)&&p.pos[2]>0)
+    .sort((p,q)=>q.pos[2]+h(q,2)-p.pos[2]-h(p,2))[0]
+  if(!deck)return
+  const top=deck.pos[1]+h(deck,1),edge=deck.pos[2]+h(deck,2)
+  const steps=parts.filter(p=>flat(p)&&/^tangga masuk/i.test(p.label)).sort((a,b)=>a.pos[2]-b.pos[2])
+  if(steps.length>=2&&top>.5&&top<2&&steps.every(p=>Math.abs(p.pos[0]-steps[0].pos[0])<.02&&
+    Math.abs(p.pos[0]-deck.pos[0])+h(p,0)<h(deck,0)&&p.pos[2]>edge-.1&&p.pos[2]<edge+2&&p.pos[1]+h(p,1)<top-.25)){
+    issues.push({id:steps[0].id,reason:'Deret anak tangga tidak mencapai lantai teras'})
+    const n=Math.max(steps.length,Math.ceil(top/.2)-1)
+    if(n-steps.length<=300-parts.length){
+      let z=edge
+      for(let i=0;i<n;i++){
+        const p=steps[Math.min(i,steps.length-1)],height=top*(n-i)/(n+1)
+        const depth=h(p,2)*2,pos=[p.pos[0],height/2,z+depth/2],size=[2*h(p,0),height,depth]
+        if(i<steps.length)place(p,pos,size)
+        else add('Anak tangga masuk',p,pos,size)
+        z+=depth
+      }
+    }
+  }
+  for(const p of parts.filter(p=>flat(p)&&/^pagar (engawa|teras)/i.test(p.label)&&h(p,0)>.4&&h(p,1)<.07&&
+    Math.abs(p.pos[2]-edge)<.2&&Math.abs(p.pos[1]-top)<.15&&
+    Math.abs(p.pos[0]-deck.pos[0])+h(p,0)<=h(deck,0)+.001)){
+    if(parts.some(q=>q!==p&&Math.abs(q.pos[2]-p.pos[2])<.15&&Math.abs(q.pos[0]-p.pos[0])<=h(p,0)+.1&&
+      q.pos[1]>top+.2&&/tiang|pagar|palang/i.test(q.label)))continue
+    issues.push({id:p.id,reason:'Pegangan pagar terpasang di lantai tanpa tiang'})
+    const height=Math.min(.85,2*h(p,0)*.4)
+    p.pos[1]=round(top+height+h(p,1))
+    for(const s of [-1,1])add('Tiang tepi '+p.label,p,[p.pos[0]+s*(h(p,0)-.05),top+height/2,p.pos[2]],[.1,height,.1])
   }
 }

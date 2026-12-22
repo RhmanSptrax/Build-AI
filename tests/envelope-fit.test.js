@@ -46,3 +46,27 @@ test('A rail needs both ends supported and no model is created from a prompt alo
   assert.deepEqual(fitEnvelope([],'rumah jepang').parts,[])
   for(const base of [undefined,parts])assert.match(newBuildMessages('rumah',{base})[0].content,/seperempat kedalaman/)
 })
+
+test('Pitched boards use the longitudinal ridge for the cap and end pieces',()=>{
+  const parts=indexed([item('Atap kiri',[-2,4,0],[4,.1,6],'Cube',[0,0,25]),
+    item('Atap kanan',[2,4,0],[4,.1,6],'Cube',[0,0,-25]),
+    item('Balok bubungan',[0,5,0],[.18,.18,6]),item('Bubungan atas',[0,4.3,0],[8,.1,.2]),
+    item('Ujung bubungan kiri',[-4,4.3,0],[.2,.4,.2],'Cylinder',[0,0,90])])
+  const result=fitEnvelope(parts)
+  assert.equal(result.issues.length,1)
+  assert.equal(result.parts[3].scale[2],6)
+  assert.ok(result.parts[4].pos[2]<-3)
+  assert.deepEqual(fitEnvelope(result.parts).issues,[])
+})
+
+test('Rebuild collapsed stairs to the deck height and preserve supported plants',()=>{
+  const parts=indexed([item('Lantai teras',[0,1,3],[6,.2,1]),item('Tangga masuk',[0,.1,3.6],[1,.2,.3]),
+    item('Tangga masuk bawah',[0,.1,3.9],[1,.2,.3]),item('Semak taman',[4,1,3],[.3,.4,.3]),
+    item('Semak taman',[1,1.3,3],[.3,.4,.3]),item('KONTAK_teras',[0,1,3],[.05,.05,.05])])
+  const fixed=fitEnvelope(parts).parts
+  assert.equal(fixed[3].pos[1],.2)
+  assert.equal(fixed[4].pos[1],1.3)
+  assert.ok(fixed[1].scale[1]>.9)
+  assert.equal(fixed.some(p=>p.label.startsWith('KONTAK_')),false)
+  assert.deepEqual(fitEnvelope(fixed).issues,[])
+})
