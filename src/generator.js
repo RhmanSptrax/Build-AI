@@ -32,7 +32,7 @@ export async function generateWithBackend(prompt, report, signal, job = {}) {
       }
       report?.(event)
     }
-    if (!data) throw Error('Koneksi terputus sebelum build selesai.')
+    if (!data) throw Object.assign(Error('Koneksi terputus sebelum build selesai.'),{code:'stream_interrupted'})
   } else {
     try {
       data = await res.json()

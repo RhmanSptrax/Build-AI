@@ -1,4 +1,5 @@
-import {fitAssembly,endGaps,panelRuns} from './assembly-fit.js'
+import {rebuildTraditional, traditionalBrief} from './traditional.js'
+import {fitAssembly,endGaps,panelRuns,separateOverlaps} from './assembly-fit.js'
 import {houseDetails} from './house-details.js'
 import { repairShell } from './shell-fit.js'
 import { finishFacade } from './facade.js'
@@ -91,7 +92,7 @@ export function modelIssues(model) {
 }
 
 function checkedAssembly(parts, description, quality, plan) {
-  const fixed = fitAssembly(repairShell(parts, description), description)
+  const fixed = separateOverlaps(fitAssembly(repairShell(parts, description), description),description)
   if (fixed === parts || JSON.stringify(parts) === JSON.stringify(fixed)) return
   const {anchors, report} = measure(fixed, plan, quality, description)
   if (report.terkubur.length || report.tanpa_penopang.length || report.orientasi.length ||
@@ -100,42 +101,116 @@ function checkedAssembly(parts, description, quality, plan) {
   return {parts:fixed.map((p,i)=>({...p,uid:p.uid||++uid,anchor:anchors[i]})), pemeriksaan:report}
 }
 
+// A complete but invalid assembly must not be appended to like a truncated
+// stream. Keep the best complete candidate until a replacement passes.
 export async function buildReady(options, generate = build) {
-  let geometryFeedback
-  const attempts = options.base || options.resume || options.singleAttempt ? 1 : 2
-  for (let attempt=0; attempt<attempts; attempt++) {
-    options.signal.throwIfAborted()
-    const out = await generate(geometryFeedback ? {...options,geometryFeedback} : options)
-    const {result} = out
-    if (result.source==='draft') return out
-    if (!result.pemeriksaan && result.parts.length<=300) {
-      result.pemeriksaan=measure(result.parts,result.rencana,options.quality,options.brief).report
-    }
-    const issues=modelIssues(result)
-    if (!issues.length) return out
-    if (!options.base && result.parts.length<=300) {
-      const repaired=refineSaved(result)
-      if (repaired && !modelIssues(repaired).length) {
-        return {result:{...repaired,source:result.source,aiModel:result.aiModel,original:result.parts},
-          note:out.note+' Sambungan diperbaiki dan diperiksa ulang.'}
-      }
-    }
-    if (attempt+1===attempts) throw Error('Model belum ditampilkan karena masih ada '+issues.length+
-      ' temuan geometri. '+issues.slice(0,3).map(w=>'#'+w.id+' '+w.reason).join(', ')+'.')
-    // Regenerate with the failed constraints instead of repeating the
-    // same request. Labels describe the old model, never executable code.
-    geometryFeedback=issues.slice(0,8).map(w=>[
+  const {signal,brief,resume,base,singleAttempt}=options
+  signal.throwIfAborted()
+  const recover=!base&&!singleAttempt&&!options.recheck
+  const attempts=recover?2:1
+  const localAllowed=recover && !options.image && !resume?.reference && !resume?.needsImage && traditionalBrief(brief)
+  let best, pending, failure, feedback
+  function remember(result,issues) {
+    const score=issues.length
+    if(best && best.score<=score)return
+    feedback=issues.slice(0,8).map(w=>[
       result.parts[w.id-1]?.label || '#'+w.id,w.reason,result.parts[w.other-1]?.label || ''
     ])
-    options.report({type:'fit',count:0,total:result.parts.length})
+    best={result,score,feedback}
+    options.checkpoint?.(recoveryDraft())
   }
+  function recoveryDraft(){
+    const {result,score,feedback}=best
+    return {
+      result:{title:'Perbaikan belum selesai',originalTitle:result.originalTitle||result.title,source:'draft',brief,parts:result.parts,
+        quality:result.quality||options.quality,reference:result.reference||resume?.reference,
+        needsImage:!!options.image&&!result.reference,repairPending:true,geometryFeedback:feedback},
+      note:'Rakitan terbaik tersimpan. Masih ada '+score+' temuan yang perlu diperbaiki.'
+    }
+  }
+  if(resume?.repairPending){
+    const candidate={...resume,source:'server'}
+    const issues=modelIssues(candidate)
+    if(!issues.length){
+      return {result:{...candidate,repairPending:false,title:resume.originalTitle||brief,source:'fitted'},
+        note:'Rakitan tersimpan lolos pemeriksaan ulang.'}
+    }
+    remember(candidate,issues)
+  }
+  for(let attempt=0;attempt<attempts;attempt++){
+    signal.throwIfAborted()
+    const continuing=attempt===0 && !resume?.repairPending && (resume?.parts?.length||0)<300
+    let out
+    try {
+      out=await generate({...options,resume:continuing?resume:undefined,geometryFeedback:feedback, savedReference:resume?.reference,
+        // Fresh attempts must not overwrite a better checkpoint on reload.
+        preview:best||pending?()=>{}:options.preview,requestBudget:recover?(attempt?5:10):undefined,
+        effort:attempt?'none':options.effort})
+    } catch(e) {
+      signal.throwIfAborted()
+      if(!recover || !['invalid_model','empty_output','output_limit','reasoning_cap','incomplete_program','provider_timeout','stream_interrupted'].includes(e.code)){
+        if((best || pending) && recover)break
+        if(localAllowed && ['provider_unavailable','backend_unavailable','backend_unreachable','rate_limited','stream_interrupted'].includes(e.code)){
+          failure=e
+          break
+        }
+        throw e
+      }
+      failure=e
+      if(attempt+1<attempts)options.report({type:'retry'})
+      continue
+    }
+    signal.throwIfAborted()
+    const {result}=out
+    if(result.source==='draft'){
+      if(!pending || result.parts.length>pending.result.parts.length)pending=out
+      if(!recover || result.stopped || !result.incomplete || attempt+1===attempts || localAllowed) break
+      options.report({type:'retry'})
+      continue
+    }
+    if(!result.pemeriksaan && result.parts.length<=300){
+      result.pemeriksaan=measure(result.parts,result.rencana,options.quality,brief).report
+    }
+    const issues=modelIssues(result)
+    if(!issues.length)return out
+    if(!recover)throw Error('Model belum ditampilkan karena masih ada '+issues.length+' temuan geometri. '+issues.slice(0,3).map(w=>'#'+w.id+' '+w.reason).join(', ')+'.')
+    options.report({type:'repair',count:issues.length})
+    remember(result,issues)
+    if(result.parts.length<=300){
+      const repaired=refineSaved(result)
+      if(repaired){
+        const remaining=modelIssues(repaired)
+        if(!remaining.length)return {result:{...repaired,source:result.source,aiModel:result.aiModel,original:result.parts},
+          note:out.note+' Sambungan diperbaiki dan diperiksa ulang.'}
+        remember(repaired,remaining)
+      }
+    }
+  }
+  signal.throwIfAborted()
+  if(localAllowed){
+    const recovery=rebuildTraditional(brief,best?.result.parts||pending?.result.parts||resume?.parts||[])
+    if(recovery){
+      const {report,anchors}=measure(recovery,undefined,options.quality,brief)
+      const result={brief,title:'Rumah Jepang Tradisional',source:'procedural',quality:options.quality,
+        parts:recovery.map((p,i)=>({...p,anchor:anchors[i]})),pemeriksaan:report,qualityCheck:auditDesign(recovery)}
+      if(!report.tanpa_penopang.length && !modelIssues(result).length)
+        return {result,note:'Rakitan AI belum lolos. Rumah disusun ulang secara lokal dengan ukuran terhitung dan diperiksa ulang.'}
+    }
+  }
+  if(best){
+    if(options.checkpoint)return recoveryDraft()
+    throw Error('Model belum ditampilkan karena masih ada '+best.score+' temuan geometri.')
+  }
+  if(pending)return pending
+  throw failure
 }
-
 export async function build({
   brief,
   quality = 'Detail',
   effort,
   singleAttempt = false,
+  requestBudget = 6,
+  savedReference,
   geometryFeedback,
   recheck = false,
   image,
@@ -251,7 +326,7 @@ export async function build({
   }
   let enhancement = resume?.enhancement
   let imageUsage = resume?.imageUsage
-  let reference = resume?.reference
+  let reference = resume?.reference || savedReference
   if (image && !reference) {
     report({ type: 'describe' })
     const info = await invoke({ image, describe: true }, special('describe'))
@@ -273,7 +348,7 @@ export async function build({
   }
   // Bound the whole build, including retries before the first part. Never discard
   // a streamed prefix just because an earlier request returned no geometry.
-  const maxRequests = 6
+  const maxRequests = Math.min(10,requestBudget)
   let stalls = 0
   const geometryKey = p => JSON.stringify([p.diy, p.pos, p.scale ?? [1,1,1], p.rot ?? [0,0,0]])
   for (let attempt = 0; !recheck && attempt < maxRequests; attempt++) {
@@ -349,12 +424,12 @@ export async function build({
       if (
         !partial.length &&
         attempt < 2 &&
-        ['provider_timeout', 'invalid_model', 'empty_output', 'output_limit', 'reasoning_cap'].includes(e.code)
+        ['provider_timeout', 'invalid_model', 'empty_output', 'output_limit', 'reasoning_cap','stream_interrupted'].includes(e.code)
       ) {
         // A length cutoff before any part means reasoning ate the whole budget.
         // Retry once without reasoning at the same quality target instead of
         // failing the build outright.
-        if (e.code === 'output_limit' || e.code === 'reasoning_cap') attemptEffort = 'none'
+        if (['output_limit','reasoning_cap','invalid_model'].includes(e.code)) attemptEffort = 'none'
         if (e.code === 'invalid_model') jsonFix = e.message
         report({ type: 'retry' })
         note = e.code === 'output_limit' || e.code === 'reasoning_cap'
@@ -377,6 +452,8 @@ export async function build({
             title: 'Draf belum lengkap',
             parts: validateParts(partial),
             source: 'draft',
+            incomplete:true,
+            stopped:permanent && e.code!=='part_limit',
             aiModel,
             usage: e.usage,
             quality,
@@ -388,7 +465,7 @@ export async function build({
             needsImage: !!image && !reference,
           },
           note: partial.length >= 300
-            ? 'Draf mencapai batas 300 bagian. Rakitan belum lengkap.'
+            ? 'Batas 300 bagian tercapai. Rakitan perlu disusun ulang.'
             : (permanent ? e.message : stalls >= 2 ? 'AI belum menambahkan bagian baru.' : 'Lanjutan otomatis belum selesai.') +
               ' ' + partial.length + ' bagian tersimpan. Pilih Lanjutkan proses untuk meneruskan.',
         }

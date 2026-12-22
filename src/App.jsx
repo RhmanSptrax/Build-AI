@@ -56,7 +56,7 @@ function ReviewHistory({model}){
   const glazing=windowWarnings(model.parts)
   const passed=model.verified&&!glazing.length
   return <section className="review-log">
-    <strong className={passed?'pass':'check'}>{passed?'✓ Lolos pemeriksaan':'Perlu ditinjau'}</strong>
+    <strong className={passed?'pass':'check'}>{passed?'✓ Lolos pemeriksaan':!rounds.length&&!glazing.length?'Tinjauan visual':'Perlu ditinjau'}</strong>
     {!!glazing.length&&<small>{glazing[0].reason}. Buka Cek bagian untuk merapikan tanpa token.</small>}
     {rounds.length>0 ? <>
       <button onClick={()=>popup.current.showModal()}>Lihat {rounds.length} tinjauan</button>
@@ -501,6 +501,7 @@ const ideas = [
 const format = (values) => values.map((v) => Number(v.toFixed(5))).join(' / ')
 const source = {
   template: 'Rakitan bawaan',
+  procedural: 'Rakitan lokal terukur',
   draft: 'Draf',
   manual: 'Edit manual',
   fitted: 'Sambungan dirapikan',
@@ -919,12 +920,13 @@ export default function App() {
     }
     setMessages((m) => [...m, user])
     let last = 0
-    const preview = (partial, complete, reference, enhancement) => {
+    let savedRecovery
+    const preview = (partial, complete, reference, enhancement, recovery) => {
       // Latar: jangan tampilkan draf/tinjauan yang belum selesai.
       // Model baru terbuka sesudah build() selesai 100%.
       if (!complete && Date.now() - last < 1200 && partial.length !== 1) return
       last = Date.now()
-      const checkpoint = {
+      const checkpoint = recovery?.result || {
         title: 'Draf belum lengkap',
         brief,
         source: 'draft',
@@ -944,9 +946,9 @@ export default function App() {
             name: history.find((h) => h.id === chatId)?.name,
             updated: last,
             messages: [
-              ...messages,
+              ...messages.filter(entry=>!resume||entry.result!==resume),
               user,
-              { text: 'Pembuatan belum selesai.', result: checkpoint },
+              recovery || { text: 'Pembuatan belum selesai.', result: checkpoint },
             ],
           }),
         )
@@ -967,6 +969,10 @@ export default function App() {
         signal: controller.signal,
         report,
         preview,
+        checkpoint: recovery => {
+          savedRecovery=recovery
+          preview(recovery.result.parts,true,null,null,recovery)
+        },
         target,
         resume,
       })
@@ -981,6 +987,10 @@ export default function App() {
       if (!target && !recheck) setImage(null)
       setMessages((m) => [...m.filter(entry => !resume || entry.result !== resume), { text: note, result, seconds: Math.ceil((Date.now() - start) / 1000) }])
     } catch (e) {
+      if(savedRecovery){
+        setMessages(m=>[...m.filter(entry=>!resume||entry.result!==resume),savedRecovery])
+        return
+      }
       setInput(target ? '' : prompt)
       setMessages((m) => [
         ...m,
@@ -1188,10 +1198,10 @@ export default function App() {
                     {m.result?.source === 'draft' && !busy && (
                       <div className="result">
                         {m.result.needsImage && !image && <small>Pasang kembali gambar untuk melanjutkan.</small>}
-                        {m.result.parts.length < 300 && (
+                        {m.result.parts.length > 0 && (
                           <button disabled={reading || (m.result.needsImage && !image)}
                             onClick={() => send(m.result.brief, null, m.result)}>
-                            Lanjutkan proses
+                            {m.result.repairPending ? "Coba perbaiki lagi" : m.result.parts.length>=300 ? "Susun ulang" : "Lanjutkan proses"}
                           </button>
                         )}
                       </div>

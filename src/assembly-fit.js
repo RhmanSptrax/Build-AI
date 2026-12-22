@@ -224,3 +224,57 @@ export function panelRuns(parts,brief=''){
   }
   return fixes
 }
+
+// Resolve deep intersections one at a time. Move the smaller piece along
+// the shortest separating axis, then check its real contacts and neighbours.
+export function separateOverlaps(input,brief=''){
+  if(!input.length||input.length>300||freeSpace.test(brief)||/bertumpuk|overlap/i.test(brief)||
+     input.some(p=>p.locked||p.module||p.joint||p.nodeKey||p.copyOf))return input
+  let parts=input
+  const initial=contacts(parts,.00025)
+  const volume=i=>initial.shapes[i].outer.halfSize.toArray().reduce((a,b)=>a*b,1)
+  let graph=initial
+  for(const {id,other} of initial.issues.slice(0,12)){
+    if(!other || !graph.issues.some(w=>w.id===id&&w.other===other))continue
+    const [i,j]=[id-1,other-1].sort((a,b)=>volume(a)-volume(b))
+    const a=graph.shapes[i], b=graph.shapes[j]
+    const opts=[]
+    if(a.name==='Sphere'&&b.name==='Sphere'){
+      const dir=a.outer.center.clone().sub(b.outer.center).normalize()
+      const radius=(s,sign)=>{
+        const mesh=new Mesh(s.g,material)
+        mesh.matrixWorld.copy(s.matrix)
+        return new Raycaster(s.outer.center,dir.clone().multiplyScalar(sign)).intersectObject(mesh,false)[0]?.distance
+      }
+      const distance=radius(a,-1)+radius(b,1)-a.outer.center.distanceTo(b.outer.center)-.002
+      if(distance>0&&distance<.45)
+        opts.push({distance,pos:a.outer.center.clone().addScaledVector(dir,distance).toArray().map(round)})
+    }
+    for(const k of ['x','y','z']){
+      const sign=Math.sign(a.outer.center[k]-b.outer.center[k])
+      if(!sign)continue
+      const depth=sign>0?b.bounds.max[k]-a.bounds.min[k]:a.bounds.max[k]-b.bounds.min[k]
+      const dimension=a.bounds.max[k]-a.bounds.min[k]
+      if(depth<=.002 || depth>Math.min(.45,dimension))continue
+      const distance=depth-Math.min(.002,dimension*.02)
+      const pos=[...parts[i].pos]
+      const d='xyz'.indexOf(k)
+      pos[d]=round(pos[d]+sign*distance)
+      opts.push({pos,distance})
+    }
+    for(const {pos} of opts.sort((a,b)=>a.distance-b.distance)){
+      const next=parts.slice()
+      next[i]={...parts[i],pos}
+      const trial=contacts(next,.00025)
+      if(trial.shapes[i].bounds.min.y<-.0005 || !trial.links[i].includes(j) ||
+        trial.issues.some(w=>w.id===i+1||w.other===i+1) ||
+        graph.links[i].some(n=>!trial.links[i].includes(n)&&graph.links[n].length===1))continue
+      const attached=rootedIndices(trial)
+      if([...rootedIndices(graph)].some(n=>!attached.has(n)))continue
+      parts=next
+      graph=trial
+      break
+    }
+  }
+  return parts
+}
