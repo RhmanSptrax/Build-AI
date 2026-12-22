@@ -21,12 +21,13 @@ export default function BuildStatus({ status, cancel }) {
   const idle = Math.floor((clock - activity) / 1000)
   const percent = phase === "part" && total && count < total ? Math.floor((count * 100) / total) : null
   const title = {
+    direct: 'Menyusun bagian langsung',
     retry: 'Mencoba lagi dengan kualitas yang sama',
     fit: 'Menyelaraskan permukaan dan sambungan',
     describe: 'Membaca gambar',
     reference: 'Referensi siap',
     review: 'Memeriksa 8 sudut, putaran '+status.pass,
-    resume: 'Melanjutkan bagian tersimpan',
+    resume: 'Melanjutkan rakitan otomatis',
     detail: 'Menambah detail khas yang kurang',
     repair: 'Sedang diperbaiki · memeriksa ulang sambungan',
     edit: 'Merevisi bagian terpilih',
@@ -45,7 +46,7 @@ export default function BuildStatus({ status, cancel }) {
   return (
     <section className="build-status">
       <div role="status">
-        <strong>{title}</strong>
+        <strong>{count > 0 && ['accepted','assembling','activity','direct'].includes(phase) ? 'Melanjutkan rakitan otomatis' : title}</strong>
         <b>{percent === null ? '…' : '≈ ' + percent + '%'}</b>
       </div>
       <progress aria-label="Perkiraan progres bagian" max={100} value={percent ?? undefined} />

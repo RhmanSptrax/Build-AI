@@ -55,6 +55,7 @@ export async function generateWithBackend(prompt, report, signal, job = {}) {
     title: String(data.title || 'Model AI').slice(0, 60),
     parts,
     source: 'server',
+    ...(data.more === true ? {more:true} : {}),
     ...(data.directFallback ? {directFallback:true} : {}),
     ...(data.model ? { aiModel: data.model } : {}),
     ...(data.requestedTokens ? { requestedTokens: data.requestedTokens } : {}),

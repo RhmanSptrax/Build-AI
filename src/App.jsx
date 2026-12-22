@@ -967,7 +967,7 @@ export default function App() {
         quality: mode,
         effort,
         recheck,
-        base: target || revise || recheck ? model : undefined,
+        base: !resume && (target || revise || recheck) ? model : undefined,
         scope: scopeId,
         revise: revise && !resume && !target && !recheck,
         image: target || recheck ? null : image,
@@ -1258,7 +1258,7 @@ export default function App() {
                             [
                               ['Perincian prompt', !m.result.changed && m.result.enhancement?.usage],
                               ['Analisis gambar', m.result.imageUsage],
-                              ['Percobaan awal', m.result.previousUsage],
+                              ['Permintaan sebelumnya', m.result.previousUsage],
                               ['Detail tambahan', m.result.detailUsage],
                               ['Kandidat lain 1',m.result.alternativeUsage?.[0]],
                               ['Kandidat lain 2',m.result.alternativeUsage?.[1]],
@@ -1284,7 +1284,7 @@ export default function App() {
                               <small>Pasang kembali gambar untuk melanjutkan.</small>
                             )}
                             <button
-                              disabled={busy || reading || (m.result.needsImage && !image)}
+                              disabled={busy || reading || m.result.parts.length >= 300 || (m.result.needsImage && !image)}
                               onClick={() => send(m.result.brief, null, m.result)}
                             >
                               Lanjutkan draf

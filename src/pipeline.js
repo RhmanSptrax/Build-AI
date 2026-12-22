@@ -207,13 +207,26 @@ export async function build({
     result={parts:base.parts,title:base.title,rencana:base.rencana,source:'server',original:base.parts}
     reference=base.reference
   }
-  for (let attempt = 0; !recheck && attempt < 3; attempt++) {
+  // Bound the whole build, including retries before the first part. Never discard
+  // a streamed prefix just because an earlier request returned no geometry.
+  const maxRequests = 6
+  let stalls = 0
+  const geometryKey = p => JSON.stringify([p.diy, p.pos, p.scale ?? [1,1,1], p.rot ?? [0,0,0]])
+  for (let attempt = 0; !recheck && attempt < maxRequests; attempt++) {
     const prefix = partial.slice()
+    const seen = new Set(prefix.map(geometryKey))
+    const isNew = (part, keys) => {
+      const key = geometryKey(part)
+      if (keys.has(key)) return false
+      keys.add(key)
+      return true
+    }
     const progress = (e) => {
       if (e.type === 'enhanced') enhancement = e.enhancement
       if (e.type === 'part' && e.part) {
-        if (partial.length >= 300) throw Error('Batas 300 bagian tercapai.')
-        partial = [...partial, { ...e.part, id: partial.length + 1 }]
+        if (!isNew(e.part, seen)) return
+        if (partial.length >= 300) throw Object.assign(Error('Batas 300 bagian tercapai.'), {code:'part_limit'})
+        partial = [...partial, { ...e.part, id: partial.length + 1, step: Math.max(prefix.at(-1)?.step || 1, e.part.step || 1) }]
         show(partial)
       }
       report({
@@ -224,28 +237,45 @@ export async function build({
       })
     }
     try {
+      if (prefix.length >= 300) throw Object.assign(Error('Batas 300 bagian tercapai.'), {code:'part_limit'})
       result = await invoke(
         { quality, effort: attemptEffort, image, retry: attempt > 0, jsonFix, reference, base: prefix.length ? prefix : undefined,
           enhance: !resume && attempt === 0, design: enhancement?.detail },
         progress,
       )
       enhancement = result.enhancement || enhancement
-      if (prefix.length) {
-        const keys = new Set()
-        const parts = [...prefix, ...result.parts].filter((p) => {
-          const key = JSON.stringify([p.diy, p.pos, p.scale, p.rot])
-          if (keys.has(key)) return false
-          keys.add(key)
-          return true
-        })
-        result.parts = validateParts(parts)
-        note = 'Dilanjutkan dari ' + prefix.length + ' bagian tersimpan.'
+      if (prefix.length || result.more) {
+        const keys = new Set(prefix.map(geometryKey))
+        const additions = result.parts.filter(p => isNew(p, keys))
+        const lastStep = prefix.at(-1)?.step || 1
+        const shift = Math.max(0, lastStep - (additions[0]?.step || lastStep))
+        const merged = prefix.concat(additions.map(p => ({...p, step:Math.min(12,p.step+shift)})))
+        partial = validateParts(merged.slice(0,300)) || prefix
+        result.parts = partial
+        // The returned program describes only the tail, never the full assembly.
+        if (prefix.length) delete result.program
+        // A syntactically valid continuation can still end at the walls.
+        const openShell = /\b(rumah|house|villa|pondok)\b/i.test(brief) &&
+          !/tanpa atap|terbuka|roofless|hanya|only|kerangka|denah|potongan|interior/i.test(brief) &&
+          partial.some(p=>/dinding|wall/i.test(p.label)) &&
+          !partial.some(p=>/atap|roof|dak|plafon|penutup atas|ceiling|kubah/i.test(p.label) && !/teras|kanopi|garasi/i.test(p.label))
+        if (merged.length > 300 || result.more || !additions.length || openShell) {
+          throw Object.assign(Error('Rakitan belum lengkap.'), {
+            code:merged.length > 300 ? 'part_limit' : 'incomplete_tail', usage:result.usage,
+          })
+        }
+        note = 'Rakitan selesai setelah melanjutkan dari ' + prefix.length + ' bagian tersimpan.'
       }
       break
     } catch (e) {
       signal.throwIfAborted()
       if (singleAttempt) throw e
-      previousUsage = e.usage || {}
+      if (e.usage) {
+        previousUsage ??= {}
+        for (const field of ['input','output','reasoning']) {
+          if (Number.isFinite(e.usage[field])) previousUsage[field]=(previousUsage[field]||0)+e.usage[field]
+        }
+      }
       // Never continue a hollow scaffold as if its structural stages exist.
       if (e.code === 'incomplete_program' && !prefix.length && attempt < 2) {
         partial = []
@@ -269,9 +299,13 @@ export async function build({
         continue
       }
       if (partial.length) {
-        if (attempt === 0 && partial.length < 300 && e.code !== 'rate_limited') {
-          if (e.code === 'output_limit' || e.code === 'reasoning_cap') attemptEffort = 'none'
-          report({ type: 'resume' })
+        stalls = partial.length > prefix.length ? 0 : stalls + 1
+        const permanent = ['rate_limited','part_limit','provider_error','provider_unavailable'].includes(e.code) ||
+          (e.status >= 400 && e.status < 500)
+        if (!permanent && attempt + 1 < maxRequests && stalls < 2 && partial.length < 300) {
+          attemptEffort = 'none'
+          partial = validateParts(partial)
+          report({ type: 'resume', count: partial.length, total: null, label: null })
           continue
         }
         return {
@@ -289,10 +323,10 @@ export async function build({
             imageUsage,
             needsImage: !!image && !reference,
           },
-          note:
-            e.code === 'output_limit'
-              ? e.message + ' Draf disimpan.'
-              : 'Koneksi atau generasi terputus. Bagian yang sudah diterima tetap tersedia.',
+          note: partial.length >= 300
+            ? 'Draf mencapai batas 300 bagian. Rakitan belum lengkap.'
+            : (permanent ? e.message : stalls >= 2 ? 'AI belum menambahkan bagian baru.' : 'Lanjutan otomatis belum selesai.') +
+              ' ' + partial.length + ' bagian tersimpan. Pilih Lanjutkan draf untuk meneruskan.',
         }
       }
       throw e
@@ -315,7 +349,7 @@ export async function build({
     // Preserve stored edits, explicit joints and the unadjusted version.
     if(result.parts.some(p=>p.joint)) result.parts=reflow(result.parts)
     if(!result.grid) result.parts=groundAssembly(result.parts,description)
-    if (!result.grid && !resume && !recheck && !base) {
+    if (!result.grid && !recheck && !base) {
       const detailed = fitDetails(result.parts, description, quality)
       if (detailed !== result.parts) {
         result.original ??= result.parts
@@ -382,7 +416,7 @@ export async function build({
     result.parts=fittedSurfaces
     note+=' Arah dan posisi bagian diselaraskan dengan penopangnya.'
   }
-  if(quality==='Ultra' && !result.grid && !resume && !recheck && !base) {
+  if(quality==='Ultra' && !result.grid && !recheck && !base) {
     const shaped=finishFacade(ultraFit(result.parts,description),description)
     if(shaped!==result.parts) {
       result.original ??= result.parts
