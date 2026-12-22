@@ -1,3 +1,5 @@
+import { finishFacade } from './facade.js'
+import { buildProfile } from '../lib/auto-build.js'
 import { ultraFit } from './ultra-fit.js'
 import { fitDetails } from './detail-fit.js'
 import {fitSurfaces} from './surface-fit.js'
@@ -381,7 +383,7 @@ export async function build({
     note+=' Arah dan posisi bagian diselaraskan dengan penopangnya.'
   }
   if(quality==='Ultra' && !result.grid && !resume && !recheck && !base) {
-    const shaped=ultraFit(result.parts,description)
+    const shaped=finishFacade(ultraFit(result.parts,description),description)
     if(shaped!==result.parts) {
       result.original ??= result.parts
       result.parts=shaped
@@ -430,7 +432,7 @@ export async function build({
 // Reapply the geometry checks to a saved model. No AI request and no
 // template. The caller records a separate, reversible history entry.
 export function refineSaved(model) {
-  const {parts,quality='Detail'}=model
+  const {parts,quality=buildProfile(model.brief || model.title || '').quality}=model
   if (!parts.length || parts.length>300 || parts.some(p=>p.locked || p.module) || model.source==='draft') return
   const description=[model.brief,model.title].filter(Boolean).join(' ')
   const result={parts}
@@ -439,7 +441,7 @@ export function refineSaved(model) {
   else fitLocal(result,model.brief||description,quality,description,building,'',new AbortController().signal,()=>{})
   let updated=seatCabin(alignAxes(fitArchTrim(fitGeminiLessons(result.parts),description),description),description)
   updated=fitDetails(fitSurfaces(repairWindows(updated,description)),description,quality)
-  if (quality==='Ultra') updated=ultraFit(updated,description)
+  if (quality==='Ultra') updated=finishFacade(ultraFit(updated,description),description)
   if (building && !updated.some(p=>p.joint) && !updated[0].module) updated=construction(updated)
   if (updated===parts || JSON.stringify(updated)===JSON.stringify(parts)) return
   if (updated.length!==parts.length) {

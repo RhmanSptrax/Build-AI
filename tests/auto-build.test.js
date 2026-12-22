@@ -33,3 +33,16 @@ test('a resumed draft keeps the same budget', () => {
   const previous = { quality: 'Detail', effort: 'max' }
   assert.deepEqual(buildProfile('lanjutkan', { previous }), previous)
 })
+
+test('short briefs get full detail on first attempt and direct retry', () => {
+  for (const prompt of ['buat rumah', 'rumah modern 2 lantai bagus', 'rumah minimalis', 'mobil']) {
+    const profile = buildProfile(prompt)
+    assert.deepEqual(profile, { quality: 'Ultra', effort: 'high' })
+    for (const direct of [false, true]) {
+      const [system, user] = newBuildMessages(prompt, { ...profile, direct })
+      assert.equal(user.content, prompt)
+      assert.match(system.content, /desain lengkap/)
+      if (prompt.includes('rumah')) assert.match(system.content, /kusen otomatis empat sisi/)
+    }
+  }
+})

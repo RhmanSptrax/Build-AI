@@ -113,7 +113,7 @@ test('generate valid: nama DIY di luar katalog dibuang backend', async () => {
   assert.match(instruction, /ramp cekung berujung runcing/)
   assert.doesNotMatch(instruction, /KELONTONG_API_KEY|npm test|push commit/)
   assert.equal(JSON.parse(seen.opts.body).model, 'deepseek-v4.1-flash')
-  assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'low')
+  assert.equal(JSON.parse(seen.opts.body).reasoning_effort, 'high')
     assert.equal(seen.opts.headers.Authorization, 'Bearer k')
   const body = res.json()
   assert.equal(body.source, 'server')
