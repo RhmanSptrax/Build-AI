@@ -244,7 +244,11 @@ export async function build({
         progress,
       )
       enhancement = result.enhancement || enhancement
-      if (prefix.length || result.more) {
+      const missingRoof = parts => /\b(rumah|house|villa|pondok)\b/i.test(brief) &&
+        !/tanpa atap|terbuka|roofless|hanya|only|kerangka|denah|potongan|interior|diorama|peta|map/i.test(brief) &&
+        parts.some(p=>/dinding|wall/i.test(p.label)) &&
+        !parts.some(p=>/atap|roof|dak|plafon|penutup atas|ceiling|kubah/i.test(p.label) && !/teras|kanopi|garasi/i.test(p.label))
+      if (prefix.length || result.more || (!result.grid && missingRoof(result.parts))) {
         const keys = new Set(prefix.map(geometryKey))
         const additions = result.parts.filter(p => isNew(p, keys))
         const lastStep = prefix.at(-1)?.step || 1
@@ -255,11 +259,7 @@ export async function build({
         // The returned program describes only the tail, never the full assembly.
         if (prefix.length) delete result.program
         // A syntactically valid continuation can still end at the walls.
-        const openShell = /\b(rumah|house|villa|pondok)\b/i.test(brief) &&
-          !/tanpa atap|terbuka|roofless|hanya|only|kerangka|denah|potongan|interior/i.test(brief) &&
-          partial.some(p=>/dinding|wall/i.test(p.label)) &&
-          !partial.some(p=>/atap|roof|dak|plafon|penutup atas|ceiling|kubah/i.test(p.label) && !/teras|kanopi|garasi/i.test(p.label))
-        if (merged.length > 300 || result.more || !additions.length || openShell) {
+        if (merged.length > 300 || result.more || !additions.length || missingRoof(partial)) {
           throw Object.assign(Error('Rakitan belum lengkap.'), {
             code:merged.length > 300 ? 'part_limit' : 'incomplete_tail', usage:result.usage,
           })
@@ -326,7 +326,7 @@ export async function build({
           note: partial.length >= 300
             ? 'Draf mencapai batas 300 bagian. Rakitan belum lengkap.'
             : (permanent ? e.message : stalls >= 2 ? 'AI belum menambahkan bagian baru.' : 'Lanjutan otomatis belum selesai.') +
-              ' ' + partial.length + ' bagian tersimpan. Pilih Lanjutkan draf untuk meneruskan.',
+              ' ' + partial.length + ' bagian tersimpan. Pilih Lanjutkan proses untuk meneruskan.',
         }
       }
       throw e

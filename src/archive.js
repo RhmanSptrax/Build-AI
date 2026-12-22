@@ -36,3 +36,9 @@ export function deserialize(text) {
   delete item.defs
   return item
 }
+
+// A recovery checkpoint may be persisted, but it is never a selectable
+// version, a playable guide, or the active model on history restore.
+export function completedModels(messages) {
+  return messages.flatMap(({result}) => result && result.source !== 'draft' ? [result] : [])
+}

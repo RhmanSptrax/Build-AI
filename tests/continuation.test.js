@@ -80,3 +80,19 @@ test('Aborting a stream never starts another request',async t=>{
  await assert.rejects(run(t,()=>{n++;controller.abort();return cut(row(0))},{signal:controller.signal}),{name:'AbortError'})
  assert.equal(n,1)
 })
+
+test('A closed JSON response with only the lower walls is not a finished house',async t=>{
+ const {result,requests}=await run(t,n=>Response.json({parts:[n===1?row(1,'Dinding bawah'):row(2,'Atap datar')]}),{brief:'rumah futuristic'})
+ assert.equal(requests.length,2)
+ assert.equal(result.source,'server')
+ assert.equal(result.parts.at(-1).label,'Atap datar')
+})
+test('A draft is never a guide version, including after restoring history',async ()=>{
+ const {completedModels,serialize,deserialize}=await import('../src/archive.js')
+ const good={title:'Model lama',parts:[row(0)],source:'server'}
+ const draft={title:'Draf belum lengkap',parts:[row(1)],source:'draft'}
+ const {messages}=deserialize(serialize({messages:[{result:good},{text:'uji'},{result:draft}]}))
+ assert.deepEqual(completedModels(messages),[good])
+ assert.deepEqual(completedModels([{result:draft}]),[])
+ assert.equal(messages.at(-1).result.parts.length,1)
+})

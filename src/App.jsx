@@ -2,7 +2,7 @@ import { buildProfile } from '../lib/auto-build.js'
 import {windowWarnings} from './window-frame.js'
 import { positionPart, instanceBatch, configureSun, updateDepth } from './scene-fit.js'
 import { physicalSize } from '../lib/recipe.js'
-import { serialize, deserialize } from './archive.js'
+import { serialize, deserialize, completedModels } from './archive.js'
 import { copyGroups } from './city.js'
 import BuildStatus, { updateStatus } from './BuildStatus.jsx'
 import { DEFAULT_MODEL, modelNames } from '../lib/model.js'
@@ -671,25 +671,24 @@ export default function App() {
   const [image, setImage] = useState(null)
   const [imageError, setImageError] = useState('')
   const [reading, setReading] = useState(false)
-  const [draft, setDraft] = useState(null)
   const [fitNotice,setFitNotice] = useState('')
   const [editing, setEditing] = useState(null)
   const editor = useRef(null),
     checks = useRef(null)
-  const parts = draft ?? model.parts
+  const parts = model.parts
   const guide = useMemo(() => guideRows(parts), [parts])
   const nextCopy = useMemo(() => new Map(guide.filter((p) => p.copy).map((p) => [p.id, p.copy.end])), [guide])
   const issues = useMemo(() => {
     if (busy) return []
     const warnings = inspection(parts)
-    if (!draft && !model.changed) {
+    if (!model.changed) {
       for (const id of model.pemeriksaan?.terkubur || []) {
         if (parts[id-1]) warnings.push({id, reason:'Tertutup penuh oleh bagian lain'})
       }
     }
     return warnings
-  }, [parts, busy, draft, model.changed, model.pemeriksaan])
-  const showing = draft ? parts.length : progress
+  }, [parts, busy, model.changed, model.pemeriksaan])
+  const showing = progress
   useEffect(() => {
     if (editing) editor.current.showModal()
   }, [editing])
@@ -704,7 +703,7 @@ export default function App() {
   useEffect(() => {
     if (tab !== 'Panduan') setCompare(false)
   }, [tab])
-  const versions = messages.flatMap((m) => (m.result ? [m.result] : []))
+  const versions = completedModels(messages)
   const version = versions.indexOf(model)
   const chosen = parts[selected - 1]
   const scopeId = focus || (progress > 0 && progress < parts.length ? Math.ceil(progress) : null)
@@ -847,7 +846,7 @@ export default function App() {
     const thread = item?.messages || []
     setChatId(item?.id || crypto.randomUUID())
     setMessages(thread)
-    const builds = thread.flatMap((m) => (m.result ? [m.result] : []))
+    const builds = completedModels(thread)
     let saved
     try {
       saved = JSON.parse(localStorage.getItem('guide:' + item?.id))
@@ -887,6 +886,7 @@ export default function App() {
     setTab('Panduan')
   }
   function open(result) {
+    if (result.source === 'draft') return
     setCompare(false)
     setOnlyChanges(false)
     setModel(result)
@@ -906,7 +906,6 @@ export default function App() {
     if (!prompt || busy || reading || prompt.length > (target || resume ? 500 : limit)) return
     const brief = prompt
     const { quality: mode, effort } = buildProfile(brief, { image, previous: resume || (target || revise || recheck ? model : null) })
-    const fresh = !target && !revise && !resume && !recheck
     if(!recheck)setInput('')
     setPlaying(false)
     setTab('Chat')
@@ -931,7 +930,7 @@ export default function App() {
       // Model baru terbuka sesudah build() selesai 100%.
       if (!complete && Date.now() - last < 1200 && partial.length !== 1) return
       last = Date.now()
-      const checkpoint = complete || {
+      const checkpoint = {
         title: 'Draf belum lengkap',
         brief,
         source: 'draft',
@@ -953,7 +952,7 @@ export default function App() {
             messages: [
               ...messages,
               user,
-              { text: complete ? 'Model sebelum tinjauan AI' : 'Draf otomatis', result: checkpoint },
+              { text: 'Pembuatan belum selesai.', result: checkpoint },
             ],
           }),
         )
@@ -977,11 +976,16 @@ export default function App() {
         target,
         resume,
       })
+      controller.signal.throwIfAborted()
+      if (result.source === 'draft') {
+        setMessages(m => [...m.filter(entry => !resume || entry.result !== resume), { text: note, result }])
+        return
+      }
       let uid = Math.max(0, ...model.parts.map((p) => p.uid || p.id))
       result.parts = result.parts.map((p, i) => (p.uid ? p : { ...p, uid: target || revise ? ++uid : i + 1 }))
       open(result)
       if (!target && !recheck) setImage(null)
-      setMessages((m) => [...m, { text: note, result, seconds: Math.ceil((Date.now() - start) / 1000) }])
+      setMessages((m) => [...m.filter(entry => !resume || entry.result !== resume), { text: note, result, seconds: Math.ceil((Date.now() - start) / 1000) }])
     } catch (e) {
       setInput(target ? '' : prompt)
       setMessages((m) => [
@@ -997,7 +1001,6 @@ export default function App() {
         },
       ])
     } finally {
-      setDraft(null)
       request.current = null
       setBusy(false)
     }
@@ -1056,7 +1059,7 @@ export default function App() {
               {item.name || item.messages[0].text}
               <small>
                 {new Date(item.updated).toLocaleString('id-ID')} ·{' '}
-                {item.messages.filter((m) => m.result).length} build
+                {completedModels(item.messages).length} build
               </small>
             </button>
             <button
@@ -1188,7 +1191,18 @@ export default function App() {
                     {m.result?.source === 'server' && m.text.length > 95
                       ? <details className="build-notes"><summary>Catatan proses</summary>{m.text}</details>
                       : m.text}
-                    {m.result && (
+                    {m.result?.source === 'draft' && !busy && (
+                      <div className="result">
+                        {m.result.needsImage && !image && <small>Pasang kembali gambar untuk melanjutkan.</small>}
+                        {m.result.parts.length < 300 && (
+                          <button disabled={reading || (m.result.needsImage && !image)}
+                            onClick={() => send(m.result.brief, null, m.result)}>
+                            Lanjutkan proses
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {m.result && m.result.source !== 'draft' && (
                       <div className="result">
                         <strong>{m.result.title}</strong>
                         {m.result.enhancement && !m.result.changed && (
@@ -1278,19 +1292,6 @@ export default function App() {
                                 ),
                             )}
                         </details>}
-                        {m.result.source === 'draft' && (
-                          <>
-                            {m.result.needsImage && !image && (
-                              <small>Pasang kembali gambar untuk melanjutkan.</small>
-                            )}
-                            <button
-                              disabled={busy || reading || m.result.parts.length >= 300 || (m.result.needsImage && !image)}
-                              onClick={() => send(m.result.brief, null, m.result)}
-                            >
-                              Lanjutkan draf
-                            </button>
-                          </>
-                        )}
                         {m.result.original && (
                           <button
                             disabled={busy}
@@ -1523,7 +1524,7 @@ export default function App() {
           <article>
             <div className="head">
               <div>
-                <h2>{draft ? 'Sedang dirakit' : model.title}</h2>
+                <h2>{model.title}</h2>
                 <small>
                   {parts.length} bagian ·{' '}
                   {parts[0]?.module ? guide.length + ' langkah' : steps.length + ' tahap'} ·{' '}
@@ -1531,7 +1532,7 @@ export default function App() {
                 </small>
               </div>
               {busy ? (
-                <b>Langsung</b>
+                <b>Model sebelumnya</b>
               ) : (
                 <button onClick={() => checks.current.showModal()}>Cek bagian · {issues.length}</button>
               )}
