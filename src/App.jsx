@@ -10,8 +10,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import * as THREE from 'three'
 import { DIY_DISPLAY_CATALOG, makeDiyMesh } from './diy.js'
-import { build, refineSaved } from './pipeline.js'
-import { inspection, reference } from './geometry.js'
+import { buildReady, modelIssues, refineSaved } from './pipeline.js'
+import { reference } from './geometry.js'
 import { clipboardImageFile } from '../lib/clipboard-image.js'
 import { FlatView, Options, PartEditor } from './Tools.jsx'
 import { MAX_IMPORT_BYTES, parseImportedJsonText, restoreParts as restore } from '../lib/import-model.js'
@@ -680,13 +680,7 @@ export default function App() {
   const nextCopy = useMemo(() => new Map(guide.filter((p) => p.copy).map((p) => [p.id, p.copy.end])), [guide])
   const issues = useMemo(() => {
     if (busy) return []
-    const warnings = inspection(parts)
-    if (!model.changed) {
-      for (const id of model.pemeriksaan?.terkubur || []) {
-        if (parts[id-1]) warnings.push({id, reason:'Tertutup penuh oleh bagian lain'})
-      }
-    }
-    return warnings
+    return modelIssues(model)
   }, [parts, busy, model.changed, model.pemeriksaan])
   const showing = progress
   useEffect(() => {
@@ -961,7 +955,7 @@ export default function App() {
       }
     }
     try {
-      const { result, note } = await build({
+      const { result, note } = await buildReady({
         brief,
         quality: mode,
         effort,
@@ -1116,7 +1110,7 @@ export default function App() {
         {parts.length <= 300 && model.source !== 'draft' && !parts.some(p=>p.locked || p.module) && (
           <button className="primary" onClick={()=>{
             const updated=refineSaved(model)
-            if (!updated) {
+            if (!updated || modelIssues(updated).length) {
               setFitNotice('Tidak ada penyesuaian aman yang ditemukan.')
               return
             }

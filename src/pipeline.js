@@ -1,3 +1,4 @@
+import { repairShell } from './shell-fit.js'
 import { finishFacade } from './facade.js'
 import { buildProfile } from '../lib/auto-build.js'
 import { ultraFit } from './ultra-fit.js'
@@ -66,6 +67,56 @@ export function seatGeneratedParts(parts, description) {
     }
   }
   return seatLooseGroups(fitted)
+}
+
+// The same checks drive the dialog and the publication decision.
+export function modelIssues(model) {
+  const warnings = inspection(model.parts)
+  if (!model.parts.length || model.parts.length>300) return warnings
+  const report=(!model.changed && model.pemeriksaan) ||
+    measure(model.parts, model.rencana, model.quality, model.brief).report
+  for (const id of report.terkubur || []) {
+    if (model.parts[id-1]) warnings.push({id, reason:'Tertutup penuh oleh bagian lain'})
+  }
+  for (const w of [...(report.orientasi||[]), ...(report.tumpang_tindih||[])]) {
+    if (!warnings.some(x=>x.id===w.id && x.reason===w.reason && x.other===w.other)) warnings.push(w)
+  }
+  return warnings
+}
+
+function checkedShell(parts, description, quality, plan) {
+  const fixed = repairShell(parts, description)
+  if (fixed === parts || JSON.stringify(parts) === JSON.stringify(fixed)) return
+  const {anchors, report} = measure(fixed, plan, quality, description)
+  if (report.terkubur.length || report.tanpa_penopang.length || report.orientasi.length ||
+      report.tumpang_tindih.length || inspection(fixed).length) return
+  let uid=Math.max(...parts.map(p=>p.uid||p.id))
+  return {parts:fixed.map((p,i)=>({...p,uid:p.uid||++uid,anchor:anchors[i]})), pemeriksaan:report}
+}
+
+export async function buildReady(options, generate = build) {
+  const attempts = options.base || options.resume || options.singleAttempt ? 1 : 2
+  for (let attempt=0; attempt<attempts; attempt++) {
+    options.signal.throwIfAborted()
+    const out = await generate(options)
+    const {result} = out
+    if (result.source==='draft') return out
+    if (!result.pemeriksaan && result.parts.length<=300) {
+      result.pemeriksaan=measure(result.parts,result.rencana,options.quality,options.brief).report
+    }
+    const issues=modelIssues(result)
+    if (!issues.length) return out
+    if (!options.base && result.parts.length<=300) {
+      const repaired=refineSaved(result)
+      if (repaired && !modelIssues(repaired).length) {
+        return {result:{...repaired,source:result.source,aiModel:result.aiModel,original:result.parts},
+          note:out.note+' Sambungan diperbaiki dan diperiksa ulang.'}
+      }
+    }
+    if (attempt+1===attempts) throw Error('Model belum ditampilkan karena masih ada '+issues.length+
+      ' temuan geometri. '+issues.slice(0,3).map(w=>'#'+w.id+' '+w.reason).join(', ')+'.')
+    options.report({type:'fit',count:0,total:result.parts.length})
+  }
 }
 
 export async function build({
@@ -424,6 +475,14 @@ export async function build({
       note+=' Kontur dan detail disesuaikan dengan ukuran rakitan.'
     }
   }
+  if(building && !result.grid && !base && !recheck){
+    const shell=checkedShell(result.parts,description,quality,result.rencana)
+    if(shell){
+      result.original??=result.parts
+      result.parts=shell.parts
+      note+=' Atap, fasad dan penopang diperiksa ulang.'
+    }
+  }
   show(result.parts, result)
   if((autoReview || recheck) && typeof document!=='undefined'){
     note+=await reviewDesign(result,{brief,quality,effort,signal,report,show,reference,sourceImage:image,
@@ -469,6 +528,9 @@ export function refineSaved(model) {
   const {parts,quality=buildProfile(model.brief || model.title || '').quality}=model
   if (!parts.length || parts.length>300 || parts.some(p=>p.locked || p.module) || model.source==='draft') return
   const description=[model.brief,model.title].filter(Boolean).join(' ')
+  const shell=checkedShell(parts,description,quality,model.rencana)
+  if(shell)return {...model,...shell,reviews:[],verified:false,koreksi:undefined,qualityCheck:auditDesign(shell.parts),
+    source:'fitted',aiModel:undefined,original:undefined,changed:undefined}
   const result={parts}
   const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
   if(parts.some(p=>p.joint)) result.parts=groundAssembly(reflow(parts),description)
