@@ -1,3 +1,4 @@
+import {fitAssembly,endGaps,panelRuns} from './assembly-fit.js'
 import {houseDetails} from './house-details.js'
 import { repairShell } from './shell-fit.js'
 import { finishFacade } from './facade.js'
@@ -74,6 +75,9 @@ export function seatGeneratedParts(parts, description) {
 export function modelIssues(model) {
   const warnings = inspection(model.parts)
   warnings.push(...houseDetails(model.parts,model.brief).issues)
+  for (const {patch,...issue} of [...endGaps(model.parts,model.brief),...panelRuns(model.parts,model.brief)]) {
+    if (!warnings.some(w=>w.id===issue.id)) warnings.push(issue)
+  }
   if (!model.parts.length || model.parts.length>300) return warnings
   const report=(!model.changed && model.pemeriksaan) ||
     measure(model.parts, model.rencana, model.quality, model.brief).report
@@ -86,8 +90,8 @@ export function modelIssues(model) {
   return warnings
 }
 
-function checkedShell(parts, description, quality, plan) {
-  const fixed = repairShell(parts, description)
+function checkedAssembly(parts, description, quality, plan) {
+  const fixed = fitAssembly(repairShell(parts, description), description)
   if (fixed === parts || JSON.stringify(parts) === JSON.stringify(fixed)) return
   const {anchors, report} = measure(fixed, plan, quality, description)
   if (report.terkubur.length || report.tanpa_penopang.length || report.orientasi.length ||
@@ -97,10 +101,11 @@ function checkedShell(parts, description, quality, plan) {
 }
 
 export async function buildReady(options, generate = build) {
+  let geometryFeedback
   const attempts = options.base || options.resume || options.singleAttempt ? 1 : 2
   for (let attempt=0; attempt<attempts; attempt++) {
     options.signal.throwIfAborted()
-    const out = await generate(options)
+    const out = await generate(geometryFeedback ? {...options,geometryFeedback} : options)
     const {result} = out
     if (result.source==='draft') return out
     if (!result.pemeriksaan && result.parts.length<=300) {
@@ -117,6 +122,11 @@ export async function buildReady(options, generate = build) {
     }
     if (attempt+1===attempts) throw Error('Model belum ditampilkan karena masih ada '+issues.length+
       ' temuan geometri. '+issues.slice(0,3).map(w=>'#'+w.id+' '+w.reason).join(', ')+'.')
+    // Regenerate with the failed constraints instead of repeating the
+    // same request. Labels describe the old model, never executable code.
+    geometryFeedback=issues.slice(0,8).map(w=>[
+      result.parts[w.id-1]?.label || '#'+w.id,w.reason,result.parts[w.other-1]?.label || ''
+    ])
     options.report({type:'fit',count:0,total:result.parts.length})
   }
 }
@@ -126,6 +136,7 @@ export async function build({
   quality = 'Detail',
   effort,
   singleAttempt = false,
+  geometryFeedback,
   recheck = false,
   image,
   signal,
@@ -292,7 +303,7 @@ export async function build({
     try {
       if (prefix.length >= 300) throw Object.assign(Error('Batas 300 bagian tercapai.'), {code:'part_limit'})
       result = await invoke(
-        { quality, effort: attemptEffort, image, retry: attempt > 0, jsonFix, reference, base: prefix.length ? prefix : undefined,
+        { quality, effort: attemptEffort, image, geometryFeedback:prefix.length?undefined:geometryFeedback, retry: attempt > 0, jsonFix, reference, base: prefix.length ? prefix : undefined,
           enhance: !resume && attempt === 0, design: enhancement?.detail },
         progress,
       )
@@ -477,12 +488,12 @@ export async function build({
       note+=' Kontur dan detail disesuaikan dengan ukuran rakitan.'
     }
   }
-  if(building && !result.grid && !base && !recheck){
-    const shell=checkedShell(result.parts,description,quality,result.rencana)
-    if(shell){
+  if(!result.grid && !base && !recheck){
+    const assembly=checkedAssembly(result.parts,description,quality,result.rencana)
+    if(assembly){
       result.original??=result.parts
-      result.parts=shell.parts
-      note+=' Atap, fasad dan penopang diperiksa ulang.'
+      result.parts=assembly.parts
+      note+=' Posisi bagian dan sambungan diperbaiki lalu diperiksa ulang.'
     }
   }
   show(result.parts, result)
@@ -530,8 +541,8 @@ export function refineSaved(model) {
   const {parts,quality=buildProfile(model.brief || model.title || '').quality}=model
   if (!parts.length || parts.length>300 || parts.some(p=>p.locked || p.module) || model.source==='draft') return
   const description=[model.brief,model.title].filter(Boolean).join(' ')
-  const shell=checkedShell(parts,description,quality,model.rencana)
-  if(shell)return {...model,...shell,reviews:[],verified:false,koreksi:undefined,qualityCheck:auditDesign(shell.parts),
+  const assembly=checkedAssembly(parts,description,quality,model.rencana)
+  if(assembly)return {...model,...assembly,reviews:[],verified:false,koreksi:undefined,qualityCheck:auditDesign(assembly.parts),
     source:'fitted',aiModel:undefined,original:undefined,changed:undefined}
   const result={parts}
   const building=/rumah|gedung|bangunan|house|tower|apartemen|villa|sekolah|kastil|toko|istana/i.test(description)
@@ -541,6 +552,7 @@ export function refineSaved(model) {
   updated=fitDetails(fitSurfaces(repairWindows(updated,description)),description,quality)
   if (quality==='Ultra') updated=finishFacade(ultraFit(updated,description),description)
   if (building && !updated.some(p=>p.joint) && !updated[0].module) updated=construction(updated)
+  updated=fitAssembly(updated,description)
   if (updated===parts || JSON.stringify(updated)===JSON.stringify(parts)) return
   if (updated.length!==parts.length) {
     if (parts.some(p=>p.anchor)) updated=construction(updated)

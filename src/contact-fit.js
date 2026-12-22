@@ -20,7 +20,10 @@ function onFace(shape, point, direction, distance) {
 }
 
 function attachment(a, b, limit) {
-  if (!a.near) a.near = a.bounds.clone().expandByScalar(.075)
+  if (!a.near || a.nearLimit < limit) {
+    a.near = a.bounds.clone().expandByScalar(limit)
+    a.nearLimit = limit
+  }
   if (!a.near.intersectsBox(b.bounds)) return
   const simple = between(a, b, a.bounds, b.bounds, limit)
   if (simple) return simple
