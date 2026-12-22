@@ -55,3 +55,51 @@ test('Railing, floating canopy and light reconnect without a new detached detail
   assert.ok(inspection(parts).length)
   assert.deepEqual(inspection(finishFacade(parts, 'rumah')), [])
 })
+
+test('Local assembly leaves room for frames beyond the original generation budget', () => {
+  const base = input()
+  const parts = expandProgram(
+    Array.from({ length: 145 }, (_, i) => cube('Batu ' + i, (i % 15) - 7, 0.1, 10 + Math.floor(i / 15), 0.4, 0.2, 0.4)),
+  )
+  const all = base.concat(parts).map((p, i) => ({ ...p, id: i + 1 }))
+  const fixed = finishFacade(all, 'rumah')
+  assert.ok(fixed.length > all.length && fixed.length <= 300)
+  assert.equal(fixed.filter((p) => p.label.startsWith('Kusen atas ·')).length, 4)
+  assert.deepEqual(inspection(fixed), [])
+})
+test('A detached roof moves as a group and an existing sill sits under the lower rail', () => {
+  const parts = expandProgram([
+    cube('Dinding', 0, 1.5, 0, 6, 3, 5),
+    cube('Plafon', 0, 3.15, 0, 6, 0.2, 5),
+    cube('Dak', 0, 3.3, 0, 6, 0.1, 5),
+    cube('Kaca jendela depan', 0, 1.5, 2.53, 1.6, 1.2, 0.06),
+    cube('Ambang jendela', 0, 0.819, 2.57, 1.9, 0.1, 0.18),
+  ])
+  const fixed = finishFacade(parts, 'buat rumah')
+  assert.equal(fixed.filter((p) => p.label.startsWith('Kusen ')).length, 4)
+  assert.deepEqual(inspection(fixed), [])
+  assert.equal(fixed.find((p) => p.label === 'Plafon').pos[1], 3.1)
+})
+test('A window can be narrowed and relocated beside a balcony door', () => {
+  const parts = expandProgram([
+    cube('Dinding depan L2', 0, 1.5, 0, 10.2, 3, 0.3),
+    cube('Pintu balkon', 2.6, 1.15, 0.18, 1.4, 2.3, 0.08),
+    cube('Kaca jendela depan L2 3', 3, 1.5, 0.18, 2, 1.6, 0.06),
+    cube('Kaca jendela depan L2 2', -1, 1.5, 0.18, 1.4, 1.6, 0.06),
+  ])
+  const fixed = finishFacade(parts, 'rumah')
+  const glass = fixed.find((p) => p.label.endsWith('L2 3') && p.label.startsWith('Kaca'))
+  assert.ok(glass.pos[0] - halfExtents(glass)[0] > 3.3)
+  assert.deepEqual(inspection(fixed), [])
+})
+
+test('An upper slab reaches its storey walls unless a cantilever was requested', () => {
+  const parts = expandProgram([
+    cube('Plat lantai atas', 0, .1, 0, 5.6, .2, 5),
+    cube('Dinding atas kiri', -2.85, 1.7, 0, .3, 3, 5),
+    cube('Dinding atas kanan', 2.85, 1.7, 0, .3, 3, 5),
+    cube('Dinding atas depan', 0, 1.7, 2.35, 5.4, 3, .3),
+  ])
+  assert.equal(halfExtents(finishFacade(parts, 'rumah')[0])[0], 3)
+  assert.equal(halfExtents(finishFacade(parts, 'rumah kantilever')[0])[0], 2.8)
+})
