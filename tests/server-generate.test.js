@@ -432,3 +432,25 @@ test('Reasoning ceiling aborts thinking stream and retries without reasoning', a
   assert.equal(events.at(-1).result.parts.length, 1)
   assert.equal(events.at(-1).result.directFallback, true)
 })
+
+test('Identical new briefs make independent provider calls and never reuse a design',async()=>{
+  const calls=[]
+  const handler=createGenerateHandler({
+    env:{KELONTONG_API_KEY:'test'},
+    fetchImpl:async(_,opts)=>{
+      calls.push(JSON.parse(opts.body))
+      const content=JSON.stringify({title:'Desain '+calls.length,parts:[{diy:'Cube',label:'Bagian '+calls.length}]})
+      return {ok:true,status:200,json:async()=>({choices:[{message:{content}}]})}
+    }
+  })
+  const prompt='rumah jepang tradisional'
+  for(let i=1;i<=2;i++){
+    const res=mockRes()
+    await handler(req({body:{prompt,enhance:false}}),res)
+    assert.equal(res.statusCode,200)
+    assert.equal(res.json().parts[0].label,'Bagian '+i)
+  }
+  assert.equal(calls.length,2)
+  assert.notEqual(calls[0].messages[0].content,calls[1].messages[0].content)
+  for(const call of calls)assert.equal(call.messages[1].content,prompt)
+})

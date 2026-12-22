@@ -500,8 +500,6 @@ const ideas = [
 ]
 const format = (values) => values.map((v) => Number(v.toFixed(5))).join(' / ')
 const source = {
-  template: 'Rakitan bawaan',
-  procedural: 'Rakitan lokal terukur',
   draft: 'Draf',
   manual: 'Edit manual',
   fitted: 'Sambungan dirapikan',

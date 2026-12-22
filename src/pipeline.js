@@ -1,4 +1,3 @@
-import {rebuildTraditional, traditionalBrief} from './traditional.js'
 import {fitAssembly,endGaps,panelRuns,separateOverlaps} from './assembly-fit.js'
 import {houseDetails} from './house-details.js'
 import { repairShell } from './shell-fit.js'
@@ -108,7 +107,6 @@ export async function buildReady(options, generate = build) {
   signal.throwIfAborted()
   const recover=!base&&!singleAttempt&&!options.recheck
   const attempts=recover?2:1
-  const localAllowed=recover && !options.image && !resume?.reference && !resume?.needsImage && traditionalBrief(brief)
   let best, pending, failure, feedback
   function remember(result,issues) {
     const score=issues.length
@@ -150,10 +148,6 @@ export async function buildReady(options, generate = build) {
       signal.throwIfAborted()
       if(!recover || !['invalid_model','empty_output','output_limit','reasoning_cap','incomplete_program','provider_timeout','stream_interrupted'].includes(e.code)){
         if((best || pending) && recover)break
-        if(localAllowed && ['provider_unavailable','backend_unavailable','backend_unreachable','rate_limited','stream_interrupted'].includes(e.code)){
-          failure=e
-          break
-        }
         throw e
       }
       failure=e
@@ -164,7 +158,7 @@ export async function buildReady(options, generate = build) {
     const {result}=out
     if(result.source==='draft'){
       if(!pending || result.parts.length>pending.result.parts.length)pending=out
-      if(!recover || result.stopped || !result.incomplete || attempt+1===attempts || localAllowed) break
+      if(!recover || result.stopped || !result.incomplete || attempt+1===attempts) break
       options.report({type:'retry'})
       continue
     }
@@ -187,16 +181,6 @@ export async function buildReady(options, generate = build) {
     }
   }
   signal.throwIfAborted()
-  if(localAllowed){
-    const recovery=rebuildTraditional(brief,best?.result.parts||pending?.result.parts||resume?.parts||[])
-    if(recovery){
-      const {report,anchors}=measure(recovery,undefined,options.quality,brief)
-      const result={brief,title:'Rumah Jepang Tradisional',source:'procedural',quality:options.quality,
-        parts:recovery.map((p,i)=>({...p,anchor:anchors[i]})),pemeriksaan:report,qualityCheck:auditDesign(recovery)}
-      if(!report.tanpa_penopang.length && !modelIssues(result).length)
-        return {result,note:'Rakitan AI belum lolos. Rumah disusun ulang secara lokal dengan ukuran terhitung dan diperiksa ulang.'}
-    }
-  }
   if(best){
     if(options.checkpoint)return recoveryDraft()
     throw Error('Model belum ditampilkan karena masih ada '+best.score+' temuan geometri.')

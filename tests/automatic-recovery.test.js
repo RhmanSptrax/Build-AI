@@ -20,10 +20,10 @@ test('Resume 55 parts, nine findings, then 35: repair automatically without publ
   assert.equal(calls[0].resume.parts.length,55)
   assert.equal(calls[1].resume,undefined)
   assert.ok(calls[1].geometryFeedback.length)
-  assert.equal(out.result.source,'procedural')
-  assert.deepEqual(modelIssues(out.result),[])
-  assert.deepEqual(out.result.pemeriksaan.tanpa_penopang,[])
-  assert.ok(out.result.parts.some(p=>p.label==='Pintu geser'))
+  assert.equal(out.result.source,'draft')
+  assert.ok(out.result.repairPending)
+  assert.deepEqual(out.result.parts,bad(9).result.parts)
+  assert.deepEqual(completedModels([out]),[])
 })
 
 test('For any subject keep the better assembly, never append to a failed complete result',async()=>{
@@ -68,4 +68,14 @@ test('Overlapping layers are repositioned without deleting either part',()=>{
   assert.equal(parts[1].pos[1],.16)
   assert.ok(fixed[1].pos[1]>.24)
   assert.deepEqual(modelIssues({parts:fixed}),[])
+})
+
+test('Even an unconstrained traditional house never switches to a built-in design',async()=>{
+  const cutoff={result:{...draft,incomplete:true}}
+  const out=await buildReady(options,async()=>cutoff)
+  assert.equal(out,cutoff)
+  for(const code of ['invalid_model','provider_timeout','provider_unavailable','rate_limited','backend_unreachable']){
+    const error=Object.assign(Error(code),{code})
+    await assert.rejects(buildReady(options,async()=>{throw error}),e=>e===error)
+  }
 })
