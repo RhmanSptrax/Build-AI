@@ -1,3 +1,4 @@
+import {houseDetails} from './house-details.js'
 import {contacts, corrected} from "./geometry.js"
 import {closeGroups} from "./contact-fit.js"
 import { halfExtents, physicalSize, diyScale } from '../lib/recipe.js'
@@ -114,6 +115,7 @@ export function repairShell(input,brief){
     }
   }
   alignPorch(parts)
+  parts=houseDetails(parts,brief).parts
   const fitted=finishShell(parts)
   if(/jepang|japan|shoji/i.test(brief)&&!/simpel|simple|sederhana|tanpa kisi/i.test(brief))addLattice(fitted)
   return fitted
@@ -235,7 +237,7 @@ function addLattice(parts){
     bars.push({diy:'Cube',label:name,pos:pos.map(round),rot:[0,0,0],scale:scale.map(round),color:'#3c3c3c',
       texture:'No texture',textureSlug:'no-texture',step,stepName})
   }
-  for(const p of parts.filter(p=>/^kaca pintu/i.test(p.label)&&half(p,2)<.05&&half(p,0)>.35&&half(p,1)>.45)){
+  for(const p of parts.filter(p=>/^kaca pintu/i.test(p.label)&&half(p,2)<.05&&half(p,0)>=.3&&half(p,1)>.45)){
     const [x,y,z]=p.pos, face=z+half(p,2)+.024
     bar('Bilah shoji tegak '+p.label,[x,y,face],[.05,half(p,1)*2,.05])
     for(const t of [-.5,0,.5])bar('Bilah shoji lintang '+p.label,[x,y+half(p,1)*t,face],[half(p,0)*2,.05,.05])

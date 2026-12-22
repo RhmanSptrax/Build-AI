@@ -1,3 +1,4 @@
+import {houseDetails} from './house-details.js'
 import { repairShell } from './shell-fit.js'
 import { finishFacade } from './facade.js'
 import { buildProfile } from '../lib/auto-build.js'
@@ -72,6 +73,7 @@ export function seatGeneratedParts(parts, description) {
 // The same checks drive the dialog and the publication decision.
 export function modelIssues(model) {
   const warnings = inspection(model.parts)
+  warnings.push(...houseDetails(model.parts,model.brief).issues)
   if (!model.parts.length || model.parts.length>300) return warnings
   const report=(!model.changed && model.pemeriksaan) ||
     measure(model.parts, model.rencana, model.quality, model.brief).report

@@ -200,7 +200,7 @@ function surround(parts, openings, replace, add, extras, limit, brief) {
       for (const vertical of [true, false]) {
         if ((vertical ? a : b) < 0.52) continue
         const existing = dividers.filter((p) => half(p, vertical ? 1 : u) > half(p, vertical ? u : 1))
-        const pos = local(0, vertical ? 0 : b * 0.34, front + (vertical ? 0.012 : 0.009))
+        const pos = local(0, 0, front + (vertical ? 0.012 : 0.009))
         const size = xyz(vertical ? 0.054 : 2 * a, vertical ? 2 * b : 0.05, vertical ? 0.05 : 0.04)
         if (!existing.length)
           extras.push(make(glass, 'Pembagi ' + (vertical ? 'tegak ' : 'lintang ') + glass.label, pos, size, color))
